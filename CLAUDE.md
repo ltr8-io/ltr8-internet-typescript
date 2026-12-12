@@ -199,9 +199,11 @@ Each is easy to break silently; the test that holds it is named.
   CommonJS build alike (`surface.test.ts`, `scripts/smoke.sh`).
 - **A value is its canonical text, and a parse never rewrites a text into one it would accept**: a
   refused spelling is refused with what to write (`host.test.ts`, `address.test.ts`).
-- **A host name is judged by the tables' one Unicode version, whatever the runtime's**, and a code
-  point they do not assign is refused before the runtime is asked for anything (`idna.test.ts`,
-  `host.test.ts`).
+- **A host name is judged by the tables' one Unicode version, whatever the runtime's**, its reason and
+  index too: `normalize` and the joining data are asked only of code points that version assigns
+  (`unassigned.test.ts`, on stand-ins for a later runtime; `idna.test.ts`).
+- **A U-label's checks are made in the hub's order**, `NOT_NFC` first and `CHARACTER_NOT_PERMITTED`
+  last (`unassigned.test.ts`, `test/hub/internet.test.ts`).
 - **The tables are the generators'**: `npm run check:unicode` regenerates `src/idna-tables.ts` on a
   host of their version, Node 24.3.0 in CI, and requires `src/bidi-tables.ts` to state the same
   version on every host. Regenerating either at another version changes which host names are valid,
@@ -209,7 +211,9 @@ Each is easy to break silently; the test that holds it is named.
 - **Every code point Unicode 12.0 assigns derives to IANA's last published value** (`idna.test.ts`,
   against `test/data/`).
 - **A runtime older than the tables is refused, not guessed at**: a label beyond ASCII throws there
-  from every read (`host-unicode.test.ts`, on a stand-in for one).
+  from every read. Its character properties and its `normalize` are each asked, the second by a
+  composition new in the tables' version, which moves with them (`host-unicode.test.ts`, on a
+  stand-in for each).
 - **A U-label's reserved hyphens are its third and fourth characters**, not its third and fourth
   UTF-16 units (`reservedHyphens.test.ts`).
 - **An option is judged after the text, in one order**, and options that admit nothing make no parser
