@@ -2,16 +2,10 @@
 
 A TypeScript library for the text forms of network identifiers, each to its RFC: URI and IRI
 references, IPv4 and IPv6 addresses, CIDR networks, EUI-48 and EUI-64 addresses, host names
-(IDNA2008), hosts and mailboxes. Its runtime dependencies are of the ltr8 family alone: it may
-depend on another ltr8 library, and on nothing outside the family. It has none yet. It is expected
-to depend on ltr8-unicode-identifier (`@ltr8/unicode-identifier`) for Unicode normalization and
-properties once it holds its implementation.
-
-The library is being prepared within the TSON implementations for Java and TypeScript, which write
-and confirm it first, and it moves here once they have confirmed it. Until then the repository
-holds the build and no implementation: `src/index.ts` exports nothing, and `test/surface.test.ts`
-holds it to that. What the library answers is settled at the hub, and `README.md` and this file
-gain their account of it in the change that brings it.
+(IDNA2008), hosts, hosts with a port, mailboxes and URI Templates. Its runtime dependencies are of the ltr8 family alone: it may
+depend on another ltr8 library, and on nothing outside the family. It has one,
+`@ltr8/unicode-identifier`, for Normalization Form C and the runtime's Unicode version, and
+`scripts/smoke.sh` checks that the archive installs that and nothing else.
 
 `README.md` is the account a consumer reads.
 
@@ -48,22 +42,37 @@ Five rules are the project's:
   differences `docs/differences.md` lists, and a release is cut in every port together. A
   prerelease is this port's own, `1.0.0-rc.0`, and claims no alignment.
 
+The library was written in the TSON implementation for TypeScript,
+`litterat/ltr8-io-tson-typescript`, and imported here with its tests; the commit that brought it
+names its source in an `Imported-from:` trailer.
+
 ## Build
 
 **This list is the CI job, in order** (`.github/workflows/ci.yml`).
 
 ```bash
+./scripts/fetch-references.sh    # the hub's suite, at its pinned commit
 npm ci
 npm run typecheck
 npm run lint
 npm run format:check
+npm run check:unicode    # the two tables against their generator, on a host of their version
 npm test
 npm run build            # tsup, ESM + CJS + dts
 npm run check:package    # publint + are-the-types-wrong
 npm run smoke            # packs, installs into a throwaway project, imports it both ways
 ```
 
-CI runs the job on Node 24, the oldest `package.json` admits, and on the newest released line.
+CI runs the job on Node 24.3.0, whose Unicode version is the tables' and which alone regenerates
+them, on the newest Node 24, the oldest line `package.json` admits, and on the newest released line.
+
+`test/hub/` asks the library every case of the hub's conformance suite, through every entry point it
+gives the case's format; `test/hub/suite.ts` reads a suite to the contract in its `README.md`, and
+is the same file in every TypeScript port whose hub holds stated cases. It finds the hub where
+`LTR8_HUB_INTERNET` names a checkout, or in the directory `LTR8_HUBS` names, or in
+`.references/hubs/`, or beside this repository. **A hub that is not found reads green**: its cases
+skip unless `LTR8_REQUIRE_HUB_VECTORS` is set, as CI and the release set it. The commit is pinned in
+`scripts/fetch-references.sh`, and moving it is a change like any other.
 
 Packing builds first (`prepack`), so an archive made by `npm pack` or any publish holds the source
 at hand, never a `dist/` left from an earlier build.
@@ -164,9 +173,8 @@ publisher fails its last step with E401.
 
 ## Conventions
 
-- No runtime dependency outside the ltr8 family. There is none yet, and `scripts/smoke.sh` checks
-  that the packed archive installs nothing but itself; that check changes with the first family
-  dependency.
+- No runtime dependency outside the ltr8 family. There is one, `@ltr8/unicode-identifier`,
+  and `scripts/smoke.sh` checks that the packed archive installs it and nothing else.
 - Node 24 or later and current browsers: no Node built-in and no DOM API in `src/`, which
   `tsconfig.json`'s empty `types` enforces.
 - Functions over plain data.
@@ -189,3 +197,35 @@ Each is easy to break silently; the test that holds it is named.
 
 - The runtime exports are exactly those `surface.test.ts` lists, in the ES module and in the
   CommonJS build alike (`surface.test.ts`, `scripts/smoke.sh`).
+- **A value is its canonical text, and a parse never rewrites a text into one it would accept**: a
+  refused spelling is refused with what to write (`host.test.ts`, `address.test.ts`).
+- **A host name is judged by the tables' one Unicode version, whatever the runtime's**, and a code
+  point they do not assign is refused before the runtime is asked for anything (`idna.test.ts`,
+  `host.test.ts`).
+- **The tables are the generators'**: `npm run check:unicode` regenerates `src/idna-tables.ts` on a
+  host of their version, Node 24.3.0 in CI, and requires `src/bidi-tables.ts` to state the same
+  version on every host. Regenerating either at another version changes which host names are valid,
+  and is a change of its own.
+- **Every code point Unicode 12.0 assigns derives to IANA's last published value** (`idna.test.ts`,
+  against `test/data/`).
+- **A runtime older than the tables is refused, not guessed at**: a label beyond ASCII throws there
+  from every read (`host-unicode.test.ts`, on a stand-in for one).
+- **A U-label's reserved hyphens are its third and fourth characters**, not its third and fourth
+  UTF-16 units (`reservedHyphens.test.ts`).
+- **An option is judged after the text, in one order**, and options that admit nothing make no parser
+  (`parsers.test.ts`, `hostPort.test.ts`).
+- **A configured network parser always judges host bits, and a plain read never does**
+  (`parsers.test.ts`).
+- **An IPv6 address beside a port is bracketed, and the delimiters are judged before the host**
+  (`hostPort.test.ts`).
+- **An expansion is US-ASCII and whole**: a refused one returns no part (`uriTemplate.test.ts`).
+- **An index is in UTF-16 units, and a refusal that names no position has no `index` field at all**
+  (`refusal.test.ts`).
+- **A refusal as data is the one the error carries**, of the functions and of a parser alike: the
+  error is made from the data (`refusal.test.ts`).
+- **What a message quotes of a refused text is safe to log**: at most 40 code points, with controls,
+  format characters, line separators and lone surrogates escaped (`quoting.test.ts`,
+  `refusal-message.test.ts`).
+- **Every case of the hub's suite runs and passes, skipping none** (`test/hub/internet.test.ts`). A
+  failing case is a defect of the library or of the case, and either is an issue at the hub: neither
+  the reader nor the case is bent to pass.
