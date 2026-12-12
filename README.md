@@ -101,9 +101,16 @@ write instead. An uppercase letter beyond ASCII, a label not in Normalization Fo
 dot and a last label that begins with a digit are refused. An ASCII letter is folded to lower case,
 and an A-label is read as the U-label it names, so a name has one value however it is written.
 
-The IDNA tables are of one Unicode version, `IDNA_UNICODE_VERSION`, whatever the runtime's, since a
-host name is stored and compared as its text. Only Normalization Form C is the runtime's, through
-[`@ltr8/unicode-identifier`](https://www.npmjs.com/package/@ltr8/unicode-identifier).
+A name beyond ASCII is judged by the runtime's version of Unicode. Each version adds characters, so a
+name that holds a new one is read by a runtime whose version has it and refused by an older one, as
+`CHARACTER_NOT_PERMITTED` where nothing else is wrong with it. `idnaUnicodeVersion()` answers the
+version, as `17.0`, or the newest that the installed `@ltr8/unicode-identifier` knows where the
+runtime's is newer.
+
+A name one version reads, the later ones read too, but for four marks that a version changed. A
+right-to-left label may not hold U+1171E from 16.0, nor U+1B3A, U+1B3C or U+1B42 from 18.0, and from
+16.0 the letters on the two sides of U+1171E no longer join across it, which a zero-width non-joiner
+beside it may need.
 
 ## Hosts with a port
 
@@ -158,15 +165,18 @@ on a supported runtime, whatever they are given.
 
 ## Requirements
 
-- Node 24 or later, or a browser whose JavaScript engine carries Unicode 16.0 or later: Chrome
-  or Edge 143, Firefox 134, or Safari on macOS 15.4 or iOS 18.4, Safari taking its character data
-  from the system rather than from its own version. The library uses no Node built-in and no DOM
-  API.
-- A host name beyond ASCII is judged at Unicode 16.0, with the host's normalization. A host older
-  than that is not supported: reading such a name there throws an `Error` saying so, and what
-  else the library answers there is not promised.
+- Node 24 or later, or a browser. The library uses no Node built-in and no DOM API.
+- A JavaScript engine that carries Unicode 15.0 or later, of a version that the installed
+  `@ltr8/unicode-identifier` has data for: 1.0.1 has it from 16.0, which Node 24, Chrome or Edge
+  143, Firefox 134, and Safari on macOS 15.4 or iOS 18.4 carry. On an older engine, reading a host
+  name beyond ASCII throws an `Error` saying so, and what else the library answers there is not
+  promised.
+- A runtime may have the character properties of one version and the `normalize` of an older one:
+  Safari on macOS 26.0 to 26.3 has 17.0 over 16.0, by Apple's published sources, and was not run. It
+  is supported, and refuses a name that holds one of the few new characters that its `normalize`
+  would order or compose wrongly.
 - One dependency, [`@ltr8/unicode-identifier`](https://www.npmjs.com/package/@ltr8/unicode-identifier),
-  for Normalization Form C and the runtime's Unicode version.
+  for Normalization Form C, the runtime's Unicode version and how Arabic and Indic letters join.
 - ESM and CommonJS builds, with type declarations for each.
 
 ## Building
@@ -177,7 +187,7 @@ npm ci
 npm run typecheck
 npm run lint
 npm run format:check
-npm run check:unicode    # the two tables against their generator, on a host of their version
+npm run check:unicode    # the two Unicode tables against their generator
 npm test
 npm run build            # tsup: ESM, CommonJS and declarations into dist/
 npm run check:package    # publint and are-the-types-wrong over the packed archive

@@ -1,67 +1,30 @@
 /**
- * IDNA2008's code-point rules (RFC 5892) over the checked-in table: the derived property, the
- * contextual rules of Appendix A, and the three general-category questions the U-label checks of
- * RFC 5891 section 4.2.3 ask. What a host name is answered is of one Unicode version,
- * `IDNA_UNICODE_VERSION`, so that it is the same on every runtime: the derived property, the
- * general categories and the five scripts Appendix A's rules name are the table's, and
- * `Bidi_Class` is `bidi-tables.ts`'s. Normalization Form C is the host's, and the joining type
- * and the virama class the rules for ZWNJ and ZWJ read are the identifier library's, which
- * answers them by its tables for a code point the host assigns. Neither is asked of a code point
- * the table's version does not assign, which a later host may know, and a host is held to be at
- * least that version. Of the code points that version assigns, Unicode's stability policy has every
- * later one normalize alike, and the library's tables are the same on every host.
+ * IDNA2008's code-point rules (RFC 5892) over one label: the derived property of each code point,
+ * the contextual rules of Appendix A, and the general-category questions the U-label checks of RFC
+ * 5891 section 4.2.3 ask.
  *
- * **The property is built so a valid code point stays valid.** The derivation reads properties
- * Unicode keeps stable -- General_Category for letters and digits, normalization, case folding --
- * and RFC 5892 section 2.7's BackwardCompatible category exists to pin a value should one move. A
- * newly assigned code point can become PVALID in a later version; one that is PVALID does not
- * stop being so, which is what lets a name that is stored or hashed rest on it.
+ * Each is answered by the runtime's Unicode version ({@link idnaUnicodeVersion}): the general
+ * categories, the five scripts Appendix A's rules name and Normalization Form C are the runtime's
+ * own, the derived property is derived from them, and the joining type and the virama class the
+ * rules for ZWNJ and ZWJ read are the identifier library's tables, which it answers for a code
+ * point the runtime assigns.
+ *
+ * **The property is built so a valid code point stays valid.** RFC 5892's derivation reads what
+ * Unicode keeps stable, and its section 2.7 exists to pin a value should one move. So a runtime
+ * of a later version reads every code point an earlier one permits, and more: a name that is
+ * stored can be unknown to an older runtime, for a character that one does not assign.
  */
 
-import {
-  hostUnicodeVersion,
-  isNfc,
-  isVirama,
-  joiningType,
-  type JoiningType,
-} from '@ltr8/unicode-identifier';
-import {
-  CLASS_COMBINING_MARK,
-  CLASS_DECIMAL_DIGIT,
-  CLASS_UPPERCASE,
-  contextScriptOf,
-  IDNA_CONTEXTJ,
-  IDNA_CONTEXTO,
-  IDNA_PVALID,
-  IDNA_UNASSIGNED,
-  IDNA_UNICODE_VERSION,
-  idnaPropertyCode,
-  nameClassOf,
-  SCRIPT_GREEK,
-  SCRIPT_HAN,
-  SCRIPT_HEBREW,
-  SCRIPT_HIRAGANA,
-  SCRIPT_KATAKANA,
-} from './idna-tables.js';
+import { isVirama, joiningType, type JoiningType } from '@ltr8/unicode-identifier';
+import { derivedProperty, type IdnaProperty } from './derivedProperty.js';
+import { isNormalizedHere, unassignedHere } from './hostUnicode.js';
 import { codePointName, requireString } from './text.js';
-
-/**
- * RFC 5892's derived property value of a code point:
- *
- * - `PVALID`: protocol-valid, permitted in a U-label anywhere.
- * - `CONTEXTJ`: a join control, permitted only where Appendix A's rule for it holds.
- * - `CONTEXTO`: permitted only where Appendix A's rule for it holds.
- * - `DISALLOWED`: never permitted in a U-label.
- * - `UNASSIGNED`: not assigned at the table's Unicode version, so not permitted until a version
- *   assigns it.
- */
-export type IdnaProperty = 'PVALID' | 'CONTEXTJ' | 'CONTEXTO' | 'DISALLOWED' | 'UNASSIGNED';
 
 /**
  * The rules a label breaks:
  *
  * - `DISALLOWED_CHARACTER`: a character's RFC 5892 property is `DISALLOWED`.
- * - `UNASSIGNED_CHARACTER`: a character is `UNASSIGNED` in the table's Unicode version.
+ * - `UNASSIGNED_CHARACTER`: a character's RFC 5892 property is `UNASSIGNED` on this runtime.
  * - `CHARACTER_OUT_OF_CONTEXT`: a `CONTEXTJ` or `CONTEXTO` character stands where RFC 5892
  *   Appendix A's rule for it fails.
  * - `BIDI_RULE_1` to `BIDI_RULE_6`: the condition of that number in RFC 5893 section 2.
@@ -115,33 +78,26 @@ export function idnaProperty(codePoint: number): IdnaProperty {
   if (!Number.isInteger(codePoint) || codePoint < 0 || codePoint > 0x10ffff) {
     return 'DISALLOWED';
   }
-  switch (idnaPropertyCode(codePoint)) {
-    case IDNA_PVALID:
-      return 'PVALID';
-    case IDNA_CONTEXTJ:
-      return 'CONTEXTJ';
-    case IDNA_CONTEXTO:
-      return 'CONTEXTO';
-    case IDNA_UNASSIGNED:
-      return 'UNASSIGNED';
-    default:
-      return 'DISALLOWED';
-  }
+  return derivedProperty(codePoint);
 }
+
+const COMBINING_MARK = /^\p{M}$/u;
+const DECIMAL_DIGIT = /^\p{Nd}$/u;
+const UPPERCASE = /^\p{Uppercase}$/u;
 
 /** Whether `codePoint` is a combining mark: general category `Mn`, `Mc` or `Me`. */
 export function isCombiningMark(codePoint: number): boolean {
-  return nameClassOf(codePoint) === CLASS_COMBINING_MARK;
+  return COMBINING_MARK.test(String.fromCodePoint(codePoint)) && isNormalizedHere(codePoint);
 }
 
 /** Whether `codePoint` is a decimal digit: general category `Nd`. */
 export function isDecimalDigit(codePoint: number): boolean {
-  return nameClassOf(codePoint) === CLASS_DECIMAL_DIGIT;
+  return DECIMAL_DIGIT.test(String.fromCodePoint(codePoint));
 }
 
 /** Whether `codePoint` has the `Uppercase` property, which words a refusal and decides none. */
 export function isUppercase(codePoint: number): boolean {
-  return nameClassOf(codePoint) === CLASS_UPPERCASE;
+  return UPPERCASE.test(String.fromCodePoint(codePoint));
 }
 
 const ZWNJ = 0x200c;
@@ -167,14 +123,9 @@ export function charCount(codePoint: number): number {
   return codePoint > 0xffff ? 2 : 1;
 }
 
-/** Whether the table's version assigns `codePoint`. */
-function isAssigned(codePoint: number): boolean {
-  return idnaPropertyCode(codePoint) !== IDNA_UNASSIGNED;
-}
-
-/** `Joining_Type` in the table's version, which is Non_Joining of what it does not assign. */
+/** `Joining_Type`, which is Non_Joining of what is unassigned here ({@link isNormalizedHere}). */
 function joiningOf(codePoint: number): JoiningType {
-  return isAssigned(codePoint) ? joiningType(codePoint) : 'NON_JOINING';
+  return isNormalizedHere(codePoint) ? joiningType(codePoint) : 'NON_JOINING';
 }
 
 /** `Joining_Type=Transparent`. */
@@ -198,7 +149,7 @@ function isRightJoining(codePoint: number): boolean {
 function afterVirama(label: string, index: number): boolean {
   if (index === 0) return false;
   const before = codePointBefore(label, index);
-  return isAssigned(before) && isVirama(before);
+  return isNormalizedHere(before) && isVirama(before);
 }
 
 /**
@@ -224,13 +175,17 @@ function joinsAcross(label: string, index: number): boolean {
   return false;
 }
 
-/** Appendix A.7: the label holds a Hiragana, Katakana or Han character. */
+const GREEK = /^\p{Script=Greek}$/u;
+const HEBREW = /^\p{Script=Hebrew}$/u;
+const KANA_OR_HAN = /^[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}]$/u;
+
+/**
+ * Appendix A.7: the label holds a Hiragana, Katakana or Han character. Each is asked alone, since
+ * JavaScriptCore misses a compatibility ideograph that some characters follow.
+ */
 function hasKanaOrHan(label: string): boolean {
   for (const character of label) {
-    const script = contextScriptOf(character.codePointAt(0) ?? 0);
-    if (script === SCRIPT_HIRAGANA || script === SCRIPT_KATAKANA || script === SCRIPT_HAN) {
-      return true;
-    }
+    if (KANA_OR_HAN.test(character)) return true;
   }
   return false;
 }
@@ -260,11 +215,11 @@ function contextHolds(label: string, index: number, codePoint: number): boolean 
     case GREEK_LOWER_NUMERAL_SIGN:
       return (
         index + 1 < label.length &&
-        contextScriptOf(label.codePointAt(index + 1) ?? 0) === SCRIPT_GREEK
+        GREEK.test(String.fromCodePoint(label.codePointAt(index + 1) ?? 0))
       );
     case HEBREW_GERESH:
     case HEBREW_GERSHAYIM:
-      return index > 0 && contextScriptOf(codePointBefore(label, index)) === SCRIPT_HEBREW;
+      return index > 0 && HEBREW.test(String.fromCodePoint(codePointBefore(label, index)));
     case KATAKANA_MIDDLE_DOT:
       return hasKanaOrHan(label);
     default:
@@ -337,7 +292,7 @@ export function idnaCharacterViolation(label: string): IdnaCharacterViolation | 
         rule: 'UNASSIGNED_CHARACTER',
         index: i,
         codePoint,
-        message: unassignedMessage(codePoint, i),
+        message: `${at}${unassignedHere(codePoint)}, so a U-label may not hold it here (RFC 5892 §2.8)`,
       };
     }
     if (property !== 'PVALID' && !contextHolds(label, i, codePoint)) {
@@ -351,84 +306,4 @@ export function idnaCharacterViolation(label: string): IdnaCharacterViolation | 
     i += charCount(codePoint);
   }
   return undefined;
-}
-
-/**
- * Whether `label` is in Normalization Form C as Unicode {@link IDNA_UNICODE_VERSION}, the version a
- * label is judged by, has it, on a host of that version or later.
- *
- * A code point that version does not assign has no decomposition there, composes with nothing and
- * has combining class 0, so no mark is ordered past it and no character composes across it: the
- * label is in the form exactly where each run between such code points is. The host is asked of
- * the runs alone, since a later version may give such a code point a decomposition or a class,
- * and of a text of assigned code points Unicode's stability policy has every later version answer
- * the same.
- */
-export function isLabelNfc(label: string): boolean {
-  let from = 0;
-  for (let i = 0; i < label.length;) {
-    const codePoint = label.codePointAt(i) ?? 0;
-    const next = i + charCount(codePoint);
-    if (!isAssigned(codePoint)) {
-      if (!isNfc(label.slice(from, i))) return false;
-      from = next;
-    }
-    i = next;
-  }
-  return isNfc(from === 0 ? label : label.slice(from));
-}
-
-function unassignedMessage(codePoint: number, index: number): string {
-  return (
-    `${codePointName(codePoint)} at index ${String(index)} is not assigned in Unicode ` +
-    `${IDNA_UNICODE_VERSION}, the version a label is judged by, so a U-label may not hold it ` +
-    'until a version assigns it (RFC 5892 §2.8)'
-  );
-}
-
-/** `16.0` as the pair `[16, 0]`, for an ordering. */
-function versionParts(version: string): readonly [number, number] {
-  const [major = '0', minor = '0'] = version.split('.');
-  return [Number(major), Number(minor)];
-}
-
-/**
- * Whether character data of `version` is at least as new as the tables, `carried` false meaning
- * data older than every version the identifier library knows.
- */
-export function judgesAt(detected: {
-  readonly version: string;
-  readonly carried: boolean;
-}): boolean {
-  if (!detected.carried) return false;
-  const [major, minor] = versionParts(detected.version);
-  const [tableMajor, tableMinor] = versionParts(IDNA_UNICODE_VERSION);
-  return major > tableMajor || (major === tableMajor && minor >= tableMinor);
-}
-
-/**
- * A composition that is new in Unicode {@link IDNA_UNICODE_VERSION}, U+105D2 and U+0307 to
- * U+105C9, which a `normalize` of an older version leaves as it is. It moves with the tables.
- */
-const NEW_COMPOSITION = '\u{105D2}\u0307';
-
-let hostJudges: boolean | undefined;
-
-/**
- * Refuses to judge a label beyond ASCII on a host whose character data is older than the tables'
- * version. NFC is the host's, and a host that does not know a character the tables permit leaves
- * it as it is where a newer one would compose it, so its verdict would be another version's. A
- * host may take its character properties and its `normalize` from different data, so each is
- * asked, once, on the first label.
- *
- * @throws Error if the host's Unicode data is older than {@link IDNA_UNICODE_VERSION}
- */
-export function requireHostUnicode(): void {
-  hostJudges ??= judgesAt(hostUnicodeVersion()) && !isNfc(NEW_COMPOSITION);
-  if (!hostJudges) {
-    throw new Error(
-      `this host's Unicode data is older than Unicode ${IDNA_UNICODE_VERSION}, the version a ` +
-        'host name is judged by, so a label beyond ASCII is not judged here',
-    );
-  }
 }

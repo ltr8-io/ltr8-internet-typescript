@@ -4,8 +4,9 @@ A TypeScript library for the text forms of network identifiers, each to its RFC:
 references, IPv4 and IPv6 addresses, CIDR networks, EUI-48 and EUI-64 addresses, host names
 (IDNA2008), hosts, hosts with a port, mailboxes and URI Templates. Its runtime dependencies are of the ltr8 family alone: it may
 depend on another ltr8 library, and on nothing outside the family. It has one,
-`@ltr8/unicode-identifier`, for Normalization Form C and the runtime's Unicode version, and
-`scripts/smoke.sh` checks that the archive installs that and nothing else.
+`@ltr8/unicode-identifier`, for Normalization Form C, the joining type and virama class, and
+the runtime's Unicode version, and `scripts/smoke.sh` checks that the archive installs that and
+nothing else.
 
 `README.md` is the account a consumer reads.
 
@@ -56,15 +57,22 @@ npm ci
 npm run typecheck
 npm run lint
 npm run format:check
-npm run check:unicode    # the two tables against their generator, on a host of their version
+npm run check:unicode    # the two Unicode tables against their generator
 npm test
 npm run build            # tsup, ESM + CJS + dts
 npm run check:package    # publint + are-the-types-wrong
 npm run smoke            # packs, installs into a throwaway project, imports it both ways
 ```
 
-CI runs the job on Node 24.3.0, whose Unicode version is the tables' and which alone regenerates
-them, on the newest Node 24, the oldest line `package.json` admits, and on the newest released line.
+CI runs the job on Node 24.3.0, which has Unicode 16.0, on the newest Node 24, the oldest line
+`package.json` admits, and on the newest released line. The last two have the version their release
+brings, 17.0 or later. No Node of CI has 15.0 or 15.1.
+
+**A new Unicode version** takes a release of `@ltr8/unicode-identifier` that carries it, its
+`@unicode/unicode-*` package pinned in `package.json`, its `DerivedCombiningClass.txt` in
+`test/data/` in place of the last, `npm run gen:unicode`, the tests run on a Node that has it, and
+the README's list of marks a version changed. Until then a runtime of it is judged by its own data,
+and the tests that compare with the data skip there, which `npm run check:unicode` warns of.
 
 `test/hub/` asks the library every case of the hub's conformance suite, through every entry point it
 gives the case's format; `test/hub/suite.ts` reads a suite to the contract in its `README.md`, and
@@ -199,21 +207,27 @@ Each is easy to break silently; the test that holds it is named.
   CommonJS build alike (`surface.test.ts`, `scripts/smoke.sh`).
 - **A value is its canonical text, and a parse never rewrites a text into one it would accept**: a
   refused spelling is refused with what to write (`host.test.ts`, `address.test.ts`).
-- **A host name is judged by the tables' one Unicode version, whatever the runtime's**, its reason and
-  index too: `normalize` and the joining data are asked only of code points that version assigns
-  (`unassigned.test.ts`, on stand-ins for a later runtime; `idna.test.ts`).
+- **A host name is judged by the runtime's Unicode version**, by the owner's ruling
+  (ltr8-io/ltr8-internet#24), so two runtimes may differ over a character one does not assign. What
+  is derived is what that version's data gives (`unicodeData.test.ts`, on the runtime's version).
+- **The derived property reads the character properties alone**, never `normalize` or the case
+  mappings, which can be of an older version. A character that such a `normalize` would mishandle is
+  judged as unassigned, and every other name as on a runtime of one version (`mixedHost.test.ts`).
+  The table of those characters ends at the newest version here, 18.0: a runtime with the properties
+  of a later one over an older `normalize` accepts names not in Normalization Form C until the table
+  has it.
+- **Bidi_Class is one table, of the newest version, and answers as each version from 15.0 does**:
+  which characters are marks is the runtime's to answer, and a class that changed is listed with the
+  version that changed it (`unicodeData.test.ts`, for every version).
+- **The two tables are their generator's** (`npm run check:unicode`), on every host alike.
+- **A runtime older than Unicode 15.0, or than every version `@ltr8/unicode-identifier` carries, is
+  refused, not guessed at**: a label beyond ASCII throws there from every read. Its character
+  properties are asked, and its `normalize` for 15.0 (`host-unicode.test.ts`, on a stand-in for
+  each).
 - **A U-label's checks are made in the hub's order**, `NOT_NFC` first and `CHARACTER_NOT_PERMITTED`
   last (`unassigned.test.ts`, `test/hub/internet.test.ts`).
-- **The tables are the generators'**: `npm run check:unicode` regenerates `src/idna-tables.ts` on a
-  host of their version, Node 24.3.0 in CI, and requires `src/bidi-tables.ts` to state the same
-  version on every host. Regenerating either at another version changes which host names are valid,
-  and is a change of its own.
 - **Every code point Unicode 12.0 assigns derives to IANA's last published value** (`idna.test.ts`,
   against `test/data/`).
-- **A runtime older than the tables is refused, not guessed at**: a label beyond ASCII throws there
-  from every read. Its character properties and its `normalize` are each asked, the second by a
-  composition new in the tables' version, which moves with them (`host-unicode.test.ts`, on a
-  stand-in for each).
 - **A U-label's reserved hyphens are its third and fourth characters**, not its third and fourth
   UTF-16 units (`reservedHyphens.test.ts`).
 - **An option is judged after the text, in one order**, and options that admit nothing make no parser

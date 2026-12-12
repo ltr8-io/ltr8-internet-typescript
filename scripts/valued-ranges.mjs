@@ -1,12 +1,12 @@
 /**
- * The `(gap, width, value)` range encoding `gen-idna-tables.mjs` and `gen-bidi-tables.mjs` share,
- * and the TypeScript decoder each emits into its generated file.
+ * The `(gap, width, value)` range encoding of `gen-unicode-tables.mjs`, and the TypeScript decoder it
+ * emits into the generated file.
  *
  * A table is a sorted list of non-overlapping inclusive code-point ranges, each carrying a
  * non-zero value; a code point in no range has value zero and is not stored. Each range is three
  * varints: the gap from the previous range's end, the range's own width, and its value. The result
- * is base64-wrapped. The decoder is emitted into each generated file rather than imported, so a
- * generated table is one self-contained module.
+ * is base64-wrapped. The decoder is emitted into the generated file rather than imported, so the
+ * table is one self-contained module.
  */
 
 /** @typedef {[number, number, number]} Run an inclusive range `[start, end]` and its non-zero value */
@@ -93,7 +93,7 @@ const ${table.constant} = /* @__PURE__ */ decodeTable(
 `;
 }
 
-/** The decoder and lookup every generated file carries. */
+/** The decoder and lookup the generated file carries. */
 export const EMITTED_RUNTIME = `const BASE64_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
 
 /** Decodes a base64 string to bytes without \`atob\` or \`Buffer\`, which this package may not assume. */

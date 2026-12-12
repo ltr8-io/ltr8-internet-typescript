@@ -21,13 +21,14 @@
  * nothing, or `undefined` where the text is read, and a configured parser's `refusal` does so for
  * its own.
  *
- * A host name is judged by IDNA2008 as it stands at one Unicode version,
- * {@link IDNA_UNICODE_VERSION}, whatever the runtime's own, for every property but NFC, which is
- * the runtime's. The runtimes supported are those whose Unicode data is at least that version:
- * Node 24, Chrome or Edge 143, Firefox 134, and Safari on macOS 15.4 or iOS 18.4, Safari taking
- * its data from the system. On an older runtime a label beyond ASCII is not judged, and every
- * read of one, `tryParse...` and `isValid...` among them, throws an `Error` saying so; nothing
- * else is promised there.
+ * A host name is judged by IDNA2008 at the runtime's Unicode version, {@link idnaUnicodeVersion},
+ * so a name with a character new in a version is refused by a runtime of the version before. The
+ * runtimes supported are those of Unicode 15.0 or later, or of the oldest version the installed
+ * `@ltr8/unicode-identifier` carries where that is later. On an older one a label beyond ASCII is
+ * not judged, and every read of one, `tryParse...` and `isValid...` among them, throws an `Error`
+ * saying so; nothing else is promised there. A runtime whose `normalize` is of an older version
+ * than its character properties is supported too, and refuses the few characters new since that
+ * its `normalize` would order or compose.
  *
  * This is the whole surface, an explicit list.
  */
@@ -222,13 +223,13 @@ export {
   idnaPermitted,
   idnaProperty,
   type IdnaCharacterViolation,
-  type IdnaProperty,
   type IdnaRule,
   type IdnaViolation,
 } from './idna.js';
+export type { IdnaProperty } from './derivedProperty.js';
 export { idnaBidiViolation, idnaHasRightToLeft } from './bidi.js';
 export { decodePunycode, encodePunycode, parsePunycode, punycodeRefusal } from './punycode.js';
-export { IDNA_UNICODE_VERSION } from './idna-tables.js';
+export { idnaUnicodeVersion } from './hostUnicode.js';
 
 // Why and where a text was refused, and which option refused a value: thrown, and as data.
 export {

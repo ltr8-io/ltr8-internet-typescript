@@ -427,8 +427,9 @@ export class PunycodeSyntaxError extends SyntaxError {
  * it. Another ASCII label is an LDH label: `LABEL_CHARACTER`, `LABEL_HYPHEN`, `RESERVED_HYPHENS`.
  * A label beyond ASCII is a U-label, as is an A-label's decoded form: `NOT_NFC`,
  * `RESERVED_HYPHENS`, `LABEL_HYPHEN`, `LEADING_COMBINING_MARK`, `CHARACTER_NOT_PERMITTED`, the last
- * for the first such code point from the left. Each is the answer of the tables' Unicode version on
- * every runtime, `NOT_NFC` too, a code point that version does not assign composing with nothing.
+ * for the first such code point from the left. Each is the answer of the
+ * runtime's Unicode version (`idnaUnicodeVersion()`), so a name that holds a character new in a
+ * version may be refused by a runtime of an older one, and for another reason.
  * A host is judged `ZONE_IDENTIFIER`, `NOT_IPV6` and `NOT_IPV4` before any of these.
  *
  * - `EMPTY`: the text is empty, and a host name has at least one label; the index is 0.

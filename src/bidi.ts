@@ -1,14 +1,16 @@
 /**
  * RFC 5893's Bidi rule for IDNA2008: the six conditions a label of a domain name containing
  * right-to-left text must meet, so that the name displays in one order however the labels around
- * it run. The classes are Unicode's `Bidi_Class`, read from the checked-in `bidi-tables.ts` at
- * its one recorded version: the host has no property escape for `Bidi_Class` to ask.
+ * it run. The classes are Unicode's `Bidi_Class`, which no runtime answers, so they are read from the
+ * checked-in `bidi-tables.ts`, the newest version's, as the runtime's version has them.
  */
 
+import { hostUnicodeVersion } from '@ltr8/unicode-identifier';
 import {
   BIDI_AL,
   BIDI_AN,
   BIDI_BN,
+  BIDI_CHANGED,
   BIDI_CS,
   BIDI_EN,
   BIDI_ES,
@@ -16,11 +18,36 @@ import {
   BIDI_L,
   BIDI_NSM,
   BIDI_ON,
+  BIDI_OTHER_MARKS,
   BIDI_R,
-  bidiClassCode,
+  bidiTableCode,
 } from './bidi-tables.js';
+import { isBefore } from './hostUnicode.js';
 import { charCount, codePointBefore, type IdnaViolation } from './idna.js';
 import { codePointName, requireString } from './text.js';
+
+const MARK = /^[\p{Mn}\p{Me}]$/u;
+
+/**
+ * `codePoint`'s Bidi_Class in Unicode `version`, `isMark` saying whether that version has it as a
+ * mark of General_Category Mn or Me. A character of a version after the table's is answered by its
+ * block, and by whether it is a mark.
+ */
+export function bidiClassIn(version: string, codePoint: number, isMark: boolean): number {
+  const changed = BIDI_CHANGED.get(codePoint);
+  if (changed !== undefined && isBefore(version, changed[1])) return changed[0];
+  return isMark && !BIDI_OTHER_MARKS.has(codePoint) ? BIDI_NSM : bidiTableCode(codePoint);
+}
+
+/** `codePoint`'s Bidi_Class in the runtime's version. */
+export function bidiClassCode(codePoint: number): number {
+  if (codePoint < 0x80) return bidiTableCode(codePoint);
+  return bidiClassIn(
+    hostUnicodeVersion().version,
+    codePoint,
+    MARK.test(String.fromCodePoint(codePoint)),
+  );
+}
 
 /**
  * Whether `label` holds a character of Bidi_Class R, AL or AN, which makes the name it is in a

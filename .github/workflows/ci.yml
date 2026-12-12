@@ -16,9 +16,9 @@ jobs:
       # One Node failing says nothing of the others.
       fail-fast: false
       matrix:
-        # 24 is the oldest Node package.json admits, and 24.3.0 carries Unicode 16.0, the version of
-        # the tables, which only a host of that version regenerates; the newest 24 carries a later
-        # one. 26 is the newest released line and moves with each release.
+        # A host name is judged by the runtime's Unicode, so the tests run on each version a
+        # supported Node carries: 24.3.0 has 16.0, and the newest 24 a later one. 24 is the oldest
+        # Node package.json admits; 26 is the newest released line and moves with each release.
         node: ['24.3.0', '24', '26']
     steps:
       - uses: actions/checkout@v7
@@ -44,8 +44,7 @@ jobs:
       - name: Format
         run: npm run format:check
 
-      # The tables are of one Unicode version, and a host of that version regenerates them.
-      - name: Tables are what the generator gives
+      - name: The Unicode tables are what their generator gives
         run: npm run check:unicode
 
       - name: Test
