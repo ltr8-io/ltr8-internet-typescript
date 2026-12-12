@@ -209,7 +209,9 @@ Each is easy to break silently; the test that holds it is named.
 - **Every code point Unicode 12.0 assigns derives to IANA's last published value** (`idna.test.ts`,
   against `test/data/`).
 - **A runtime older than the tables is refused, not guessed at**: a label beyond ASCII throws there
-  from every read (`idna.test.ts`).
+  from every read (`host-unicode.test.ts`, on a stand-in for one).
+- **A U-label's reserved hyphens are its third and fourth characters**, not its third and fourth
+  UTF-16 units (`reservedHyphens.test.ts`).
 - **An option is judged after the text, in one order**, and options that admit nothing make no parser
   (`parsers.test.ts`, `hostPort.test.ts`).
 - **A configured network parser always judges host bits, and a plain read never does**

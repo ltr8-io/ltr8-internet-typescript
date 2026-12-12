@@ -50,7 +50,7 @@ networkContains(parseIpv4Network('192.0.2.0/24'), parseIpv4Address('192.0.2.7'))
 
 parseHostName('xn--bcher-kva.Example'); // 'bücher.example'
 hostNameAscii(parseHostName('bücher.example')); // 'xn--bcher-kva.example'
-hostNameRefusal('a..b').index; // 2
+hostNameRefusal('a..b')?.index; // 2
 hostKind(parseHost('[2001:db8::1]')); // 'IPV6'
 
 const server = parseHostPort('[2001:db8:0::1]:443'); // '[2001:db8::1]:443'
