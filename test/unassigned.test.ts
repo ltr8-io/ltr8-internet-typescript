@@ -1,17 +1,18 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import type * as Library from '../src/index.js';
+import { describe, expect, it } from 'vitest';
+import { isBefore } from '../src/hostUnicode.js';
+import * as library from '../src/index.js';
 
 /**
- * A U-label that holds a code point the tables' Unicode version does not assign is judged in the
- * order of every other, and is answered alike on every runtime, one of a later version that knows
- * the code point among them. U+0378 is assigned by no version so far.
+ * A U-label that holds a code point the runtime's Unicode version does not assign is judged in the
+ * order of every other, so the code point is its refusal only where no rule before it is broken.
+ * U+0378 is assigned by no version so far.
  */
 const NEW = '͸';
 const BEH = 'ب';
 const ZWNJ = '‌';
 
 /** A name, and its reason, its index in UTF-16 units, and the index of its label. */
-const REFUSED: readonly (readonly [string, Library.HostSyntaxReason, number, number])[] = [
+const REFUSED: readonly (readonly [string, library.HostSyntaxReason, number, number])[] = [
   [`é${NEW}.example`, 'NOT_NFC', 0, 0],
   [`${NEW}é.example`, 'NOT_NFC', 0, 0],
   [`x.é${NEW}`, 'NOT_NFC', 2, 2],
@@ -31,98 +32,63 @@ const REFUSED: readonly (readonly [string, Library.HostSyntaxReason, number, num
   [`${BEH}${ZWNJ}${NEW}`, 'CHARACTER_NOT_PERMITTED', 1, 0],
   [`${BEH}${ZWNJ}${NEW}${BEH}`, 'CHARACTER_NOT_PERMITTED', 1, 0],
   [`${BEH}${NEW}${ZWNJ}${BEH}`, 'CHARACTER_NOT_PERMITTED', 1, 0],
-  // Code points Unicode 17.0 assigns: U+1ACF, a mark, and U+088F, a letter that joins.
-  ['b᫏̖.example', 'CHARACTER_NOT_PERMITTED', 1, 0],
-  [`${BEH}${ZWNJ}࢏`, 'CHARACTER_NOT_PERMITTED', 1, 0],
 ];
 
-/** The answers of a name by every format that holds one. */
-function answers(library: typeof Library): void {
-  const mailbox = library.mailboxParser({ allowInternationalized: true });
-  for (const [text, reason, index, labelIndex] of REFUSED) {
-    const named = { reason, index };
-    expect(library.hostNameRefusal(text), text).toMatchObject(named);
-    expect(library.hostRefusal(text), text).toMatchObject(named);
-    expect(library.hostPortRefusal(`${text}:80`), text).toMatchObject({
-      reason: 'HOST',
-      index,
-      cause: named,
-    });
-    expect(mailbox.refusal(`a@${text}`), text).toMatchObject({
-      reason: 'DOMAIN',
-      index: index + 2,
-      cause: named,
-    });
-    expect(() => library.parseHostName(text), text).toThrow(
-      expect.objectContaining(named) as Error,
-    );
-    expect(library.isValidHostName(text), text).toBe(false);
-    expect(library.isValidHost(text), text).toBe(false);
-    expect(library.isValidHostPort(`${text}:80`), text).toBe(false);
-    expect(mailbox.isValid(`a@${text}`), text).toBe(false);
-
-    // The same of the label written as an A-label, at the label's start.
-    const ascii = text
-      .split('.')
-      .map((label) =>
-        /^[\0-\x7F]*$/u.test(label) ? label : `xn--${library.encodePunycode(label) ?? ''}`,
-      )
-      .join('.');
-    expect(library.hostNameRefusal(ascii), ascii).toMatchObject({ reason, index: labelIndex });
-  }
-}
-
-afterEach(() => {
-  vi.restoreAllMocks();
-  vi.doUnmock('@ltr8/unicode-identifier');
-  vi.resetModules();
-});
-
 describe('a U-label that holds an unassigned code point', () => {
-  it('is judged in the order of every U-label', async () => {
-    answers(await import('../src/index.js'));
+  it('is judged in the order of every U-label, by every format that holds a name', () => {
+    const mailbox = library.mailboxParser({ allowInternationalized: true });
+    for (const [text, reason, index, labelIndex] of REFUSED) {
+      const named = { reason, index };
+      expect(library.hostNameRefusal(text), text).toMatchObject(named);
+      expect(library.hostRefusal(text), text).toMatchObject(named);
+      expect(library.hostPortRefusal(`${text}:80`), text).toMatchObject({
+        reason: 'HOST',
+        index,
+        cause: named,
+      });
+      expect(mailbox.refusal(`a@${text}`), text).toMatchObject({
+        reason: 'DOMAIN',
+        index: index + 2,
+        cause: named,
+      });
+      expect(() => library.parseHostName(text), text).toThrow(
+        expect.objectContaining(named) as Error,
+      );
+      expect(library.isValidHostName(text), text).toBe(false);
+      expect(library.isValidHost(text), text).toBe(false);
+      expect(library.isValidHostPort(`${text}:80`), text).toBe(false);
+      expect(mailbox.isValid(`a@${text}`), text).toBe(false);
+
+      // The same of the label written as an A-label, at the label's start.
+      const ascii = text
+        .split('.')
+        .map((label) =>
+          /^[\0-\x7F]*$/u.test(label) ? label : `xn--${library.encodePunycode(label) ?? ''}`,
+        )
+        .join('.');
+      expect(library.hostNameRefusal(ascii), ascii).toMatchObject({ reason, index: labelIndex });
+    }
   });
 
-  it("names the code point's own rule where it is the one refused", async () => {
-    const { hostNameRefusal } = await import('../src/index.js');
-    const rule = (text: string) => hostNameRefusal(text)?.idnaViolation?.rule;
+  it("names the code point's own rule where it is the one refused", () => {
+    const rule = (text: string) => library.hostNameRefusal(text)?.idnaViolation?.rule;
     expect(rule(`a${NEW}`)).toBe('UNASSIGNED_CHARACTER');
     expect(rule(`Ü${NEW}`)).toBe('DISALLOWED_CHARACTER');
     expect(rule(`${BEH}${ZWNJ}${NEW}`)).toBe('CHARACTER_OUT_OF_CONTEXT');
-    expect(rule(`${BEH}${ZWNJ}࢏`)).toBe('CHARACTER_OUT_OF_CONTEXT');
     expect(rule(`é${NEW}`)).toBeUndefined();
   });
 
-  it('is answered alike where normalize is of a later version that composes it', async () => {
-    const library = await import('../src/index.js');
-    // To this host U+0378 is a mark of class 220: it goes before those of class 230, and
-    // composes with `e`, `a` and the letter before it.
-    // eslint-disable-next-line @typescript-eslint/unbound-method -- called on its string below
-    const host = String.prototype.normalize;
-    vi.spyOn(String.prototype, 'normalize').mockImplementation(function (this: string, form) {
-      const ordered = this.replace(/([̀-̔]+)͸/gu, '͸$1');
-      return host.call(ordered.replace(/[eaÜب]͸/gu, 'ê'), form);
-    });
-    expect(`a${NEW}`.normalize('NFC')).toBe('ê');
-    answers(library);
-  });
-
-  it('is answered alike where the joining data is of a later version that knows it', async () => {
-    vi.resetModules();
-    vi.doMock(import('@ltr8/unicode-identifier'), async (original) => {
-      const known = await original();
-      const added = (codePoint: number) => codePoint === 0x378 || codePoint === 0x88f;
-      return {
-        ...known,
-        joiningType: (codePoint: number) =>
-          added(codePoint) ? ('DUAL_JOINING' as const) : known.joiningType(codePoint),
-        isVirama: (codePoint: number) => added(codePoint) || known.isVirama(codePoint),
-      };
-    });
-    const library = await import('../src/index.js');
-    answers(library);
-    // Asked of one place in a label, what stands before it has not been judged.
-    expect(library.idnaPermitted(`${BEH}${NEW}${ZWNJ}${BEH}`, 2)).toBe(false);
-    expect(library.idnaPermitted(`${BEH}${ZWNJ}${BEH}`, 1)).toBe(true);
+  it('is judged as any other by a runtime of the version that assigns it', () => {
+    const is17 = !isBefore(library.idnaUnicodeVersion(), '17.0');
+    // U+1ACF, a mark ordered after the one it stands before here, and U+088F, a letter that joins.
+    const unordered = library.hostNameRefusal('b\u1ACF\u0316.example');
+    const joined = library.hostNameRefusal(`${BEH}${ZWNJ}\u088F`);
+    if (is17) {
+      expect(unordered).toMatchObject({ reason: 'NOT_NFC', index: 0 });
+      expect(joined).toBeUndefined();
+    } else {
+      expect(unordered).toMatchObject({ reason: 'CHARACTER_NOT_PERMITTED', index: 1 });
+      expect(joined?.idnaViolation?.rule).toBe('CHARACTER_OUT_OF_CONTEXT');
+    }
   });
 });

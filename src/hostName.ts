@@ -16,15 +16,13 @@
  * a dotted-quad from ever being a host name. Labels are at most 63 octets and the name at most
  * 253, counted in the A-label form.
  *
- * **One Unicode version judges.** Every answer is that of `IDNA_UNICODE_VERSION`, the tables', its
- * reason and index too. NFC is the runtime's, and is asked only of code points that version
- * assigns, which every later one normalizes alike. So a runtime whose Unicode data is older than the
- * tables is not supported, the supported being Node 24, Chrome or Edge 143, Firefox 134, and
- * Safari on macOS 15.4 or iOS 18.4. There a label beyond ASCII is not judged, and every read of
- * one, `tryParse...` and `isValid...` among them, throws an `Error` saying so.
+ * **The runtime's Unicode version judges** ({@link idnaUnicodeVersion}), so a name with a character
+ * new in one version is read by a runtime of that version and refused by one of the version before.
+ * The oldest judged by is 15.0: on an older runtime a label beyond ASCII is not judged, and every
+ * read of one, `tryParse...` and `isValid...` among them, throws an `Error` saying so.
  */
 
-import { nfc } from '@ltr8/unicode-identifier';
+import { isNfc, nfc } from '@ltr8/unicode-identifier';
 import { idnaBidiViolation, idnaHasRightToLeft } from './bidi.js';
 import {
   HostNameConstraintError,
@@ -34,17 +32,15 @@ import {
   type HostSyntaxReason,
   type HostSyntaxRefusal,
 } from './errors.js';
+import { requireHostUnicode, unassignedHere } from './hostUnicode.js';
 import {
   idnaCharacterViolation,
   isCombiningMark,
   isDecimalDigit,
-  isLabelNfc,
   isUppercase,
-  requireHostUnicode,
   type IdnaCharacterViolation,
   type IdnaViolation,
 } from './idna.js';
-import { IDNA_UNICODE_VERSION } from './idna-tables.js';
 import { decodePunycode, encodePunycode } from './punycode.js';
 import { codePointName, requireString } from './text.js';
 import { quote } from './quoting.js';
@@ -224,11 +220,11 @@ function ldhProblem(label: string): Problem | undefined {
  * RFC 5891 section 5.4's U-label checks over an ASCII-folded label, in the order
  * `HostSyntaxReason` states: why it is not one.
  *
- * @throws Error if the host's Unicode data is older than the tables'
+ * @throws Error if the runtime's Unicode data is older than 15.0
  */
 function uLabelProblem(label: string): Problem | undefined {
   requireHostUnicode();
-  if (!isLabelNfc(label)) {
+  if (!isNfc(label)) {
     return { reason: 'NOT_NFC', offset: 0, predicate: 'is not in Normalization Form C' };
   }
   const reserved = reservedHyphensOffset(label);
@@ -264,9 +260,7 @@ function characterProblem(violation: IdnaCharacterViolation): Problem {
   if (violation.rule === 'CHARACTER_OUT_OF_CONTEXT') {
     predicate = `holds ${name} where RFC 5892's contextual rule for it does not hold`;
   } else if (violation.rule === 'UNASSIGNED_CHARACTER') {
-    predicate =
-      `holds ${name}, which is not assigned in Unicode ${IDNA_UNICODE_VERSION}, the version a ` +
-      'host name is judged by';
+    predicate = `holds ${name}, which ${unassignedHere()}`;
   } else if (isUppercase(violation.codePoint)) {
     predicate = `holds the uppercase ${name}, and a host name has no uppercase beyond ASCII`;
   } else {
@@ -465,8 +459,7 @@ export function judgeHostName(text: string): JudgedName | HostFault {
  *   U-label, whatever spelling was read
  * @throws HostSyntaxError if the text is not a host name, with the first rule it breaks
  * @throws TypeError if `text` is not a string
- * @throws Error if a label is beyond ASCII and the runtime's Unicode data is older than
- *   `IDNA_UNICODE_VERSION`
+ * @throws Error if a label is beyond ASCII and the runtime's Unicode data is older than 15.0
  */
 export function parseHostName(text: string): HostName {
   requireString(text);

@@ -90,8 +90,7 @@ jobs:
       - name: Format
         run: npm run format:check
 
-      # The tables are of one Unicode version, and a host of that version regenerates them.
-      - name: Tables are what the generator gives
+      - name: The Bidi_Class table is what its generator gives
         run: npm run check:unicode
 
       - name: Test

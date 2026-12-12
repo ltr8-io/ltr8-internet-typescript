@@ -6,12 +6,13 @@ import { describe, expect, it } from 'vitest';
 import {
   decodePunycode,
   encodePunycode,
-  IDNA_UNICODE_VERSION,
+  hostNameRefusal,
   idnaBidiViolation,
   idnaCharacterViolation,
   idnaHasRightToLeft,
   idnaPermitted,
   idnaProperty,
+  idnaUnicodeVersion,
   parsePunycode,
   punycodeRefusal,
   PunycodeSyntaxError,
@@ -19,7 +20,7 @@ import {
   type IdnaRule,
   type PunycodeSyntaxReason,
 } from '../src/index.js';
-import { isLabelNfc, judgesAt } from '../src/idna.js';
+import { isBefore, judgesAt } from '../src/hostUnicode.js';
 
 /** Arabic for "example". */
 const ARABIC = 'مثال';
@@ -144,10 +145,6 @@ describe('the IDNA2008 derived property (RFC 5892 section 3)', () => {
 
   it.each(expected)('%s is as derived', (_name, codePoint, property) => {
     expect(idnaProperty(codePoint)).toBe(property);
-  });
-
-  it('records the Unicode version the table was derived from', () => {
-    expect(IDNA_UNICODE_VERSION).toBe('16.0');
   });
 
   it('answers DISALLOWED for a number that is no code point', () => {
@@ -386,22 +383,34 @@ describe('text that is not in Normalization Form C', () => {
   });
 });
 
-describe('the one Unicode version a host name is judged by', () => {
-  it("judges on a host of the tables' version or later, and on no older one", () => {
-    expect(judgesAt({ version: IDNA_UNICODE_VERSION, carried: true })).toBe(true);
-    expect(judgesAt({ version: '18.0', carried: true })).toBe(true);
-    expect(judgesAt({ version: IDNA_UNICODE_VERSION, carried: false })).toBe(false);
-    expect(judgesAt({ version: '15.1', carried: true })).toBe(false);
+describe('the Unicode version a host name is judged by', () => {
+  it("is the runtime's", () => {
+    // A runtime newer than the identifier library's data is answered as the newest of it.
+    const newest = isBefore('18.0', process.versions.unicode ?? '');
+    expect(idnaUnicodeVersion()).toBe(newest ? '18.0' : process.versions.unicode);
   });
 
-  it('finds a label in Normalization Form C run by run, between the code points it does not assign', () => {
-    expect(isLabelNfc('b\u00FCcher')).toBe(true);
-    expect(isLabelNfc('e\u0301')).toBe(false);
-    expect(isLabelNfc('\u{105D2}\u0307')).toBe(false);
-    expect(isLabelNfc('\u0378')).toBe(true);
-    expect(isLabelNfc('\u{2FFFD}e\u0301\u0378a')).toBe(false);
-    expect(isLabelNfc('a\u0378e\u0301')).toBe(false);
-    expect(isLabelNfc('e\u{2FFFD}\u0301')).toBe(true);
-    expect(isLabelNfc('')).toBe(true);
+  it('judges by Unicode 15.0 or later, of a version the identifier library carries', () => {
+    expect(judgesAt({ version: '15.0', carried: true })).toBe(true);
+    expect(judgesAt({ version: '15.1', carried: true })).toBe(true);
+    expect(judgesAt({ version: '18.0', carried: true })).toBe(true);
+    expect(judgesAt({ version: '14.0', carried: true })).toBe(false);
+    expect(judgesAt({ version: '16.0', carried: false })).toBe(false);
+  });
+
+  it('is ordered by its parts as numbers', () => {
+    expect(isBefore('15.0', '15.1')).toBe(true);
+    expect(isBefore('15.1', '16.0')).toBe(true);
+    expect(isBefore('9.0', '15.0')).toBe(true);
+    expect(isBefore('15.1', '15.1')).toBe(false);
+    expect(isBefore('16.0', '15.1')).toBe(false);
+  });
+
+  it("names the runtime's version where it refuses a character that version does not assign", () => {
+    const version = `is not assigned in Unicode ${idnaUnicodeVersion()}, the version of this host's`;
+    expect(idnaCharacterViolation('a\u0378')?.message).toContain(version);
+    expect(hostNameRefusal('a\u0378')).toMatchObject({
+      detail: expect.stringContaining(version) as string,
+    });
   });
 });
