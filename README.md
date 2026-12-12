@@ -26,7 +26,13 @@ holds the build and no implementation, and nothing is released.
 
 ## Requirements
 
-- Node 24 or later, or a current browser. The library uses no Node built-in and no DOM API.
+- Node 24 or later, or a browser whose JavaScript engine carries Unicode 16.0 or later: Chrome
+  or Edge 143, Firefox 134, or Safari on macOS 15.4 or iOS 18.4, Safari taking its character data
+  from the system rather than from its own version. The library uses no Node built-in and no DOM
+  API.
+- A host name beyond ASCII is judged at Unicode 16.0, with the host's normalization. A host older
+  than that is not supported: reading such a name there throws an `Error` saying so, and what
+  else the library answers there is not promised.
 - No dependencies.
 - ESM and CommonJS builds, with type declarations for each.
 
