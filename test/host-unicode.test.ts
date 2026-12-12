@@ -104,3 +104,14 @@ describe('a runtime of Unicode 15.0', () => {
     expect(library.idnaBidiViolation('\u05D0\u1B3A')?.rule).toBe('BIDI_RULE_2');
   });
 });
+
+describe('the version a refusal names', () => {
+  it.each([
+    ['17.0', 'of Unicode 17.0, so'],
+    // The identifier library knows no newer one, and answers a newer runtime as this.
+    ['18.0', 'of Unicode 18.0 or later, so'],
+  ] as const)('is, where %s is the one found, %j', async (version, named) => {
+    const library = await ofVersion({ version, carried: true });
+    expect(library.idnaCharacterViolation('a\u0378')?.message).toContain(named);
+  });
+});

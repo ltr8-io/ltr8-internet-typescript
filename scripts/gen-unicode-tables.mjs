@@ -221,6 +221,9 @@ const normalizationSource = `/**
  * By the version that assigned them, the characters that have a canonical combining class other
  * than 0, or that a canonical decomposition decomposes or holds. \`unordered\` is a text that a
  * \`normalize\` of that version or later reorders, and one of an older version leaves.
+ *
+ * It ends at Unicode ${newest.version}: a runtime with the character properties of a later version over an
+ * older \`normalize\` accepts text not in Normalization Form C where it holds a character new since.
  */
 export const NORMALIZED_SINCE: readonly {
   readonly version: string;

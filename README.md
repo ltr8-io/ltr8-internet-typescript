@@ -171,6 +171,10 @@ on a supported runtime, whatever they are given.
   143, Firefox 134, and Safari on macOS 15.4 or iOS 18.4 carry. On an older engine, reading a host
   name beyond ASCII throws an `Error` saying so, and what else the library answers there is not
   promised.
+- A runtime may have the character properties of one version and the `normalize` of an older one:
+  Safari on macOS 26.0 to 26.3 has 17.0 over 16.0, by Apple's published sources, and was not run. It
+  is supported, and refuses a name that holds one of the few new characters that its `normalize`
+  would order or compose wrongly.
 - One dependency, [`@ltr8/unicode-identifier`](https://www.npmjs.com/package/@ltr8/unicode-identifier),
   for Normalization Form C, the runtime's Unicode version and how Arabic and Indic letters join.
 - ESM and CommonJS builds, with type declarations for each.
