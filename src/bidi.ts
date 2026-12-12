@@ -40,7 +40,7 @@ export function bidiClassIn(version: string, codePoint: number, isMark: boolean)
 }
 
 /** `codePoint`'s Bidi_Class in the runtime's version. */
-function bidiClassCode(codePoint: number): number {
+export function bidiClassCode(codePoint: number): number {
   if (codePoint < 0x80) return bidiTableCode(codePoint);
   return bidiClassIn(
     hostUnicodeVersion().version,

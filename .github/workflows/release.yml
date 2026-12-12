@@ -90,7 +90,7 @@ jobs:
       - name: Format
         run: npm run format:check
 
-      - name: The Bidi_Class table is what its generator gives
+      - name: The Unicode tables are what their generator gives
         run: npm run check:unicode
 
       - name: Test

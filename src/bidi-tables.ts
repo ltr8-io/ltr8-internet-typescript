@@ -1,7 +1,7 @@
 /**
  * Bidi_Class (UAX #9) for RFC 5893's Bidi rule, generated from Unicode 18.0.
  *
- * GENERATED FILE — do not edit by hand. Regenerate with `npm run gen:bidi`.
+ * GENERATED FILE — do not edit by hand. Regenerate with `npm run gen:unicode`.
  *
  * Only the eleven classes RFC 5893 §2 names are stored; any other class is zero.
  */

@@ -15,16 +15,16 @@
  * stored can be unknown to an older runtime, for a character that one does not assign.
  */
 
-import { isVirama, joiningType } from '@ltr8/unicode-identifier';
+import { isVirama, joiningType, type JoiningType } from '@ltr8/unicode-identifier';
 import { derivedProperty, type IdnaProperty } from './derivedProperty.js';
-import { unassignedHere } from './hostUnicode.js';
+import { isNormalizedHere, unassignedHere } from './hostUnicode.js';
 import { codePointName, requireString } from './text.js';
 
 /**
  * The rules a label breaks:
  *
  * - `DISALLOWED_CHARACTER`: a character's RFC 5892 property is `DISALLOWED`.
- * - `UNASSIGNED_CHARACTER`: a character is `UNASSIGNED` in the runtime's Unicode version.
+ * - `UNASSIGNED_CHARACTER`: a character's RFC 5892 property is `UNASSIGNED` on this runtime.
  * - `CHARACTER_OUT_OF_CONTEXT`: a `CONTEXTJ` or `CONTEXTO` character stands where RFC 5892
  *   Appendix A's rule for it fails.
  * - `BIDI_RULE_1` to `BIDI_RULE_6`: the condition of that number in RFC 5893 section 2.
@@ -87,7 +87,7 @@ const UPPERCASE = /^\p{Uppercase}$/u;
 
 /** Whether `codePoint` is a combining mark: general category `Mn`, `Mc` or `Me`. */
 export function isCombiningMark(codePoint: number): boolean {
-  return COMBINING_MARK.test(String.fromCodePoint(codePoint));
+  return COMBINING_MARK.test(String.fromCodePoint(codePoint)) && isNormalizedHere(codePoint);
 }
 
 /** Whether `codePoint` is a decimal digit: general category `Nd`. */
@@ -123,26 +123,33 @@ export function charCount(codePoint: number): number {
   return codePoint > 0xffff ? 2 : 1;
 }
 
+/** `Joining_Type`, which is Non_Joining of what is unassigned here ({@link isNormalizedHere}). */
+function joiningOf(codePoint: number): JoiningType {
+  return isNormalizedHere(codePoint) ? joiningType(codePoint) : 'NON_JOINING';
+}
+
 /** `Joining_Type=Transparent`. */
 function isTransparent(codePoint: number): boolean {
-  return joiningType(codePoint) === 'TRANSPARENT';
+  return joiningOf(codePoint) === 'TRANSPARENT';
 }
 
 /** `Joining_Type` Dual_Joining or Left_Joining. */
 function isLeftJoining(codePoint: number): boolean {
-  const type = joiningType(codePoint);
+  const type = joiningOf(codePoint);
   return type === 'DUAL_JOINING' || type === 'LEFT_JOINING';
 }
 
 /** `Joining_Type` Dual_Joining or Right_Joining. */
 function isRightJoining(codePoint: number): boolean {
-  const type = joiningType(codePoint);
+  const type = joiningOf(codePoint);
   return type === 'DUAL_JOINING' || type === 'RIGHT_JOINING';
 }
 
 /** Appendix A.1 and A.2's first rule: the code point before is a virama. */
 function afterVirama(label: string, index: number): boolean {
-  return index > 0 && isVirama(codePointBefore(label, index));
+  if (index === 0) return false;
+  const before = codePointBefore(label, index);
+  return isNormalizedHere(before) && isVirama(before);
 }
 
 /**
@@ -170,8 +177,18 @@ function joinsAcross(label: string, index: number): boolean {
 
 const GREEK = /^\p{Script=Greek}$/u;
 const HEBREW = /^\p{Script=Hebrew}$/u;
-/** Appendix A.7's: anywhere in a label. */
-const KANA_OR_HAN = /[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}]/u;
+const KANA_OR_HAN = /^[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}]$/u;
+
+/**
+ * Appendix A.7: the label holds a Hiragana, Katakana or Han character. Each is asked alone, since
+ * JavaScriptCore misses a compatibility ideograph that some characters follow.
+ */
+function hasKanaOrHan(label: string): boolean {
+  for (const character of label) {
+    if (KANA_OR_HAN.test(character)) return true;
+  }
+  return false;
+}
 
 function hasAny(label: string, from: number, to: number): boolean {
   for (let i = 0; i < label.length; i++) {
@@ -204,7 +221,7 @@ function contextHolds(label: string, index: number, codePoint: number): boolean 
     case HEBREW_GERSHAYIM:
       return index > 0 && HEBREW.test(String.fromCodePoint(codePointBefore(label, index)));
     case KATAKANA_MIDDLE_DOT:
-      return KANA_OR_HAN.test(label);
+      return hasKanaOrHan(label);
     default:
       if (codePoint >= 0x0660 && codePoint <= 0x0669) return !hasAny(label, 0x06f0, 0x06f9);
       if (codePoint >= 0x06f0 && codePoint <= 0x06f9) return !hasAny(label, 0x0660, 0x0669);
@@ -275,7 +292,7 @@ export function idnaCharacterViolation(label: string): IdnaCharacterViolation | 
         rule: 'UNASSIGNED_CHARACTER',
         index: i,
         codePoint,
-        message: `${at}${unassignedHere()}, so a U-label may not hold it here (RFC 5892 §2.8)`,
+        message: `${at}${unassignedHere(codePoint)}, so a U-label may not hold it here (RFC 5892 §2.8)`,
       };
     }
     if (property !== 'PVALID' && !contextHolds(label, i, codePoint)) {

@@ -18,8 +18,9 @@
  *
  * **The runtime's Unicode version judges** ({@link idnaUnicodeVersion}), so a name with a character
  * new in one version is read by a runtime of that version and refused by one of the version before.
- * The oldest judged by is 15.0: on an older runtime a label beyond ASCII is not judged, and every
- * read of one, `tryParse...` and `isValid...` among them, throws an `Error` saying so.
+ * The oldest judged by is 15.0, or the oldest the installed `@ltr8/unicode-identifier` carries where
+ * that is later: on an older runtime a label beyond ASCII is not judged, and every read of one,
+ * `tryParse...` and `isValid...` among them, throws an `Error` saying so.
  */
 
 import { isNfc, nfc } from '@ltr8/unicode-identifier';
@@ -220,7 +221,7 @@ function ldhProblem(label: string): Problem | undefined {
  * RFC 5891 section 5.4's U-label checks over an ASCII-folded label, in the order
  * `HostSyntaxReason` states: why it is not one.
  *
- * @throws Error if the runtime's Unicode data is older than 15.0
+ * @throws Error if the runtime is too old to judge by ({@link requireHostUnicode})
  */
 function uLabelProblem(label: string): Problem | undefined {
   requireHostUnicode();
@@ -260,7 +261,7 @@ function characterProblem(violation: IdnaCharacterViolation): Problem {
   if (violation.rule === 'CHARACTER_OUT_OF_CONTEXT') {
     predicate = `holds ${name} where RFC 5892's contextual rule for it does not hold`;
   } else if (violation.rule === 'UNASSIGNED_CHARACTER') {
-    predicate = `holds ${name}, which ${unassignedHere()}`;
+    predicate = `holds ${name}, which ${unassignedHere(violation.codePoint)}`;
   } else if (isUppercase(violation.codePoint)) {
     predicate = `holds the uppercase ${name}, and a host name has no uppercase beyond ASCII`;
   } else {
@@ -459,7 +460,8 @@ export function judgeHostName(text: string): JudgedName | HostFault {
  *   U-label, whatever spelling was read
  * @throws HostSyntaxError if the text is not a host name, with the first rule it breaks
  * @throws TypeError if `text` is not a string
- * @throws Error if a label is beyond ASCII and the runtime's Unicode data is older than 15.0
+ * @throws Error if a label is beyond ASCII and the runtime's Unicode data is older than 15.0, or
+ *   than every version the installed `@ltr8/unicode-identifier` carries
  */
 export function parseHostName(text: string): HostName {
   requireString(text);

@@ -1,9 +1,11 @@
 /**
  * IDNA2008's derived property (RFC 5892 section 3), derived from the runtime's character data: the
  * RFC defines an algorithm over Unicode properties and IANA publishes no table of its result after
- * Unicode 12.0. Every property it reads is one a regular expression, `normalize` or the case
- * mappings answer, so a code point is judged by the Unicode version the runtime carries.
+ * Unicode 12.0. Every property it reads is one a regular expression answers, so a code point is
+ * judged by the Unicode version of the runtime's character properties.
  */
+
+import { isNormalizedHere } from './hostUnicode.js';
 
 /**
  * RFC 5892's derived property value of a code point:
@@ -12,40 +14,20 @@
  * - `CONTEXTJ`: a join control, permitted only where Appendix A's rule for it holds.
  * - `CONTEXTO`: permitted only where Appendix A's rule for it holds.
  * - `DISALLOWED`: never permitted in a U-label.
- * - `UNASSIGNED`: not assigned at the runtime's Unicode version, so not permitted until a version
- *   assigns it.
+ * - `UNASSIGNED`: not assigned at the runtime's Unicode version, or new in it and unknown to a
+ *   `normalize` of an older one, so not permitted there.
  */
 export type IdnaProperty = 'PVALID' | 'CONTEXTJ' | 'CONTEXTO' | 'DISALLOWED' | 'UNASSIGNED';
 
 const UNASSIGNED = /^\p{Cn}$/u;
 const NONCHARACTER = /^\p{Noncharacter_Code_Point}$/u;
-const IGNORABLE = /^[\p{Default_Ignorable_Code_Point}\p{White_Space}]$/u;
-const LETTER_DIGIT = /^[\p{Ll}\p{Lu}\p{Lo}\p{Nd}\p{Lm}\p{Mn}\p{Mc}]$/u;
-
 /**
- * `CaseFolding.txt`'s full fold (statuses C and F) of `text`, by the runtime's case mappings: each
- * code point in upper case and then in lower, but for the capital sharp s, whose full fold is `ss`,
- * the dotless i, which the file leaves alone, and Cherokee, which the file folds to its capitals.
- * `unicodeData.test.ts` holds it to the file, which a new version may give a further exception.
+ * Section 2.2's Unstable, what a compatibility normalization or the case fold changes, and the
+ * default ignorables of section 2.3. One property of the runtime's holds both, where `normalize`
+ * and the case mappings can be of another version than its properties.
  */
-export function caseFold(text: string): string {
-  let out = '';
-  for (const character of text) {
-    const codePoint = character.codePointAt(0) ?? 0;
-    if (codePoint === 0x0131 || (codePoint >= 0x13a0 && codePoint <= 0x13f5)) {
-      out += character;
-    } else if (codePoint === 0x1e9e) {
-      out += 'ss';
-    } else if (codePoint >= 0x13f8 && codePoint <= 0x13fd) {
-      out += String.fromCodePoint(codePoint - 8);
-    } else if (codePoint >= 0xab70 && codePoint <= 0xabbf) {
-      out += String.fromCodePoint(codePoint - 0xab70 + 0x13a0);
-    } else {
-      out += character.toUpperCase().toLowerCase();
-    }
-  }
-  return out;
-}
+const UNSTABLE = /^\p{Changes_When_NFKC_Casefolded}$/u;
+const LETTER_DIGIT = /^[\p{Ll}\p{Lu}\p{Lo}\p{Nd}\p{Lm}\p{Mn}\p{Mc}]$/u;
 
 /** RFC 5892 section 2.6's Exceptions, which come before every derived category. */
 function exception(codePoint: number): IdnaProperty | undefined {
@@ -95,11 +77,6 @@ function inDisallowedBlock(codePoint: number): boolean {
   );
 }
 
-/** Section 2.2's Unstable: what a compatibility normalization or the case fold changes. */
-function isUnstable(character: string): boolean {
-  return caseFold(character.normalize('NFKC')).normalize('NFKC') !== character;
-}
-
 /**
  * The derived property of a code point, the first of section 3's categories it falls in, in that
  * section's order. ASCII is section 2.5's LDH alone.
@@ -118,10 +95,10 @@ export function derivedProperty(codePoint: number): IdnaProperty {
   if (UNASSIGNED.test(character)) {
     return NONCHARACTER.test(character) ? 'DISALLOWED' : 'UNASSIGNED';
   }
+  if (!isNormalizedHere(codePoint)) return 'UNASSIGNED';
   if (codePoint === 0x200c || codePoint === 0x200d) return 'CONTEXTJ';
-  // The last two categories both lead to DISALLOWED, so the cheap question is asked first.
-  if (!LETTER_DIGIT.test(character)) return 'DISALLOWED';
-  return inDisallowedBlock(codePoint) || IGNORABLE.test(character) || isUnstable(character)
-    ? 'DISALLOWED'
-    : 'PVALID';
+  // No White_Space of section 2.3 is a LetterDigit.
+  return LETTER_DIGIT.test(character) && !UNSTABLE.test(character) && !inDisallowedBlock(codePoint)
+    ? 'PVALID'
+    : 'DISALLOWED';
 }

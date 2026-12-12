@@ -217,6 +217,11 @@ describe('a code point where it stands (RFC 5892 Appendix A)', () => {
   it('A.7: KATAKANA MIDDLE DOT in a label with Hiragana, Katakana or Han', () => {
     expect(idnaPermitted('ア・イ', 1)).toBe(true);
     expect(idnaPermitted('a・b', 1)).toBe(false);
+    for (const other of ['\u3042', '\u30A2', '\u4F8B']) {
+      expect(idnaPermitted(`a\u30FB${other}`, 1), other).toBe(true);
+    }
+    // JavaScriptCore, asked of the text whole, misses U+FA0E before U+FE20.
+    expect(idnaPermitted('\uFA0E\uFE20\u30FB', 2)).toBe(true);
   });
 
   it('A.8, A.9: Arabic-Indic and Extended Arabic-Indic digits are not mixed', () => {
@@ -407,7 +412,7 @@ describe('the Unicode version a host name is judged by', () => {
   });
 
   it("names the runtime's version where it refuses a character that version does not assign", () => {
-    const version = `is not assigned in Unicode ${idnaUnicodeVersion()}, the version of this host's`;
+    const version = `is not assigned in this host's character data, of Unicode ${idnaUnicodeVersion()}`;
     expect(idnaCharacterViolation('a\u0378')?.message).toContain(version);
     expect(hostNameRefusal('a\u0378')).toMatchObject({
       detail: expect.stringContaining(version) as string,

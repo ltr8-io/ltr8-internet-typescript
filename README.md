@@ -101,11 +101,16 @@ write instead. An uppercase letter beyond ASCII, a label not in Normalization Fo
 dot and a last label that begins with a digit are refused. An ASCII letter is folded to lower case,
 and an A-label is read as the U-label it names, so a name has one value however it is written.
 
-A name beyond ASCII is judged by the runtime's version of Unicode, which `idnaUnicodeVersion()`
-answers, as `17.0`. Each version adds characters, so a name that holds a new one is read by a runtime
-whose version has it and refused by an older one, as `CHARACTER_NOT_PERMITTED`. A name one version
-reads, the later ones read too, but for four marks whose direction a version changed: U+1171E in 16.0,
-and U+1B3A, U+1B3C and U+1B42 in 18.0, each refused from then on in a right-to-left label.
+A name beyond ASCII is judged by the runtime's version of Unicode. Each version adds characters, so a
+name that holds a new one is read by a runtime whose version has it and refused by an older one, as
+`CHARACTER_NOT_PERMITTED` where nothing else is wrong with it. `idnaUnicodeVersion()` answers the
+version, as `17.0`, or the newest that the installed `@ltr8/unicode-identifier` knows where the
+runtime's is newer.
+
+A name one version reads, the later ones read too, but for four marks that a version changed. A
+right-to-left label may not hold U+1171E from 16.0, nor U+1B3A, U+1B3C or U+1B42 from 18.0, and from
+16.0 the letters on the two sides of U+1171E no longer join across it, which a zero-width non-joiner
+beside it may need.
 
 ## Hosts with a port
 
@@ -178,7 +183,7 @@ npm ci
 npm run typecheck
 npm run lint
 npm run format:check
-npm run check:unicode    # the Bidi_Class table against its generator
+npm run check:unicode    # the two Unicode tables against their generator
 npm test
 npm run build            # tsup: ESM, CommonJS and declarations into dist/
 npm run check:package    # publint and are-the-types-wrong over the packed archive

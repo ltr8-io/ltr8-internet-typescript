@@ -1,5 +1,5 @@
 /**
- * The `(gap, width, value)` range encoding of `gen-bidi-tables.mjs`, and the TypeScript decoder it
+ * The `(gap, width, value)` range encoding of `gen-unicode-tables.mjs`, and the TypeScript decoder it
  * emits into the generated file.
  *
  * A table is a sorted list of non-overlapping inclusive code-point ranges, each carrying a

@@ -23,9 +23,12 @@
  *
  * A host name is judged by IDNA2008 at the runtime's Unicode version, {@link idnaUnicodeVersion},
  * so a name with a character new in a version is refused by a runtime of the version before. The
- * runtimes supported are those of Unicode 15.0 or later whose version `@ltr8/unicode-identifier`
- * carries. On another a label beyond ASCII is not judged, and every read of one, `tryParse...` and
- * `isValid...` among them, throws an `Error` saying so; nothing else is promised there.
+ * runtimes supported are those of Unicode 15.0 or later, or of the oldest version the installed
+ * `@ltr8/unicode-identifier` carries where that is later. On an older one a label beyond ASCII is
+ * not judged, and every read of one, `tryParse...` and `isValid...` among them, throws an `Error`
+ * saying so; nothing else is promised there. A runtime whose `normalize` is of an older version
+ * than its character properties is supported too, and refuses the few characters new since that
+ * its `normalize` would order or compose.
  *
  * This is the whole surface, an explicit list.
  */

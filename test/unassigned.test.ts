@@ -7,16 +7,16 @@ import * as library from '../src/index.js';
  * order of every other, so the code point is its refusal only where no rule before it is broken.
  * U+0378 is assigned by no version so far.
  */
-const NEW = '͸';
-const BEH = 'ب';
-const ZWNJ = '‌';
+const NEW = '\u0378';
+const BEH = '\u0628';
+const ZWNJ = '\u200C';
 
 /** A name, and its reason, its index in UTF-16 units, and the index of its label. */
 const REFUSED: readonly (readonly [string, library.HostSyntaxReason, number, number])[] = [
   [`é${NEW}.example`, 'NOT_NFC', 0, 0],
   [`${NEW}é.example`, 'NOT_NFC', 0, 0],
   [`x.é${NEW}`, 'NOT_NFC', 2, 2],
-  [`\u{105D2}̇${NEW}.example`, 'NOT_NFC', 0, 0],
+  [`\u{11131}\u{11127}${NEW}.example`, 'NOT_NFC', 0, 0],
   [`ab--${NEW}.example`, 'RESERVED_HYPHENS', 2, 0],
   [`-${NEW}.example`, 'LABEL_HYPHEN', 0, 0],
   [`${NEW}-.example`, 'LABEL_HYPHEN', 1, 0],
@@ -90,5 +90,18 @@ describe('a U-label that holds an unassigned code point', () => {
       expect(unordered).toMatchObject({ reason: 'CHARACTER_NOT_PERMITTED', index: 1 });
       expect(joined?.idnaViolation?.rule).toBe('CHARACTER_OUT_OF_CONTEXT');
     }
+  });
+});
+
+describe("a U-label that breaks two rules is refused for the first in the hub's order", () => {
+  it.each([
+    ['-e\u0301', 'NOT_NFC', 0],
+    ['ab--e\u0301', 'NOT_NFC', 0],
+    ['\u0340a', 'NOT_NFC', 0],
+    ['\u0301-', 'LABEL_HYPHEN', 1],
+    ['\u0301b--\u00E9', 'RESERVED_HYPHENS', 2],
+    ['-a--\u00E9', 'RESERVED_HYPHENS', 2],
+  ] as const)('%j is %s at %i', (label, reason, index) => {
+    expect(library.hostNameRefusal(label)).toMatchObject({ reason, index });
   });
 });
