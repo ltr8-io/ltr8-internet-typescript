@@ -9,7 +9,7 @@
     "email": "oobles@users.noreply.github.com",
     "url": "https://litterat.io/"
   },
-  "description": "The text forms of network identifiers, each to its RFC: URI and IRI references, IPv4 and IPv6 addresses, CIDR networks, EUI-48 and EUI-64 addresses, host names (IDNA2008), hosts and mailboxes. Zero dependencies.",
+  "description": "The text forms of network identifiers, each to its RFC: URI and IRI references, IPv4 and IPv6 addresses, CIDR networks, EUI-48 and EUI-64 addresses, host names (IDNA2008), hosts, hosts with a port, mailboxes and URI Templates. One dependency, @ltr8/unicode-identifier.",
   "keywords": [
     "uri",
     "iri",
@@ -18,7 +18,9 @@
     "eui-48",
     "hostname",
     "idna2008",
-    "mailbox"
+    "mailbox",
+    "uri-template",
+    "rfc6570"
   ],
   "homepage": "https://github.com/ltr8-io/ltr8-internet-typescript#readme",
   "repository": {
@@ -52,7 +54,8 @@
   "types": "./dist/index.d.ts",
   "files": [
     "dist",
-    "NOTICE"
+    "NOTICE",
+    "LICENSE-unicode.txt"
   ],
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p test/tsconfig.json",
@@ -60,12 +63,18 @@
     "lint:fix": "eslint . --fix",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
+    "gen:idna": "node scripts/gen-idna-tables.mjs",
+    "gen:bidi": "node scripts/gen-bidi-tables.mjs",
+    "check:unicode": "node scripts/check-unicode-tables.mjs",
     "test": "vitest run",
     "test:watch": "vitest",
     "build": "tsup",
     "prepack": "npm run build",
     "check:package": "publint && attw --pack . --profile node16",
     "smoke": "./scripts/smoke.sh"
+  },
+  "dependencies": {
+    "@ltr8/unicode-identifier": "^1.0.1"
   },
   "devDependencies": {
     "@arethetypeswrong/cli": "^0.18.5",
