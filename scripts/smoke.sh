@@ -39,6 +39,7 @@ const expected = [
   'IriConstraintError',
   'IriSyntaxError',
   'MacAddressSyntaxError',
+  'MailboxConstraintError',
   'MailboxSyntaxError',
   'PunycodeSyntaxError',
   'UriTemplateConstraintError',

@@ -1,3 +1,4 @@
+import { runInNewContext } from 'node:vm';
 import { describe, expect, it } from 'vitest';
 import {
   expandUriTemplate,
@@ -221,6 +222,29 @@ describe('a URI Template expanded (RFC 6570 section 3.2)', () => {
     expect(expandUriTemplate(parseUriTemplate('{toString}'), {})).toBe('');
   });
 
+  it('reads a Map of another realm, as of this one, and never as holding nothing', () => {
+    const template = parseUriTemplate('/{a}{?k*}');
+    const foreign: unknown = runInNewContext("new Map([['a', 'x'], ['k', new Map([['z', '1']])]])");
+    expect(foreign instanceof Map).toBe(false);
+    expect(expandUriTemplate(template, foreign as Map<string, UriTemplateValue>)).toBe('/x?z=1');
+    for (const value of [{ size: 1 }, new Set(['z']), Object.create(Map.prototype) as object]) {
+      expect(() =>
+        expandUriTemplate(template, { a: 'x', k: value as unknown as UriTemplateValue }),
+      ).toThrow(TypeError);
+    }
+  });
+
+  it('reads many variables in a time that does not grow with their square', () => {
+    const names = Array.from({ length: 7000 }, (_, i) => `{v${i.toString(36)}}`);
+    const parser = uriTemplateParser({ maxLength: 65_536 });
+    const at = performance.now();
+    for (let i = 0; i < 20; i++) {
+      expect(parser.parse(names.join('')).variables).toHaveLength(7000);
+    }
+    expect(performance.now() - at).toBeLessThan(2000);
+    expect(parser.parse('{b}{a}{b}').variables).toEqual(['b', 'a']);
+  });
+
   it('refuses a prefix of a list or an associative array, naming the variable where it stands', () => {
     for (const text of ['{list:1}', '{+keys:1}']) {
       try {
@@ -275,6 +299,12 @@ describe('a URI Template expanded (RFC 6570 section 3.2)', () => {
     expect(expandUriTemplate(made, VARIABLES)).toBe('value');
     const broken: UriTemplate = { text: '{', level: 1, variables: [] };
     expect(() => expandUriTemplate(broken, VARIABLES)).toThrow(UriTemplateSyntaxError);
+    // A parser may have read it under any limit, so the greatest is what it is held to.
+    const longest: UriTemplate = { text: 'a'.repeat(65_536), level: 1, variables: [] };
+    expect(expandUriTemplate(longest, VARIABLES)).toHaveLength(65_536);
+    expect(() => expandUriTemplate({ ...longest, text: `${longest.text}a` }, VARIABLES)).toThrow(
+      UriTemplateConstraintError,
+    );
   });
 });
 
@@ -291,8 +321,8 @@ describe('a URI Template parser', () => {
     expect(parser.tryParse('{a:1}')).toBeUndefined();
     expect(parser.violation(parseUriTemplate('{a*}'))).toBe('MAX_LEVEL');
     expect(parser.refusal('{')).toEqual({ reason: 'UNCLOSED_EXPRESSION', index: 0 });
-    expect(parser.options).toEqual({ maxLevel: 2 });
-    expect(uriTemplateParser().options).toEqual({ maxLevel: 4 });
+    expect(parser.options).toEqual({ maxLength: 8192, maxLevel: 2 });
+    expect(uriTemplateParser().options).toEqual({ maxLength: 8192, maxLevel: 4 });
   });
 
   it('makes no parser of a maxLevel outside 1 to 4', () => {

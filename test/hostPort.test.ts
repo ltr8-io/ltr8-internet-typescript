@@ -114,6 +114,8 @@ describe('a host and port (RFC 3986 sections 3.2.2 and 3.2.3)', () => {
 
   it('refuses a port of other than digits, or above 65535', () => {
     expect(refused('h:8o')).toEqual({ reason: 'PORT', index: 3 });
+    // A character beyond the Basic Multilingual Plane before it is two units of the index.
+    expect(refused('\u{20BB7}.example:8a')).toEqual({ reason: 'PORT', index: 12 });
     expect(refused('h:+80')).toEqual({ reason: 'PORT', index: 2 });
     expect(refused('h:65536')).toEqual({ reason: 'PORT_RANGE', index: 2 });
     expect(refused('h:000065536')).toEqual({ reason: 'PORT_RANGE', index: 2 });

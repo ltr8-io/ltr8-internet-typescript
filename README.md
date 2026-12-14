@@ -89,10 +89,46 @@ outside.refusal('10.1.2.3'); // { constraint: 'EXCLUDING', address: '10.1.2.3' }
 
 There is one for addresses and networks of each family (`within`, `excluding` and, for a network,
 `minPrefix` and `maxPrefix`), host names (`allowIdn`), hosts with a port (`allowIdn`,
-`allowNoPort`, `minPort`, `maxPort`), references (`schemes`, `allowRelative`, `allowFragment`) and
-URI Templates (`maxLevel`). `mailboxParser`'s two options widen what is read instead, as below. An address of a
-network with host bits set, `192.0.2.1/24`, is read by `parseIpv4Network` and refused by every
-network parser.
+`allowNoPort`, `minPort`, `maxPort`), references (`minLength`, `maxLength`, `schemes`,
+`allowRelative`, `allowFragment`) and URI Templates (`minLength`, `maxLength`, `maxLevel`).
+`mailboxParser`'s `allowDotAtomDomain` and `allowInternationalized` widen what is read instead, as
+below. An address of a network with host bits set, `192.0.2.1/24`, is read by `parseIpv4Network` and
+refused by every network parser.
+
+## How long a text may be
+
+| What is read                                      | Default | At most | Counted in                                     |
+| ------------------------------------------------- | ------- | ------- | ---------------------------------------------- |
+| A URI reference, an IRI reference, a URI Template | 8,192   | 65,536  | UTF-8 bytes of the text as it is written       |
+| A mailbox read with `allowDotAtomDomain`          | 1,024   | 8,192   | UTF-8 bytes of the text as it is written       |
+| Punycode, read or written                         | 256     | 256     | UTF-8 bytes of the Punycode, never of its text |
+
+The limits are this library's and no standard's. A parser takes a longer text:
+
+```ts
+import { iriRefusal, uriParser } from '@ltr8/internet';
+
+const long = `https://example.com/?q=${'a'.repeat(10_000)}`;
+iriRefusal(long); // { constraint: 'MAX_LENGTH' }
+uriParser({ maxLength: 16_384 }).isValid(long); // true
+```
+
+A text longer than the greatest limit is for a reader of one's own.
+
+A text past the limit is refused before any of it is read, so it may be of the format or not. It is
+refused for the constraint `MAX_LENGTH`: an `IriConstraintError`, a `UriTemplateConstraintError` or
+a `MailboxConstraintError` with no value, whose message says
+`is longer than maxLength, 8192 UTF-8 bytes`. A refusal tells it from a malformed text:
+`'constraint' in refusal`. `minLength` is optional, and refuses a shorter text as `MIN_LENGTH`.
+
+No option changes Punycode's limit, so a longer text is refused as a malformed one is, with the
+reason `TOO_LONG`, and `encodePunycode` answers `undefined` for a text whose Punycode would be
+longer.
+
+Every other format has the length its standard gives it and no option: a host name 63 octets a label
+and 253 in all, a mailbox without `allowDotAtomDomain` 64 octets before the `@` and a host name
+after it. The zeros a port may begin with are not limited. `expandUriTemplate` limits the template
+it reads, and not the expansion it writes.
 
 ## Host names
 
@@ -147,7 +183,8 @@ expandUriTemplate(users, { id: 'ada', fields: ['name', 'email'] }); // 'https://
 ```
 
 A variable is a string, an array of strings, or a `Map` of strings whose order is the order its
-pairs expand in; one that is absent, or an empty array or `Map`, is undefined, as RFC 6570 §2.3 has
+pairs expand in; the variables themselves are an object, a `Map` or a function of the name. One that
+is absent, or an empty array or `Map`, is undefined, as RFC 6570 §2.3 has
 it. The expansion is US-ASCII and is not judged: RFC 6570 does not promise a URI reference. Given a
 reference parser as its third argument, `expandUriTemplate` returns the reference it reads. An
 expansion refused is a `UriTemplateExpansionError`, and no part of it is returned.
@@ -157,11 +194,15 @@ expansion refused is a `UriTemplateExpansionError`, and no part of it is returne
 A text not of a format is a `SyntaxError` of the library's: `InternetAddressSyntaxError`,
 `CidrSyntaxError`, `MacAddressSyntaxError`, `HostSyntaxError` for a host name and a host,
 `HostPortSyntaxError`, `IriSyntaxError`, `MailboxSyntaxError`, `UriTemplateSyntaxError` or
-`PunycodeSyntaxError`. It has a `reason` and, where the reason names a position, an `index` in UTF-16 units, as
-`String.prototype.at` takes it. A value that a parser's options refuse is a `RangeError` of the library's, `IriConstraintError` and
-its like, with the `constraint` and the value. The refusal functions
-answer the same as frozen data and make no error, and a `tryParse` and an `isValid` throw nothing
-on a supported runtime, whatever they are given.
+`PunycodeSyntaxError`. It has a `reason` and, where the reason names a position, an `index` in
+UTF-16 units, as `String.prototype.at` takes it. A value that a parser's options refuse is a
+`RangeError` of the library's, `IriConstraintError` and its like, with the `constraint` and the
+value; a text of a length they refuse is one too, with the `constraint` alone. The refusal functions
+answer the same as frozen data and make no error, and a `tryParse` and an `isValid` throw nothing on
+a supported runtime, whatever they are given.
+
+Every message quotes at most the first 40 characters of the text, and writes as escapes those that
+could break or reorder a line of a log.
 
 ## Requirements
 

@@ -76,7 +76,7 @@
     "@ltr8/unicode-identifier": "^1.0.1"
   },
   "devDependencies": {
-    "@arethetypeswrong/cli": "^0.18.5",
+    "@arethetypeswrong/cli": "0.18.5",
     "@eslint/js": "10.0.1",
     "@types/node": "26.4.0",
     "@unicode/unicode-15.0.0": "2.1.1",
@@ -86,7 +86,7 @@
     "@unicode/unicode-18.0.0": "2.1.1",
     "eslint": "10.9.1",
     "prettier": "3.9.6",
-    "publint": "^0.3.24",
+    "publint": "0.3.25",
     "tsup": "8.5.1",
     "typescript": "6.0.3",
     "typescript-eslint": "8.68.0",

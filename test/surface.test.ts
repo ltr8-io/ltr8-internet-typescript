@@ -144,6 +144,7 @@ describe('the surface of the library', () => {
         'HostNameConstraintError',
         'IriSyntaxError',
         'IriConstraintError',
+        'MailboxConstraintError',
         'MailboxSyntaxError',
         'PunycodeSyntaxError',
       ].sort(),

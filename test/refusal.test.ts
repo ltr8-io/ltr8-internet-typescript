@@ -774,9 +774,9 @@ describe('what a refusal holds', () => {
       text: 'http://a/^',
       detail: 'has "^" at index 9, which a URI may not hold in the path',
     });
-    expect(iriRefusal('http://a/^')?.detail).toBe(
-      'has "^" at index 9, which an IRI may not hold in the path',
-    );
+    expect(iriRefusal('http://a/^')).toMatchObject({
+      detail: 'has "^" at index 9, which an IRI may not hold in the path',
+    });
   });
 
   it('counts an index in UTF-16 units, as the error does', () => {
