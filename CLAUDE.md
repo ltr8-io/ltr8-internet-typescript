@@ -74,8 +74,8 @@ brings, 17.0 or later. No Node of CI has 15.0 or 15.1.
 the README's list of marks a version changed. Until then a runtime of it is judged by its own data,
 and the tests that compare with the data skip there, which `npm run check:unicode` warns of.
 
-`test/hub/` asks the library every case of the hub's conformance suite, through every entry point it
-gives the case's format; `test/hub/suite.ts` reads a suite to the contract in its `README.md`, and
+`test/hub/` asks the library every case of the hub's conformance suite but those of octets, which it
+skips, through every entry point it gives the case's format; `test/hub/suite.ts` reads a suite to the contract in its `README.md`, and
 is the same file in every TypeScript port whose hub holds stated cases. It finds the hub where
 `LTR8_HUB_INTERNET` names a checkout, or in the directory `LTR8_HUBS` names, or in
 `.references/hubs/`, or beside this repository. **A hub that is not found reads green**: its cases

@@ -2,7 +2,7 @@
 #
 # Fetches the hub's conformance suite into the gitignored .references/ directory: the conformance/
 # directory of ltr8-internet, the repository the ports of this library share. test/hub/ asks this
-# library every case of it.
+# library every case of it but those of octets, which it skips.
 #
 # It is pinned to a commit by its full SHA, never a branch or a tag: the cases this library is held
 # to change with a deliberate commit here and with nothing else.
