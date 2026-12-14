@@ -50,7 +50,7 @@ function scan(
   return text.length === length ? undefined : { reason: 'LENGTH', index: end };
 }
 
-function parse(text: string, octets: 6 | 8): Uint8Array {
+function parse(text: string, octets: 6 | 8): Uint8Array<ArrayBuffer> {
   requireString(text);
   const out = new Uint8Array(octets);
   const refused = scan(text, octets, out);
@@ -60,7 +60,7 @@ function parse(text: string, octets: 6 | 8): Uint8Array {
   return out;
 }
 
-function tryParse(text: string, octets: 6 | 8): Uint8Array | undefined {
+function tryParse(text: string, octets: 6 | 8): Uint8Array<ArrayBuffer> | undefined {
   if (typeof text !== 'string') return undefined;
   const out = new Uint8Array(octets);
   return scan(text, octets, out) === undefined ? out : undefined;
@@ -82,12 +82,12 @@ function refusal(text: string, octets: 6 | 8): MacAddressSyntaxRefusal | undefin
  * @throws MacAddressSyntaxError if the text is not in that form
  * @throws TypeError if `text` is not a string
  */
-export function parseEui48(text: string): Uint8Array {
+export function parseEui48(text: string): Uint8Array<ArrayBuffer> {
   return parse(text, 6);
 }
 
 /** The six octets as {@link parseEui48} reads them, or `undefined`; throws nothing. */
-export function tryParseEui48(text: string): Uint8Array | undefined {
+export function tryParseEui48(text: string): Uint8Array<ArrayBuffer> | undefined {
   return tryParse(text, 6);
 }
 
@@ -116,12 +116,12 @@ export function eui48Refusal(text: string): MacAddressSyntaxRefusal | undefined 
  * @throws MacAddressSyntaxError if the text is not in that form
  * @throws TypeError if `text` is not a string
  */
-export function parseEui64(text: string): Uint8Array {
+export function parseEui64(text: string): Uint8Array<ArrayBuffer> {
   return parse(text, 8);
 }
 
 /** The eight octets as {@link parseEui64} reads them, or `undefined`; throws nothing. */
-export function tryParseEui64(text: string): Uint8Array | undefined {
+export function tryParseEui64(text: string): Uint8Array<ArrayBuffer> | undefined {
   return tryParse(text, 8);
 }
 

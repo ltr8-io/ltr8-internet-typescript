@@ -218,7 +218,8 @@ could break or forge a line of a log.
   would order or compose wrongly.
 - One dependency, [`@ltr8/unicode-identifier`](https://www.npmjs.com/package/@ltr8/unicode-identifier),
   for Normalization Form C, the runtime's Unicode version and how Arabic and Indic letters join.
-- ESM and CommonJS builds, with type declarations for each.
+- ESM and CommonJS builds, with type declarations for each. Each function that returns octets
+  returns a `Uint8Array<ArrayBuffer>`, which the declarations need TypeScript 5.7 or later for.
 
 ## Building
 
