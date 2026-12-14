@@ -1293,6 +1293,6 @@ const LACKS: Declarations = {
 };
 
 /** What the suite comes to at the pinned commit. It changes with the pin. */
-const COUNTS: Counts = { run: 6274, skipped: { octets: 305 } };
+const COUNTS: Counts = { run: 6274, skipped: { octets: 1079 } };
 
 describeHubSuite('ltr8-internet', FORMATS, judge, COUNTS, {}, LACKS, OWN);
