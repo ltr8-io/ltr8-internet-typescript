@@ -202,7 +202,7 @@ answer the same as frozen data and make no error, and a `tryParse` and an `isVal
 a supported runtime, whatever they are given.
 
 Every message quotes at most the first 40 characters of the text, and writes as escapes those that
-could break or reorder a line of a log.
+could break or forge a line of a log.
 
 ## Requirements
 
