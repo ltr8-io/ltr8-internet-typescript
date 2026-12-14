@@ -137,17 +137,16 @@ import {
   type UriTemplateRefusal,
   type UriTemplateValue,
 } from '../../src/index.js';
-import { describe, expect, it } from 'vitest';
 import {
   base16,
   type CaseRefusal,
   codePointIndex,
+  type Counts,
   type Declarations,
   describeHubSuite,
   describeThrown,
   type Format,
   type HubCase,
-  hubCases,
   type Json,
   jsonDiffers,
   judgeRead,
@@ -157,7 +156,6 @@ import {
   outcomeOf,
   type OwnCapabilities,
   type Question,
-  runSuite,
   type SyntaxRefusal,
 } from './suite.js';
 
@@ -1294,14 +1292,7 @@ const LACKS: Declarations = {
   octets: 'every read takes a string, and none takes octets',
 };
 
-describeHubSuite('ltr8-internet', FORMATS, judge, {}, LACKS, OWN);
+/** What the suite comes to at the pinned commit. It changes with the pin. */
+const COUNTS: Counts = { run: 6274, skipped: { octets: 305 } };
 
-/** What the suite holds at the pinned commit: a case that goes missing is seen here. */
-describe("the count of ltr8-internet's cases", () => {
-  const where = hubCases('ltr8-internet');
-  it.skipIf('missing' in where)('is 6,274 asked, and 305 of octets skipped', () => {
-    if ('missing' in where) return;
-    const report = runSuite(where.directory, FORMATS, () => [], LACKS, OWN);
-    expect([report.run, report.skipped]).toEqual([6274, 305]);
-  });
-});
+describeHubSuite('ltr8-internet', FORMATS, judge, COUNTS, {}, LACKS, OWN);
