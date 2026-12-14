@@ -28,7 +28,8 @@ jobs:
           node-version: ${{ matrix.node }}
           cache: npm
 
-      # test/hub/ asks the library every case of the suite, and fails where it finds none.
+      # test/hub/ asks the library every case of the suite but those of octets, and fails where it
+      # finds no suite.
       - name: Fetch the hub's conformance suite
         run: ./scripts/fetch-references.sh
 
