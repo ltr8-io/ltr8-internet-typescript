@@ -1,0 +1,10 @@
+# Changelog
+
+What each version of `@ltr8/internet` changed. The versions are the project's, the same in every
+port.
+
+## 1.0.0 - not released
+
+The first release. It reads the text forms of network identifiers, each to its standard: URI and IRI
+references, IPv4 and IPv6 addresses, CIDR networks, EUI-48 and EUI-64 addresses, host names, hosts,
+hosts with a port, mailboxes and URI Templates.
