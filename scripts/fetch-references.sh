@@ -2,7 +2,7 @@
 #
 # Fetches the hub's conformance suite into the gitignored .references/ directory: the conformance/
 # directory of ltr8-internet, the repository the ports of this library share. test/hub/ asks this
-# library every case of it.
+# library every case of it but those of octets, which it skips.
 #
 # It is pinned to a commit by its full SHA, never a branch or a tag: the cases this library is held
 # to change with a deliberate commit here and with nothing else.
@@ -15,7 +15,7 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 REF_DIR="$REPO_ROOT/.references"
 
 HUB_REPO="https://github.com/ltr8-io/ltr8-internet"
-HUB_PIN="568480823c076c3330cd2d48ade58f83e5db445c"
+HUB_PIN="845fc7672e8b676628052c45be8096f84e83ba06"
 
 if [ "${1:-}" = "--force" ]; then
   echo "==> --force: removing $REF_DIR"

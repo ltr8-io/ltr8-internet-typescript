@@ -137,14 +137,17 @@ import {
   type UriTemplateRefusal,
   type UriTemplateValue,
 } from '../../src/index.js';
+import { describe, expect, it } from 'vitest';
 import {
   base16,
   type CaseRefusal,
   codePointIndex,
+  type Declarations,
   describeHubSuite,
   describeThrown,
   type Format,
   type HubCase,
+  hubCases,
   type Json,
   jsonDiffers,
   judgeRead,
@@ -154,6 +157,7 @@ import {
   outcomeOf,
   type OwnCapabilities,
   type Question,
+  runSuite,
   type SyntaxRefusal,
 } from './suite.js';
 
@@ -161,8 +165,9 @@ import {
  * ltr8-internet's stated cases, each asked of every entry point `src/` gives its format:
  * the three reads of a text and the three of a configured parser, the refusal answered as data
  * by each, the parser's `violation` of the value read, the writer, and the judges of a parser's
- * options beside its factory. This port declares no capability it lacks: a network of the other
- * family is written in an option by a type assertion, and the factory refuses it.
+ * options beside its factory. This port declares that it lacks one capability, `octets`
+ * ({@link LACKS}). It lacks no other: a network of the other family is written in an option by a
+ * type assertion, and the factory refuses it.
  */
 
 // ── the formats, as the hub's README lists them ─────────────────────────────────────────────
@@ -1284,4 +1289,19 @@ function judge(c: HubCase): string[] {
   }
 }
 
-describeHubSuite('ltr8-internet', FORMATS, judge, {}, {}, OWN);
+/** The capabilities this port lacks, as the hub's `docs/differences.md` states them. */
+const LACKS: Declarations = {
+  octets: 'every read takes a string, and none takes octets',
+};
+
+describeHubSuite('ltr8-internet', FORMATS, judge, {}, LACKS, OWN);
+
+/** What the suite holds at the pinned commit: a case that goes missing is seen here. */
+describe("the count of ltr8-internet's cases", () => {
+  const where = hubCases('ltr8-internet');
+  it.skipIf('missing' in where)('is 6,274 asked, and 305 of octets skipped', () => {
+    if ('missing' in where) return;
+    const report = runSuite(where.directory, FORMATS, () => [], LACKS, OWN);
+    expect([report.run, report.skipped]).toEqual([6274, 305]);
+  });
+});
