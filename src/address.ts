@@ -122,14 +122,14 @@ export function addressText(family: AddressFamily, octets: Uint8Array): Internet
 export function readAddress(
   family: AddressFamily,
   text: string,
-): Uint8Array | InternetAddressSyntaxRefusal {
+): Uint8Array<ArrayBuffer> | InternetAddressSyntaxRefusal {
   requireString(text);
   const out = new Uint8Array(familyOctets(family));
   return scanAddress(family, text, 0, text.length, out) ?? out;
 }
 
 /** The octets of an address value, whose text is of its family by construction. */
-export function addressOctets(family: AddressFamily, address: string): Uint8Array {
+export function addressOctets(family: AddressFamily, address: string): Uint8Array<ArrayBuffer> {
   const read = readAddress(family, address);
   if (!(read instanceof Uint8Array)) {
     throw new TypeError(`not an ${family === 'IPV4' ? 'Ipv4Address' : 'Ipv6Address'}`);
@@ -222,7 +222,7 @@ export function ipv4AddressFromBytes(octets: Uint8Array): Ipv4Address {
 }
 
 /** The four octets of an address, in a new array the caller may change. */
-export function ipv4AddressToBytes(address: Ipv4Address): Uint8Array {
+export function ipv4AddressToBytes(address: Ipv4Address): Uint8Array<ArrayBuffer> {
   return addressOctets('IPV4', address);
 }
 
@@ -274,6 +274,6 @@ export function ipv6AddressFromBytes(octets: Uint8Array): Ipv6Address {
 }
 
 /** The sixteen octets of an address, in a new array the caller may change. */
-export function ipv6AddressToBytes(address: Ipv6Address): Uint8Array {
+export function ipv6AddressToBytes(address: Ipv6Address): Uint8Array<ArrayBuffer> {
   return addressOctets('IPV6', address);
 }

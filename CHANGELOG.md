@@ -7,4 +7,4 @@ port.
 
 The first release. It reads the text forms of network identifiers, each to its standard: URI and IRI
 references, IPv4 and IPv6 addresses, CIDR networks, EUI-48 and EUI-64 addresses, host names, hosts,
-hosts with a port, mailboxes and URI Templates.
+hosts with a port, mailboxes and URI Templates. Its declarations need TypeScript 5.7 or later.
