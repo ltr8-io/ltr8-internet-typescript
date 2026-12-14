@@ -20,6 +20,7 @@ import type { HostName } from './hostName.js';
 import type { HostPort } from './hostPort.js';
 import type { IdnaViolation } from './idna.js';
 import type { Iri } from './iri.js';
+import { brokenLengthText, type LengthConstraint } from './length.js';
 import { quote } from './quoting.js';
 import type { UriTemplate, UriTemplateLevel } from './uriTemplate.js';
 
@@ -364,9 +365,12 @@ export class MacAddressSyntaxError extends SyntaxError {
 }
 
 /**
- * What was wrong with a text refused as Punycode (RFC 3492, with IDNA's parameters), read from
- * the left: the basic code points before the last `-`, then each integer's digits.
+ * What was wrong with a text refused as Punycode (RFC 3492, with IDNA's parameters): its length
+ * first, and then, read from the left, the basic code points before the last `-` and each integer's
+ * digits.
  *
+ * - `TOO_LONG`: the text is more than 256 bytes of UTF-8. The limit is the library's own, and no
+ *   option changes it. The index is 0.
  * - `NOT_BASIC`: a character beyond ASCII before the last `-`. The index is that character.
  * - `DIGIT`: after the last `-`, or anywhere in a text with none, a character that is no base-36
  *   digit. A text whose only `-` is its first reads it as a digit. The index is that character.
@@ -377,7 +381,8 @@ export class MacAddressSyntaxError extends SyntaxError {
  * - `CODE_POINT`: the code point an integer gives is past U+10FFFF or a surrogate, which no text
  *   holds. The index is the integer's first digit.
  */
-export type PunycodeSyntaxReason = 'NOT_BASIC' | 'DIGIT' | 'TRUNCATED' | 'OVERFLOW' | 'CODE_POINT';
+export type PunycodeSyntaxReason =
+  'TOO_LONG' | 'NOT_BASIC' | 'DIGIT' | 'TRUNCATED' | 'OVERFLOW' | 'CODE_POINT';
 
 /**
  * Why and where a text is not Punycode, as data: what `punycodeRefusal` answers and a
@@ -391,6 +396,7 @@ export interface PunycodeSyntaxRefusal {
 }
 
 const PUNYCODE_MESSAGES: Readonly<Record<PunycodeSyntaxReason, string>> = Object.freeze({
+  TOO_LONG: 'more than 256 UTF-8 bytes',
   NOT_BASIC: 'a character beyond ASCII before the last hyphen',
   DIGIT: 'a character that is no base-36 digit',
   TRUNCATED: 'the text ends inside an integer',
@@ -421,7 +427,9 @@ export class PunycodeSyntaxError extends SyntaxError {
  * **The order a name is judged in**, which decides the reason where text breaks two rules: the
  * whole text (`EMPTY`, `PERCENT_ENCODED`, `TRAILING_DOT`); then each label from the left, wholly
  * before the next; then the name (`LAST_LABEL_DIGIT`, `BIDI_RULE`, `NAME_TOO_LONG`). A label is
- * `EMPTY_LABEL`, or else judged by its form, then `LABEL_TOO_LONG`. An ASCII label beginning
+ * `EMPTY_LABEL`, or `LABEL_TOO_LONG` where its size alone says so, more than 63 characters or more
+ * than 59 with one beyond ASCII, so that no longer label is judged further; or else judged by its
+ * form, then `LABEL_TOO_LONG` by the size of its A-label. An ASCII label beginning
  * `xn--` (any case) is an A-label: `NOT_AN_A_LABEL` where it does not decode to a label beyond
  * ASCII, its U-label's checks, then `NOT_AN_A_LABEL` where the U-label does not encode back to
  * it. Another ASCII label is an LDH label: `LABEL_CHARACTER`, `LABEL_HYPHEN`, `RESERVED_HYPHENS`.
@@ -446,8 +454,8 @@ export class PunycodeSyntaxError extends SyntaxError {
  * - `LABEL_HYPHEN`: a label begins or ends with a hyphen; the index is the hyphen, the first
  *   where both, or the label's first character where the label is written as an A-label.
  * - `RESERVED_HYPHENS`: a label that is not an A-label has hyphens for its third and fourth
- *   characters (RFC 5890 section 2.3.1, RFC 5891 section 4.2.3.1); the index is the first of them, or the
- *   label's first character where it is written as an A-label.
+ *   characters (RFC 5890 section 2.3.1, RFC 5891 section 4.2.3.1); the index is the first of them,
+ *   or the label's first character where it is written as an A-label.
  * - `NOT_NFC`: a U-label is not in Normalization Form C (RFC 5891 section 5.4); the index is the
  *   label's first character.
  * - `LEADING_COMBINING_MARK`: a U-label begins with a combining mark (RFC 5891 section 4.2.3.2);
@@ -456,8 +464,8 @@ export class PunycodeSyntaxError extends SyntaxError {
  *   stands (RFC 5892): `idnaViolation` says which rule. The index is that code point, or the
  *   label's first character where it is written as an A-label. Uppercase beyond ASCII is refused
  *   as this, being `DISALLOWED`.
- * - `LABEL_TOO_LONG`: a label is more than 63 octets in its A-label form, or a U-label too long
- *   for Punycode to encode; the index is the label's first character.
+ * - `LABEL_TOO_LONG`: a label is more than 63 octets in its A-label form; the index is the label's
+ *   first character.
  * - `LAST_LABEL_DIGIT`: the last label begins with a digit, which keeps a dotted-quad from ever
  *   being a host name; the index is the last label's first character.
  * - `BIDI_RULE`: the name holds right-to-left text and a label breaks RFC 5893's Bidi rule:
@@ -728,56 +736,84 @@ export class IriSyntaxError extends SyntaxError {
 }
 
 /**
- * The option that refused a reference, in the order a parser judges them:
+ * The option that refused a text as a reference, or the reference it is, in the order a parser
+ * judges them: the two lengths before the text is read, and the rest of the reference it is.
  *
+ * - `MIN_LENGTH`: the text is shorter than `minLength`, whatever it holds.
+ * - `MAX_LENGTH`: the text is longer than `maxLength`, whatever it holds.
  * - `ALLOW_RELATIVE`: the reference is relative, and `allowRelative` is false.
  * - `SCHEMES`: the reference has no scheme, or one outside `schemes`, where that list is given.
  * - `ALLOW_FRAGMENT`: the reference has a fragment, an empty one included, and `allowFragment`
  *   is false.
  */
-export type IriConstraint = 'ALLOW_RELATIVE' | 'SCHEMES' | 'ALLOW_FRAGMENT';
+export type IriConstraint = LengthConstraint | 'ALLOW_RELATIVE' | 'SCHEMES' | 'ALLOW_FRAGMENT';
 
 /**
- * The option of a parser that refused the reference a text is, as data: what an
+ * The option that refused a text, or the reference it is, as data: what an
  * {@link IriConstraintError} states.
  */
 export interface IriConstraintRefusal {
-  /** The option that refused the reference. */
+  /** The option that refused it. */
   readonly constraint: IriConstraint;
-  /** The reference refused. */
-  readonly iri: Iri;
+  /** The reference refused; absent for a length, for which no text is read. */
+  readonly iri?: Iri;
 }
 
 /**
- * Why a reference parser refused a text, as data: `'reason' in refusal` where the text is not a
- * reference under the grammar, `'constraint' in refusal` where it is and an option refused it.
+ * Why a text was refused as a reference, as data: `'reason' in refusal` where it is not one under
+ * the grammar, `'constraint' in refusal` where an option refused its length or the reference it is.
  */
 export type IriRefusal = IriSyntaxRefusal | IriConstraintRefusal;
 
-/** Thrown by a configured reference parser when the text is a reference an option refuses. */
+/**
+ * Thrown when an option refuses a text's length, by default a length above 8,192, or the reference
+ * the text is.
+ */
 export class IriConstraintError extends RangeError {
   override readonly name = 'IriConstraintError';
 
-  /** The option that refused the reference. */
+  /** The option that refused it. */
   readonly constraint: IriConstraint;
 
-  /** The reference refused. */
-  readonly iri: Iri;
+  /**
+   * The reference refused. Absent for a length, for which no text is read, and the error then has
+   * no such property.
+   */
+  declare readonly iri?: Iri;
 
-  constructor(constraint: IriConstraint, iri: Iri, relative: boolean) {
-    super(
-      quote(iri) +
-        (constraint === 'ALLOW_RELATIVE'
-          ? ' is a relative reference, and a scheme is required'
-          : constraint === 'SCHEMES'
-            ? relative
-              ? ' has no scheme, and one of a list is required'
-              : ' has a scheme outside the list admitted'
-            : ' has a fragment, which is refused'),
-    );
+  /**
+   * @param text the text refused, which is the reference where it was read
+   * @param about for `SCHEMES`, whether the reference has no scheme; for a length, the option's
+   *   value
+   */
+  constructor(constraint: IriConstraint, text: string, about?: boolean | number) {
+    super(`${quote(text)} ${iriConstraintText(constraint, about)}`);
     this.constraint = constraint;
-    this.iri = iri;
+    if (!isLengthConstraint(constraint)) {
+      this.iri = text as Iri;
+    }
   }
+}
+
+function iriConstraintText(constraint: IriConstraint, about: boolean | number | undefined): string {
+  switch (constraint) {
+    case 'MIN_LENGTH':
+    case 'MAX_LENGTH':
+      return brokenLengthText(constraint, typeof about === 'number' ? about : undefined);
+    case 'ALLOW_RELATIVE':
+      return 'is a relative reference, and a scheme is required';
+    case 'SCHEMES':
+      return about === true
+        ? 'has no scheme, and one of a list is required'
+        : 'has a scheme outside the list admitted';
+    case 'ALLOW_FRAGMENT':
+      return 'has a fragment, which is refused';
+  }
+}
+
+/** Whether a constraint is on a text's length, so that no value is read of the text. */
+function isLengthConstraint(constraint: string): constraint is LengthConstraint {
+  return constraint === 'MIN_LENGTH' || constraint === 'MAX_LENGTH';
 }
 
 /**
@@ -837,7 +873,7 @@ const MAILBOX_MESSAGES: Readonly<Record<MailboxSyntaxReason, string>> = Object.f
 /**
  * Why and where a text is not a mailbox under the options it was read with, as data: what
  * `mailboxRefusal` and a mailbox parser's `refusal` answer and a {@link MailboxSyntaxError}
- * states. A mailbox parser's options widen what is read, so it has no refusal of a constraint.
+ * states.
  */
 export interface MailboxSyntaxRefusal {
   /** Why the text was refused. */
@@ -891,6 +927,44 @@ export class MailboxSyntaxError extends SyntaxError {
     if (index !== undefined) {
       this.index = index;
     }
+  }
+}
+
+/**
+ * The option on a text's length that refused it as a mailbox, in the order a parser judges them,
+ * before the text is read. A parser has either only with `allowDotAtomDomain`:
+ *
+ * - `MIN_LENGTH`: the text is shorter than `minLength`, whatever it holds.
+ * - `MAX_LENGTH`: the text is longer than `maxLength`, whatever it holds.
+ */
+export type MailboxConstraint = LengthConstraint;
+
+/** The option that refused a text's length, as data: what {@link MailboxConstraintError} states. */
+export interface MailboxConstraintRefusal {
+  /** The option that refused it. */
+  readonly constraint: MailboxConstraint;
+}
+
+/**
+ * Why a mailbox parser refused a text, as data: `'reason' in refusal` where the text is not a
+ * mailbox under its options, `'constraint' in refusal` where an option refused its length.
+ */
+export type MailboxRefusal = MailboxSyntaxRefusal | MailboxConstraintRefusal;
+
+/**
+ * Thrown by a mailbox parser with `allowDotAtomDomain` when a text is of a length its options
+ * refuse, by default one above 1,024.
+ */
+export class MailboxConstraintError extends RangeError {
+  override readonly name = 'MailboxConstraintError';
+
+  /** The option that refused the text. */
+  readonly constraint: MailboxConstraint;
+
+  /** @param limit the option's value */
+  constructor(constraint: MailboxConstraint, text: string, limit?: number) {
+    super(`${quote(text)} ${brokenLengthText(constraint, limit)}`);
+    this.constraint = constraint;
   }
 }
 
@@ -1100,50 +1174,65 @@ export class UriTemplateSyntaxError extends SyntaxError {
 }
 
 /**
- * The option that refused a template:
+ * The option that refused a text as a template, or the template it is, in the order a parser judges
+ * them: the two lengths before the text is read.
  *
+ * - `MIN_LENGTH`: the text is shorter than `minLength`, whatever it holds.
+ * - `MAX_LENGTH`: the text is longer than `maxLength`, whatever it holds.
  * - `MAX_LEVEL`: the template's level (RFC 6570 section 1.2) is above `maxLevel`.
  */
-export type UriTemplateConstraint = 'MAX_LEVEL';
+export type UriTemplateConstraint = LengthConstraint | 'MAX_LEVEL';
 
 /**
- * The option of a parser that refused the template a text is, as data: what a
+ * The option that refused a text, or the template it is, as data: what a
  * {@link UriTemplateConstraintError} states.
  */
 export interface UriTemplateConstraintRefusal {
-  /** The option that refused the template. */
+  /** The option that refused it. */
   readonly constraint: UriTemplateConstraint;
-  /** The template refused. */
-  readonly template: UriTemplate;
+  /** The template refused; absent for a length, for which no text is read. */
+  readonly template?: UriTemplate;
 }
 
 /**
- * Why a template parser refused a text, as data: `'reason' in refusal` where the text is not a
- * template, `'constraint' in refusal` where it is and an option refused it.
+ * Why a text was refused as a template, as data: `'reason' in refusal` where it is not one,
+ * `'constraint' in refusal` where an option refused its length or the template it is.
  */
 export type UriTemplateRefusal = UriTemplateSyntaxRefusal | UriTemplateConstraintRefusal;
 
-/** Thrown by a configured template parser when the text is a template an option refuses. */
+/**
+ * Thrown when an option refuses a text's length, by default a length above 8,192, or the template
+ * the text is.
+ */
 export class UriTemplateConstraintError extends RangeError {
   override readonly name = 'UriTemplateConstraintError';
 
-  /** The option that refused the template. */
+  /** The option that refused it. */
   readonly constraint: UriTemplateConstraint;
 
-  /** The template refused. */
-  readonly template: UriTemplate;
+  /**
+   * The template refused. Absent for a length, for which no text is read, and the error then has no
+   * such property.
+   */
+  declare readonly template?: UriTemplate;
 
-  constructor(
-    constraint: UriTemplateConstraint,
-    template: UriTemplate,
-    maxLevel: UriTemplateLevel,
-  ) {
+  /**
+   * @param refused the template refused, or for a length the text
+   * @param limit the option's value
+   */
+  constructor(constraint: 'MAX_LEVEL', refused: UriTemplate, limit: UriTemplateLevel);
+  constructor(constraint: LengthConstraint, refused: string, limit?: number);
+  constructor(constraint: UriTemplateConstraint, refused: UriTemplate | string, limit?: number) {
     super(
-      `${quote(template.text)} is a level ${String(template.level)} template, above the ` +
-        `maximum, level ${String(maxLevel)}`,
+      typeof refused === 'string'
+        ? `${quote(refused)} ${brokenLengthText(constraint as LengthConstraint, limit)}`
+        : `${quote(refused.text)} is a level ${String(refused.level)} template, above the ` +
+            `maximum, level ${String(limit)}`,
     );
     this.constraint = constraint;
-    this.template = template;
+    if (typeof refused !== 'string') {
+      this.template = refused;
+    }
   }
 }
 

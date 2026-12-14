@@ -18,9 +18,9 @@
  *
  * **The runtime's Unicode version judges** ({@link idnaUnicodeVersion}), so a name with a character
  * new in one version is read by a runtime of that version and refused by one of the version before.
- * The oldest judged by is 15.0, or the oldest the installed `@ltr8/unicode-identifier` carries where
- * that is later: on an older runtime a label beyond ASCII is not judged, and every read of one,
- * `tryParse...` and `isValid...` among them, throws an `Error` saying so.
+ * The oldest judged by is 15.0, or the oldest the installed `@ltr8/unicode-identifier` carries
+ * where that is later: on an older runtime a label beyond ASCII is not judged, and every read of
+ * one, `tryParse...` and `isValid...` among them, throws an `Error` saying so.
  */
 
 import { isNfc, nfc } from '@ltr8/unicode-identifier';
@@ -275,20 +275,41 @@ function characterProblem(violation: IdnaCharacterViolation): Problem {
   };
 }
 
-/** The lower-case, Normalization Form C spelling of `text` as a fix to name, where it is a host name. */
+/**
+ * The lower-case, Normalization Form C spelling of `text` as a fix to name, where it is a host
+ * name. No character of that form is of more than four in another, so a longer text spells no name,
+ * and is not normalized, which takes a host time that grows with the square of a run of marks.
+ */
 function suggestion(text: string): string {
+  if (text.length > 2 * 4 * MAX_NAME_OCTETS) return '';
   const fixed = nfc(text.toLowerCase());
   return fixed !== text && !isRefusal(judgeHostName(fixed)) ? ` -- write ${quote(fixed)}` : '';
 }
 
-function tooLong(written: string, start: number, octets: number): HostFault {
+/** A label refused for its length, `octets` being that of its A-label, where it was made. */
+function tooLong(written: string, start: number, octets?: number): HostFault {
+  const size = octets === undefined ? 'too long' : `${String(octets)} octets`;
   return {
     reason: 'LABEL_TOO_LONG',
     index: start,
     detail:
-      `has the label ${quote(written)}, which is ${String(octets)} octets as an A-label, and a ` +
-      `label is at most ${String(MAX_LABEL_OCTETS)}`,
+      `has the label ${quote(written)}, which is ${size} as an A-label, and a label is at most ` +
+      `${String(MAX_LABEL_OCTETS)} octets`,
   };
+}
+
+/**
+ * Whether a label's size alone puts it past {@link MAX_LABEL_OCTETS}: its A-label is itself where
+ * it is ASCII, and otherwise `xn--` and an octet or more for each character. Judged before every
+ * other check of a label, some of which take time that grows with its square, so that none reads a
+ * longer one.
+ */
+function isOverlong(label: string, ascii: boolean): boolean {
+  if (ascii) return label.length > MAX_LABEL_OCTETS;
+  const most = MAX_LABEL_OCTETS - ACE_PREFIX.length;
+  // A character is one unit or two.
+  if (label.length <= most) return false;
+  return label.length > 2 * most || Array.from(label).length > most;
 }
 
 /** The name `text` spells, or the refusal of it: the one judgement every form shares. */
@@ -333,9 +354,13 @@ export function judgeHostName(text: string): JudgedName | HostFault {
         detail: 'has an empty label -- two dots together, or a leading dot',
       };
     }
+    const ascii = isAscii(written);
+    if (isOverlong(written, ascii)) {
+      return tooLong(written, start, ascii ? written.length : undefined);
+    }
     const label = asciiLowercase(written);
     let asciiLabel: string;
-    if (isAscii(label)) {
+    if (ascii) {
       if (label.startsWith(ACE_PREFIX)) {
         const rest = label.slice(ACE_PREFIX.length);
         const uLabel = decodePunycode(rest);
@@ -392,13 +417,7 @@ export function judgeHostName(text: string): JudgedName | HostFault {
         };
       }
       const encoded = encodePunycode(label);
-      if (encoded === undefined) {
-        return {
-          reason: 'LABEL_TOO_LONG',
-          index: start,
-          detail: `has the label ${quote(written)}, too long to encode`,
-        };
-      }
+      if (encoded === undefined) return tooLong(written, start);
       unicodeLabels.push(label);
       asciiLabel = ACE_PREFIX + encoded;
       idn = true;

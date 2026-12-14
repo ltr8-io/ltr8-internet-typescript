@@ -45,9 +45,9 @@ import { requireString } from './text.js';
  * - `EMPTY`: `within` or `schemes` is an empty list, which admits nothing.
  * - `OUT_OF_RANGE`: the option's value, or the entry of its list at
  *   {@link OptionViolation.index}, is not one the option can have: a prefix length outside the
- *   family's, or a network of the other family.
+ *   family's, a network of the other family, or a text's length outside what the format takes.
  * - `CONFLICT`: the option and {@link OptionViolation.other} admit no value between them:
- *   `minPrefix` above `maxPrefix`.
+ *   `minPrefix` above `maxPrefix`, or `minLength` above `maxLength`, given or by default.
  */
 export type OptionRule = 'EMPTY' | 'OUT_OF_RANGE' | 'CONFLICT';
 

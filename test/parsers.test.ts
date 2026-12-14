@@ -233,6 +233,10 @@ describe('a network parser', () => {
     expect(SUBNET_V4.parse('10.2.0.0/16')).toBe(parseIpv4Network('10.2.0.0/16'));
     assertRefused(SUBNET_V4, '10.2.0.1/16', 'ZERO_HOST_BITS');
     assertRefused(SUBNET_V4, '10.0.0.1/8', 'ZERO_HOST_BITS'); // and below minPrefix
+    // The prefix length is judged before the networks it must lie within.
+    const inside = ipv4NetworkParser({ maxPrefix: 24, within: [parseIpv4Network('10.0.0.0/8')] });
+    assertRefused(inside, '192.0.2.0/25', 'MAX_PREFIX');
+    assertRefused(inside, '192.0.2.0/24', 'WITHIN');
     assertRefused(SUBNET_V4, '10.0.0.0/8', 'MIN_PREFIX'); // and overlapping 10.1.0.0/16
     assertRefused(SUBNET_V4, '10.2.0.0/25', 'MAX_PREFIX');
     assertRefused(SUBNET_V4, '172.16.0.0/16', 'WITHIN');
@@ -432,7 +436,12 @@ describe('a reference parser', () => {
 
   it('with no option set reads every reference', () => {
     for (const parser of [uriParser(), iriParser()]) {
-      expect(parser.options).toEqual({ schemes: [], allowRelative: true, allowFragment: true });
+      expect(parser.options).toEqual({
+        maxLength: 8192,
+        schemes: [],
+        allowRelative: true,
+        allowFragment: true,
+      });
       expect(parser.isValid('foo/bar#x')).toBe(true);
       expect(parser.isValid('ftp://example.com/#')).toBe(true);
     }

@@ -55,6 +55,7 @@ import {
   mailboxLocalPart,
   mailboxParser,
   mailboxRefusal,
+  MailboxConstraintError,
   MailboxSyntaxError,
   networkPrefix,
   networkPrefixLength,
@@ -129,7 +130,8 @@ import {
   type IriRefusal,
   type MacAddressSyntaxRefusal,
   type Mailbox,
-  type MailboxSyntaxRefusal,
+  type MailboxParserOptions,
+  type MailboxRefusal,
   type PunycodeSyntaxRefusal,
   type UriTemplate,
   type UriTemplateRefusal,
@@ -218,7 +220,8 @@ const HOST_PORT_OPTIONS = ['allow_idn', 'allow_no_port', 'min_port', 'max_port']
 
 const ADDRESS_OPTIONS = ['within', 'excluding'];
 const NETWORK_OPTIONS = ['min_prefix', 'max_prefix', 'within', 'excluding'];
-const REFERENCE_OPTIONS = ['allow_relative', 'schemes', 'allow_fragment'];
+const LENGTHS = ['min_length', 'max_length'];
+const REFERENCE_OPTIONS = [...LENGTHS, 'allow_relative', 'schemes', 'allow_fragment'];
 
 const ADDRESS = (names: readonly string[]): Format => ({
   options: ADDRESS_OPTIONS,
@@ -239,6 +242,7 @@ const REFERENCE: Format = {
   options: REFERENCE_OPTIONS,
   reasons: REFERENCE_REASONS,
   constraints: REFERENCE_OPTIONS,
+  textConstraints: LENGTHS,
   writes: false,
 };
 
@@ -267,7 +271,7 @@ const FORMATS: Readonly<Record<string, Format>> = {
     writes: true,
   },
   mailbox: {
-    options: ['allow_dot_atom_domain', 'allow_internationalized'],
+    options: [...LENGTHS, 'allow_dot_atom_domain', 'allow_internationalized'],
     reasons: reasons(
       [
         'MISSING_AT',
@@ -282,20 +286,21 @@ const FORMATS: Readonly<Record<string, Format>> = {
       ],
       ['LOCAL_PART_TOO_LONG', 'DOMAIN_TOO_LONG'],
     ),
-    constraints: [],
+    constraints: LENGTHS,
+    textConstraints: LENGTHS,
     writes: false,
   },
   'uri-reference': REFERENCE,
   'iri-reference': REFERENCE,
   punycode: {
     options: [],
-    reasons: reasons(['NOT_BASIC', 'DIGIT', 'TRUNCATED', 'OVERFLOW', 'CODE_POINT']),
+    reasons: reasons(['TOO_LONG', 'NOT_BASIC', 'DIGIT', 'TRUNCATED', 'OVERFLOW', 'CODE_POINT']),
     constraints: [],
     writes: true,
-    writerReasons: ['OVERFLOW'],
+    writerReasons: ['TOO_LONG'],
   },
   'uri-template': {
-    options: ['max_level'],
+    options: [...LENGTHS, 'max_level'],
     reasons: reasons([
       'LITERAL',
       'NOT_UCSCHAR',
@@ -305,7 +310,8 @@ const FORMATS: Readonly<Record<string, Format>> = {
       'VARIABLE_NAME',
       'MODIFIER',
     ]),
-    constraints: ['max_level'],
+    constraints: [...LENGTHS, 'max_level'],
+    textConstraints: LENGTHS,
     writes: false,
   },
   'uri-template-expansion': {
@@ -425,11 +431,22 @@ function networkOptions(c: HubCase): NetworkOptions {
   };
 }
 
+/** The lengths of a text a case gives a parser. */
+function lengths(c: HubCase): { readonly minLength?: number; readonly maxLength?: number } {
+  const minLength = option(c, 'min_length', 'number');
+  const maxLength = option(c, 'max_length', 'number');
+  return {
+    ...(minLength === undefined ? {} : { minLength }),
+    ...(maxLength === undefined ? {} : { maxLength }),
+  };
+}
+
 function referenceOptions(c: HubCase): IriParserOptions {
   const schemes = strings(c, 'schemes');
   const allowRelative = option(c, 'allow_relative', 'boolean');
   const allowFragment = option(c, 'allow_fragment', 'boolean');
   return {
+    ...lengths(c),
     ...(schemes === undefined ? {} : { schemes }),
     ...(allowRelative === undefined ? {} : { allowRelative }),
     ...(allowFragment === undefined ? {} : { allowFragment }),
@@ -477,6 +494,7 @@ function constraintOf(c: HubCase): (thrown: unknown) => string | undefined {
       thrown instanceof CidrConstraintError ||
       thrown instanceof HostNameConstraintError ||
       thrown instanceof IriConstraintError ||
+      thrown instanceof MailboxConstraintError ||
       thrown instanceof HostPortConstraintError ||
       thrown instanceof UriTemplateConstraintError
     ) {
@@ -493,7 +511,7 @@ type Answered =
   | MacAddressSyntaxRefusal
   | HostNameRefusal
   | IriRefusal
-  | MailboxSyntaxRefusal
+  | MailboxRefusal
   | PunycodeSyntaxRefusal
   | HostPortRefusal
   | UriTemplateRefusal;
@@ -615,6 +633,12 @@ function judgeOptions(violations: () => readonly unknown[], build: () => unknown
   } else if (found.value.length === 0) {
     out.push('the judge of the options found none, expected a refusal of the options');
   }
+  return [...out, ...judgeFactory(build)];
+}
+
+/** Holds a factory to a case that refuses its options. */
+function judgeFactory(build: () => unknown): string[] {
+  const out: string[] = [];
   const built = outcomeOf(build);
   if ('value' in built) {
     out.push('the factory built a parser, expected a refusal of the options');
@@ -869,7 +893,7 @@ function judgeEui(c: HubCase, octets: 6 | 8): string[] {
   });
 }
 
-/** The library's Punycode writer, which answers `undefined` for a text whose arithmetic overflows. */
+/** The library's Punycode writer, which answers `undefined` for a text it refuses for its size. */
 function writePunycode(text: string): string {
   const written = encodePunycode(text);
   if (written === undefined) throw new WriterRefused('encodePunycode answered nothing');
@@ -959,14 +983,19 @@ function judgeHost(c: HubCase): string[] {
 }
 
 function judgeMailbox(c: HubCase): string[] {
-  const text = c.input;
-  if (text === undefined) return ['the case holds no input'];
   const allowDotAtomDomain = option(c, 'allow_dot_atom_domain', 'boolean');
   const allowInternationalized = option(c, 'allow_internationalized', 'boolean');
-  const parser = mailboxParser({
+  const options: MailboxParserOptions = {
+    ...lengths(c),
     ...(allowDotAtomDomain === undefined ? {} : { allowDotAtomDomain }),
     ...(allowInternationalized === undefined ? {} : { allowInternationalized }),
-  });
+  };
+  if (c.refused?.options === true) {
+    return judgeFactory(() => mailboxParser(options));
+  }
+  const text = c.input;
+  if (text === undefined) return ['the case holds no input'];
+  const parser = mailboxParser(options);
   return judgeText<Mailbox>(
     c,
     text,
@@ -1111,7 +1140,10 @@ function judgeHostPort(c: HubCase): string[] {
 function judgeUriTemplate(c: HubCase): string[] {
   const maxLevel = outcomeOf(() => option(c, 'max_level', 'number'));
   if ('thrown' in maxLevel) return [`the options threw ${describeThrown(maxLevel.thrown)}`];
-  const options = maxLevel.value === undefined ? {} : { maxLevel: maxLevel.value };
+  const options = {
+    ...lengths(c),
+    ...(maxLevel.value === undefined ? {} : { maxLevel: maxLevel.value }),
+  };
   if (c.refused?.options === true) {
     return judgeOptions(
       () => uriTemplateOptionViolations(options),

@@ -1,10 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import {
+  CidrConstraintError,
   expandUriTemplate,
+  HostNameConstraintError,
   hostNameParser,
   hostPortParser,
   ipv4AddressParser,
   ipv4NetworkParser,
+  IriConstraintError,
+  iriParser,
+  mailboxParser,
   parseEui48,
   parseEui64,
   parseHost,
@@ -145,6 +150,26 @@ describe('the message of a refusal', () => {
       '"B\u00FCcher.example" is an internationalized host name, and only ASCII labels are admitted',
     ],
     [
+      'a reference an option refuses, which may hold a separator or a format character',
+      () => iriParser({ allowRelative: false }).parse('a\u2028b\u202Ec'),
+      '"a\\u2028b\\u202Ec" is a relative reference, and a scheme is required',
+    ],
+    [
+      'a reference longer than is read, which may hold anything',
+      () => parseIri(`\n[INFO]\u202E${'\n'.repeat(8192)}`),
+      `"\\u000A[INFO]\\u202E${'\\u000A'.repeat(32)}..." is longer than maxLength, 8192 UTF-8 bytes`,
+    ],
+    [
+      'a URI Template longer than is read',
+      () => uriTemplateParser({ maxLength: 1 }).parse('"\u2028'),
+      '"\\u0022\\u2028" is longer than maxLength, 1 UTF-8 bytes',
+    ],
+    [
+      'a mailbox shorter than is read',
+      () => mailboxParser({ allowDotAtomDomain: true, minLength: 9 }).parse('\n@b'),
+      '"\\u000A@b" is shorter than minLength, 9 UTF-8 bytes',
+    ],
+    [
       'a reference an option refuses',
       () => uriParser({ allowRelative: false }).parse("a/'b'"),
       '"a/\'b\'" is a relative reference, and a scheme is required',
@@ -157,6 +182,19 @@ describe('the message of a refusal', () => {
       expect(messageOf(parse)).toBe(message);
     },
   );
+
+  it('quotes the text safely where a caller makes the error of any text', () => {
+    const text = 'a\u2028b\u202Ec\n';
+    const quoted = '"a\\u2028b\\u202Ec\\u000A"';
+    for (const error of [
+      new IriConstraintError('ALLOW_FRAGMENT', text),
+      new HostNameConstraintError('ALLOW_IDN', parseHostName('a'), text),
+      new CidrConstraintError('WITHIN', parseIpv4Network('10.0.0.0/8'), text),
+    ]) {
+      expect(error.message.slice(0, quoted.length), error.name).toBe(quoted);
+      expect(error.message).not.toMatch(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Cs}]/u);
+    }
+  });
 
   it('quotes at most 40 code points, and never cuts a pair', () => {
     expect(messageOf(() => parseMailbox('x'.repeat(40)))).toBe(

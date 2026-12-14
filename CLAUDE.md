@@ -188,8 +188,8 @@ publisher fails its last step with E401.
 - Functions over plain data.
 - **A comment says why, never what.** Present tense, current contract: no dates, no "used to", no
   "no longer". An edit deletes the comments it makes untrue.
-- `src/index.ts` is the whole surface, an explicit list, and the one place a comment says what:
-  what a caller may pass and what comes back.
+- `src/index.ts` is the whole surface, an explicit list. Its comment, and that of each exported
+  declaration, says what: what a caller may pass and what comes back.
 - A behaviour is pinned by a test that asserts results exactly, and a fix's test is shown to fail
   without the fix.
 - No literal control, BOM, NEL, LS or PS character and no lone surrogate in source or tests:
@@ -224,14 +224,21 @@ Each is easy to break silently; the test that holds it is named.
   refused, not guessed at**: a label beyond ASCII throws there from every read. Its character
   properties are asked, and its `normalize` for 15.0 (`host-unicode.test.ts`, on a stand-in for
   each).
-- **A U-label's checks are made in the hub's order**, `NOT_NFC` first and `CHARACTER_NOT_PERMITTED`
-  last (`unassigned.test.ts`, `test/hub/internet.test.ts`).
+- **A label too long by its characters alone is refused for that first**, so that no longer one is
+  normalized, judged or encoded, each of which can cost the square of its length (`length.test.ts`).
+- **A U-label's other checks are made in the hub's order**, `NOT_NFC` first and
+  `CHARACTER_NOT_PERMITTED` last (`unassigned.test.ts`, `test/hub/internet.test.ts`).
 - **Every code point Unicode 12.0 assigns derives to IANA's last published value** (`idna.test.ts`,
   against `test/data/`).
 - **A U-label's reserved hyphens are its third and fourth characters**, not its third and fourth
   UTF-16 units (`reservedHyphens.test.ts`).
-- **An option is judged after the text, in one order**, and options that admit nothing make no parser
-  (`parsers.test.ts`, `hostPort.test.ts`).
+- **A text of a length the options refuse is refused before any of it is read**, as a constraint and
+  with no value: a reference, a URI Template, and a mailbox with `allowDotAtomDomain`. A length
+  counts UTF-8 bytes, so that every port refuses the same texts, and by default is at most 8,192,
+  and 1,024 of a mailbox. Punycode is held to 256 octets, read and written, for the reason
+  `TOO_LONG` (`length.test.ts`, `utf8-length.test.ts`, `idna.test.ts`).
+- **Every other option is judged after the text, in one order**, and options that admit nothing make
+  no parser (`parsers.test.ts`, `hostPort.test.ts`).
 - **A configured network parser always judges host bits, and a plain read never does**
   (`parsers.test.ts`).
 - **An IPv6 address beside a port is bracketed, and the delimiters are judged before the host**
@@ -239,8 +246,8 @@ Each is easy to break silently; the test that holds it is named.
 - **An expansion is US-ASCII and whole**: a refused one returns no part (`uriTemplate.test.ts`).
 - **An index is in UTF-16 units, and a refusal that names no position has no `index` field at all**
   (`refusal.test.ts`).
-- **A refusal as data is the one the error carries**, of the functions and of a parser alike: the
-  error is made from the data (`refusal.test.ts`).
+- **A refusal as data is the one the error carries**, of the functions and of a parser alike
+  (`refusal.test.ts`).
 - **What a message quotes of a refused text is safe to log**: at most 40 code points, with controls,
   format characters, line separators and lone surrogates escaped (`quoting.test.ts`,
   `refusal-message.test.ts`).

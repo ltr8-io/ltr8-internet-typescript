@@ -264,7 +264,11 @@ describe("a mailbox (RFC 5321's Mailbox with a Dot-string local part)", () => {
 
   it('a parser is frozen and states its options as resolved', () => {
     expect(SMTP.options).toEqual({ allowDotAtomDomain: false, allowInternationalized: false });
-    expect(BOTH.options).toEqual({ allowDotAtomDomain: true, allowInternationalized: true });
+    expect(BOTH.options).toEqual({
+      maxLength: 1024,
+      allowDotAtomDomain: true,
+      allowInternationalized: true,
+    });
     expect(Object.isFrozen(BOTH)).toBe(true);
     expect(Object.isFrozen(BOTH.options)).toBe(true);
     expect(() => mailboxParser({ allowDotAtomDomain: 1 as unknown as boolean })).toThrow(TypeError);
