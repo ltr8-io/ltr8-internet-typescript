@@ -233,25 +233,22 @@ function hostNameDomain(
 }
 
 /**
- * A scan's refusal of `text` as it is answered to a caller and as the error states it: frozen,
- * the domain's own refusal within it as the host name's is answered, of the text after the `@`.
+ * A scan's refusal as it is answered to a caller and as the error states it: frozen, the domain's
+ * own refusal within it as the host name's is answered.
  */
-function syntaxRefusal(fault: MailboxFault, text: string): MailboxSyntaxRefusal {
+function syntaxRefusal(fault: MailboxFault): MailboxSyntaxRefusal {
   return Object.freeze({
     reason: fault.reason,
     ...(fault.index === undefined ? {} : { index: fault.index }),
-    ...(fault.domain === undefined
-      ? {}
-      : { cause: hostSyntaxRefusal(fault.domain, text.slice(text.indexOf('@') + 1)) }),
+    ...(fault.domain === undefined ? {} : { cause: hostSyntaxRefusal(fault.domain) }),
   });
 }
 
-/** The error a refusal of `text` is thrown as: every field of it the refusal's. */
-function syntaxError(refused: MailboxSyntaxRefusal, text: string): MailboxSyntaxError {
+/** The error a refusal is thrown as: every field of it the refusal's. */
+function syntaxError(refused: MailboxSyntaxRefusal): MailboxSyntaxError {
   return new MailboxSyntaxError(
     refused.reason,
     refused.index,
-    text,
     refused.cause === undefined ? undefined : hostSyntaxError('a host name', refused.cause),
   );
 }
@@ -297,13 +294,12 @@ export function mailboxParser(options: MailboxParserOptions = {}): MailboxParser
       if (length !== undefined) {
         throw new MailboxConstraintError(
           length,
-          text,
           lengths === undefined ? undefined : lengthLimit(length, lengths),
         );
       }
       const scanned = scan(text, allowDotAtomDomain, allowInternationalized);
       if (typeof scanned !== 'number') {
-        throw syntaxError(syntaxRefusal(scanned, text), text);
+        throw syntaxError(syntaxRefusal(scanned));
       }
       return text as Mailbox;
     },
@@ -316,7 +312,7 @@ export function mailboxParser(options: MailboxParserOptions = {}): MailboxParser
       const length = broken(text);
       if (length !== undefined) return Object.freeze({ constraint: length });
       const scanned = scan(text, allowDotAtomDomain, allowInternationalized);
-      return typeof scanned === 'number' ? undefined : syntaxRefusal(scanned, text);
+      return typeof scanned === 'number' ? undefined : syntaxRefusal(scanned);
     },
     options: Object.freeze({ ...lengths, allowDotAtomDomain, allowInternationalized }),
   });

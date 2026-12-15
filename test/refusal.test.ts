@@ -68,7 +68,7 @@ import {
 
 /**
  * A refusal answered as data is the refusal thrown: every field the error states and no other,
- * an index present exactly where the error has one, and nothing of a text that is read.
+ * an index present exactly where the error has one, and nothing of the text.
  */
 
 // ── what was thrown, as the data a refusal function answers ─────────────────────────────────
@@ -89,13 +89,12 @@ function asData(e: unknown): object {
     return {
       reason: e.reason,
       ...('index' in e ? { index: e.index } : {}),
-      text: e.text,
       detail: e.detail,
       ...('idnaViolation' in e ? { idnaViolation: e.idnaViolation } : {}),
     };
   }
   if (e instanceof IriSyntaxError) {
-    return { reason: e.reason, index: e.index, text: e.text, detail: e.detail };
+    return { reason: e.reason, index: e.index, detail: e.detail };
   }
   if (e instanceof MailboxSyntaxError) {
     return {
@@ -104,17 +103,13 @@ function asData(e: unknown): object {
       ...(e.cause === undefined ? {} : { cause: asData(e.cause) }),
     };
   }
-  if (e instanceof InternetAddressConstraintError) {
-    return { constraint: e.constraint, address: e.address };
-  }
-  if (e instanceof CidrConstraintError) {
-    return { constraint: e.constraint, network: e.network };
-  }
-  if (e instanceof HostNameConstraintError) {
-    return { constraint: e.constraint, hostName: e.hostName };
-  }
-  if (e instanceof IriConstraintError) {
-    return { constraint: e.constraint, iri: e.iri };
+  if (
+    e instanceof InternetAddressConstraintError ||
+    e instanceof CidrConstraintError ||
+    e instanceof HostNameConstraintError ||
+    e instanceof IriConstraintError
+  ) {
+    return { constraint: e.constraint };
   }
   throw e;
 }
@@ -713,9 +708,11 @@ describe('what a refusal holds', () => {
     expect(character).toMatchObject({
       reason: 'CHARACTER_NOT_PERMITTED',
       index: 1,
-      idnaViolation: { rule: 'DISALLOWED_CHARACTER', index: 1, codePoint: 0xdc },
+      idnaViolation: { rule: 'DISALLOWED_CHARACTER', index: 1 },
     });
-    expect(character?.detail.endsWith('-- write "b\u00fccher.example"')).toBe(true);
+    expect(character?.idnaViolation !== undefined && 'codePoint' in character.idnaViolation).toBe(
+      false,
+    );
 
     // RFC 5893 rule 4 is about the label whole: European and Arabic-Indic digits together.
     const mixed = hostNameRefusal('\u06271\u0661.example');
@@ -723,7 +720,6 @@ describe('what a refusal holds', () => {
     const violation = mixed?.idnaViolation;
     expect(violation?.rule).toBe('BIDI_RULE_4');
     expect(violation !== undefined && 'index' in violation).toBe(false);
-    expect(violation !== undefined && 'codePoint' in violation).toBe(false);
     expect(Object.isFrozen(violation)).toBe(true);
 
     const plain = hostNameRefusal('a_b.example');
@@ -750,7 +746,11 @@ describe('what a refusal holds', () => {
   it("holds a host name's own refusal as a mailbox's cause, as data", () => {
     const refused = mailboxRefusal('ada@b..c');
     const cause = hostNameRefusal('b..c');
-    expect(cause).toMatchObject({ reason: 'EMPTY_LABEL', index: 2, text: 'b..c' });
+    expect(cause).toStrictEqual({
+      reason: 'EMPTY_LABEL',
+      index: 2,
+      detail: 'has an empty label -- two dots together, or a leading dot',
+    });
     // The mailbox's index is counted from its own start, and the cause's from the domain's.
     expect(refused).toStrictEqual({ reason: 'DOMAIN', index: 6, cause });
     expect(refused?.cause).not.toBeInstanceOf(Error);
@@ -761,21 +761,21 @@ describe('what a refusal holds', () => {
     expect(local !== undefined && 'cause' in local).toBe(false);
   });
 
-  it('holds the text refused and the detail of a host and of a reference', () => {
+  it('holds the detail of a host and of a reference, and not the text', () => {
     expect(hostRefusal('fe80::1%eth0')).toStrictEqual({
       reason: 'ZONE_IDENTIFIER',
       index: 7,
-      text: 'fe80::1%eth0',
       detail: 'carries a zone identifier, which is local to one machine and not part of a host',
     });
     expect(uriRefusal('http://a/^')).toStrictEqual({
       reason: 'CHARACTER',
       index: 9,
-      text: 'http://a/^',
-      detail: 'has "^" at index 9, which a URI may not hold in the path',
+      detail: 'has a character at index 9 that a URI may not hold in the path',
     });
-    expect(iriRefusal('http://a/^')).toMatchObject({
-      detail: 'has "^" at index 9, which an IRI may not hold in the path',
+    expect(iriRefusal('http://a/^')).toStrictEqual({
+      reason: 'CHARACTER',
+      index: 9,
+      detail: 'has a character at index 9 that an IRI may not hold in the path',
     });
   });
 
@@ -826,13 +826,10 @@ describe("a parser's refusal", () => {
     expect(seen.has('WITHIN') && seen.has('EXCLUDING') && seen.has('LEADING_ZERO')).toBe(true);
 
     const refused = parsers4[3]?.refusal('10.1.2.3');
-    expect(refused).toStrictEqual({ constraint: 'EXCLUDING', address: '10.1.2.3' });
+    expect(refused).toStrictEqual({ constraint: 'EXCLUDING' });
     expect(Object.isFrozen(refused)).toBe(true);
-    // The address a constraint refusal holds is the value: an IPv6 address in RFC 5952's form.
-    expect(parsers6[1]?.refusal('2001:DB9:0:0:0:0:0:1')).toStrictEqual({
-      constraint: 'WITHIN',
-      address: '2001:db9::1',
-    });
+    // A constraint refusal holds no address: the constraint alone.
+    expect(parsers6[1]?.refusal('2001:DB9:0:0:0:0:0:1')).toStrictEqual({ constraint: 'WITHIN' });
     expect(parsers4[3]?.refusal('10.01.2.3')).toStrictEqual({ reason: 'LEADING_ZERO', index: 4 });
   });
 
@@ -866,11 +863,7 @@ describe("a parser's refusal", () => {
       expect(seen.has(constraint), constraint).toBe(true);
     }
 
-    // The network a constraint refusal holds keeps its host bits as written.
-    expect(parsers4[0]?.refusal('10.1.0.0/8')).toStrictEqual({
-      constraint: 'ZERO_HOST_BITS',
-      network: '10.1.0.0/8',
-    });
+    expect(parsers4[0]?.refusal('10.1.0.0/8')).toStrictEqual({ constraint: 'ZERO_HOST_BITS' });
     expect(parsers4[0]?.refusal('1.2.3/8')).toStrictEqual({
       reason: 'ADDRESS',
       index: 5,
@@ -884,11 +877,7 @@ describe("a parser's refusal", () => {
     const seen = held(parserForm(ascii), HOST_NAME_TEXTS.slice(0, 2000), 'ascii ');
     expect(seen.has('ALLOW_IDN') && seen.has('EMPTY_LABEL')).toBe(true);
 
-    // The name a constraint refusal holds is the value, its U-label whatever was written.
-    expect(ascii.refusal('XN--Bcher-kva.example')).toStrictEqual({
-      constraint: 'ALLOW_IDN',
-      hostName: 'b\u00fccher.example',
-    });
+    expect(ascii.refusal('XN--Bcher-kva.example')).toStrictEqual({ constraint: 'ALLOW_IDN' });
     expect(ascii.refusal('a..b')).toStrictEqual(hostNameRefusal('a..b'));
     expect(ascii.refusal('example.com')).toBeUndefined();
   });
@@ -922,14 +911,8 @@ describe("a parser's refusal", () => {
     }
 
     const web = uriParser({ schemes: ['https'], allowFragment: false });
-    expect(web.refusal('http://example.com/#a')).toStrictEqual({
-      constraint: 'SCHEMES',
-      iri: 'http://example.com/#a',
-    });
-    expect(web.refusal('https://example.com/#a')).toStrictEqual({
-      constraint: 'ALLOW_FRAGMENT',
-      iri: 'https://example.com/#a',
-    });
+    expect(web.refusal('http://example.com/#a')).toStrictEqual({ constraint: 'SCHEMES' });
+    expect(web.refusal('https://example.com/#a')).toStrictEqual({ constraint: 'ALLOW_FRAGMENT' });
     expect(web.refusal('https://example.com/^')).toStrictEqual(uriRefusal('https://example.com/^'));
   });
 

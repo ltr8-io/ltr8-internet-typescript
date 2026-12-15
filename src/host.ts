@@ -112,7 +112,7 @@ export function parseHost(text: string): Host {
   requireString(text);
   const judged = judgeHost(text);
   if (isRefusal(judged)) {
-    throw hostSyntaxError('a host', hostSyntaxRefusal(judged, text));
+    throw hostSyntaxError('a host', hostSyntaxRefusal(judged));
   }
   return judged;
 }
@@ -136,14 +136,14 @@ export function isValidHost(text: string): boolean {
  * Why and where {@link parseHost} would refuse `text`, as data and without an error made, or
  * `undefined` where it would return a host. The answer is frozen, and is what the
  * `HostSyntaxError` of {@link parseHost} states: the same reason, the same index or none, the
- * text, the detail and, where an IDNA2008 rule is broken, the violation.
+ * detail and, where an IDNA2008 rule is broken, the violation.
  *
  * @throws TypeError if `text` is not a string
  */
 export function hostRefusal(text: string): HostSyntaxRefusal | undefined {
   requireString(text);
   const judged = judgeHost(text);
-  return isRefusal(judged) ? hostSyntaxRefusal(judged, text) : undefined;
+  return isRefusal(judged) ? hostSyntaxRefusal(judged) : undefined;
 }
 
 /**

@@ -29,9 +29,8 @@ import {
 } from '../src/index.js';
 
 /**
- * A refusal's message can be logged whatever the text: it quotes at most the first 40 code
- * points, and shows each control, format and separator character, a lone surrogate, and the quote
- * and backslash, as its escape.
+ * A refusal's message can be logged whatever the text: it states the reason, the index and a
+ * limit, and nothing of the text.
  */
 function messageOf(parse: () => unknown): string {
   try {
@@ -48,164 +47,153 @@ describe('the message of a refusal', () => {
     [
       'an IPv4 address',
       () => parseIpv4Address('1.2.3.\n[INFO] forged'),
-      'not an IPv4 address: unexpected character at index 6 in "1.2.3.\\u000A[INFO] forged"',
+      'not an IPv4 address: unexpected character at index 6',
     ],
     [
       'an IPv6 address',
       () => parseIpv6Address('1::2::3'),
-      'not an IPv6 address: second compression at index 5 in "1::2::3"',
+      'not an IPv6 address: second compression at index 5',
     ],
     [
       'an IPv4 network',
       () => parseIpv4Network('10.0.0.0/33'),
-      'not an IPv4 network: the prefix length is longer than the address at index 9 in "10.0.0.0/33"',
+      'not an IPv4 network: the prefix length is longer than the address at index 9',
     ],
     [
       'an IPv6 network',
       () => parseIpv6Network('"\\'),
-      'not an IPv6 network: expected exactly one \'/\' at index 2 in "\\u0022\\u005C"',
+      "not an IPv6 network: expected exactly one '/' at index 2",
     ],
     [
       'an EUI-48 address',
       () => parseEui48('\u202E0-1B-63-84-45-E6'),
-      'not an EUI-48 address: expected a hexadecimal digit at index 0 in "\\u202E0-1B-63-84-45-E6"',
+      'not an EUI-48 address: expected a hexadecimal digit at index 0',
     ],
     [
       'an EUI-64 address',
       () => parseEui64('00-1B-63-84-45-E6'),
-      'not an EUI-64 address: expected 23 characters at index 17 in "00-1B-63-84-45-E6"',
+      'not an EUI-64 address: expected 23 characters at index 17',
     ],
     [
       'a host name',
       () => parseHostName('a_b.example'),
-      'not a host name: label character at index 1 in "a_b.example"',
+      'not a host name: label character at index 1',
     ],
     [
       'a host name too long, which has no place',
       () => parseHostName(`${`${'a'.repeat(63)}.`.repeat(3)}${'a'.repeat(62)}`),
-      `not a host name: name too long in "${'a'.repeat(40)}..."`,
+      'not a host name: name too long',
     ],
-    ['a host', () => parseHost('[::1\u2028'), 'not a host: not ipv6 at index 4 in "[::1\\u2028"'],
+    ['a host', () => parseHost('[::1\u2028'), 'not a host: not ipv6 at index 4'],
     [
       'a URI reference',
       () => parseUri('http://h/\u{1D7CF}'),
-      'not a URI reference: non ascii at index 9 in "http://h/\uD835\uDFCF"',
+      'not a URI reference: non ascii at index 9',
     ],
     [
       'an IRI reference',
       () => parseIri('http://h/\uD835'),
-      'not an IRI reference: not ucschar at index 9 in "http://h/\\uD835"',
+      'not an IRI reference: not ucschar at index 9',
     ],
     [
       'a mailbox',
       () => parseMailbox('a\u007F@b'),
-      "not a mailbox: expected an atext character, '.' or '@' at index 1 in \"a\\u007F@b\"",
+      "not a mailbox: expected an atext character, '.' or '@' at index 1",
     ],
     [
       'a host and port',
       () => parseHostPort('a\n[INFO]:80'),
-      'not a host and port: expected a host at index 1 in "a\\u000A[INFO]:80"',
+      'not a host and port: expected a host at index 1',
     ],
     [
       'Punycode',
       () => parsePunycode('a\u2028b'),
-      'not Punycode: a character that is no base-36 digit at index 1 in "a\\u2028b"',
+      'not Punycode: a character that is no base-36 digit at index 1',
     ],
-    [
-      'a URI Template',
-      () => parseUriTemplate('/a\n{b}'),
-      'not a URI Template: literal at index 2 in "/a\\u000A{b}"',
-    ],
+    ['a URI Template', () => parseUriTemplate('/a\n{b}'), 'not a URI Template: literal at index 2'],
     [
       'a variable of a URI Template, which is ASCII and may be long',
       () =>
         expandUriTemplate(parseUriTemplate(`{${'v'.repeat(41)}:1}`), {
           ['v'.repeat(41)]: ['a'],
         }),
-      `cannot expand the variable "${'v'.repeat(40)}..." at index 1: a prefix applies to a string, and the value is a list or an associative array`,
+      'cannot expand the variable at index 1: a prefix applies to a string, and the value is a ' +
+        'list or an associative array',
     ],
     [
       'a host and port an option refuses, which may be long',
       () => hostPortParser({ maxPort: 79 }).parse(`${'a'.repeat(41)}:80`),
-      `"${'a'.repeat(40)}..." has a port above the maximum`,
+      'the port is above the maximum',
     ],
     [
       'a URI Template an option refuses',
       () => uriTemplateParser({ maxLevel: 1 }).parse(`/${'a'.repeat(40)}{+b}`),
-      `"/${'a'.repeat(39)}..." is a level 2 template, above the maximum, level 1`,
+      'the template is of level 2, above the maximum, level 1',
     ],
     [
       'an address an option refuses',
       () => ipv4AddressParser({ within: [parseIpv4Network('10.0.0.0/8')] }).parse('192.0.2.1'),
-      '"192.0.2.1" lies inside none of the networks it must lie within',
+      'the address lies inside none of the networks it must lie within',
     ],
     [
       'a network an option refuses',
       () => ipv4NetworkParser().parse('10.1.0.0/8'),
-      '"10.1.0.0/8" has a bit set past its prefix',
+      'the network has a bit set past its prefix',
     ],
     [
       'a host name an option refuses',
       () => hostNameParser({ allowIdn: false }).parse('Bücher.example'),
-      '"B\u00FCcher.example" is an internationalized host name, and only ASCII labels are admitted',
+      'the host name is internationalized, and only ASCII labels are admitted',
     ],
     [
       'a reference an option refuses, which may hold a separator or a format character',
       () => iriParser({ allowRelative: false }).parse('a\u2028b\u202Ec'),
-      '"a\\u2028b\\u202Ec" is a relative reference, and a scheme is required',
+      'the reference is relative, and a scheme is required',
     ],
     [
       'a reference longer than is read, which may hold anything',
       () => parseIri(`\n[INFO]\u202E${'\n'.repeat(8192)}`),
-      `"\\u000A[INFO]\\u202E${'\\u000A'.repeat(32)}..." is longer than maxLength, 8192 code points`,
+      'the text is longer than maxLength, 8192 code points',
     ],
     [
       'a URI Template longer than is read',
       () => uriTemplateParser({ maxLength: 1 }).parse('"\u2028'),
-      '"\\u0022\\u2028" is longer than maxLength, 1 code points',
+      'the text is longer than maxLength, 1 code points',
     ],
     [
       'a mailbox shorter than is read',
       () => mailboxParser({ allowDotAtomDomain: true, minLength: 9 }).parse('\n@b'),
-      '"\\u000A@b" is shorter than minLength, 9 code points',
+      'the text is shorter than minLength, 9 code points',
     ],
     [
       'a reference an option refuses',
       () => uriParser({ allowRelative: false }).parse("a/'b'"),
-      '"a/\'b\'" is a relative reference, and a scheme is required',
+      'the reference is relative, and a scheme is required',
     ],
   ];
 
-  it.each(messages)(
-    'for %s names the fault and quotes the text safely',
-    (_name, parse, message) => {
-      expect(messageOf(parse)).toBe(message);
-    },
-  );
-
-  it('quotes the text safely where a caller makes the error of any text', () => {
-    const text = 'a\u2028b\u202Ec\n';
-    const quoted = '"a\\u2028b\\u202Ec\\u000A"';
-    for (const error of [
-      new IriConstraintError('ALLOW_FRAGMENT', text),
-      new HostNameConstraintError('ALLOW_IDN', parseHostName('a'), text),
-      new CidrConstraintError('WITHIN', parseIpv4Network('10.0.0.0/8'), text),
-    ]) {
-      expect(error.message.slice(0, quoted.length), error.name).toBe(quoted);
-      expect(error.message).not.toMatch(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Cs}]/u);
-    }
+  it.each(messages)('for %s names the fault and nothing of the text', (_name, parse, message) => {
+    expect(messageOf(parse)).toBe(message);
   });
 
-  it('quotes at most 40 code points, and never cuts a pair', () => {
-    expect(messageOf(() => parseMailbox('x'.repeat(40)))).toBe(
-      `not a mailbox: expected '@' at index 40 in "${'x'.repeat(40)}"`,
+  it('is made of the arguments a caller gives the error, and of no text', () => {
+    expect(new IriConstraintError('ALLOW_FRAGMENT').message).toBe(
+      'the reference has a fragment, which is refused',
     );
-    expect(messageOf(() => parseMailbox('x'.repeat(41)))).toBe(
-      `not a mailbox: expected '@' at index 41 in "${'x'.repeat(40)}..."`,
+    expect(new HostNameConstraintError('ALLOW_IDN').message).toBe(
+      'the host name is internationalized, and only ASCII labels are admitted',
     );
-    expect(messageOf(() => parseMailbox(`${'x'.repeat(39)}\u{1D7CF}y`))).toBe(
-      `not a mailbox: expected an atext character, '.' or '@' at index 39 in "${'x'.repeat(39)}\u{1D7CF}..."`,
+    expect(new CidrConstraintError('WITHIN').message).toBe(
+      'the network is a subnet of none of the networks it must lie within',
     );
+  });
+
+  it('is as long whatever the length of the text', () => {
+    for (const length of [40, 41, 10_000]) {
+      expect(messageOf(() => parseMailbox('x'.repeat(length)))).toBe(
+        `not a mailbox: expected '@' at index ${String(length)}`,
+      );
+    }
   });
 
   const hostile = [

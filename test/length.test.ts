@@ -64,8 +64,6 @@ interface Read {
   readonly most: number;
   readonly constraint: new (...args: never[]) => RangeError;
   readonly syntax: new (...args: never[]) => SyntaxError;
-  /** The field of the error and of the data that holds the value an option refused. */
-  readonly value?: string;
   /** A text the format refuses, of one character. */
   readonly malformed: string;
   /** What a text of the format begins and ends with. */
@@ -78,7 +76,6 @@ const REFERENCE = {
   most: 65_536,
   constraint: IriConstraintError,
   syntax: IriSyntaxError,
-  value: 'iri',
   malformed: '^',
   around: ['', ''],
 } as const;
@@ -111,7 +108,6 @@ const FORMATS: readonly Read[] = [
     violations: uriTemplateOptionViolations,
     constraint: UriTemplateConstraintError,
     syntax: UriTemplateSyntaxError,
-    value: 'template',
   },
   {
     name: 'a mailbox of any dot-atom domain',
@@ -153,8 +149,7 @@ describe.each(FORMATS)('the length of $name', (format) => {
     expect(error).toBeInstanceOf(format.constraint);
     expect(error).toBeInstanceOf(RangeError);
     expect(error).toMatchObject({ name: format.constraint.name, constraint });
-    expect(error).not.toHaveProperty('index');
-    if (format.value !== undefined) expect(error).not.toHaveProperty(format.value);
+    expect(Object.keys(error as object).sort()).toEqual(['constraint', 'name']);
   }
 
   it('is at most the usual where no other is given', () => {
@@ -192,12 +187,12 @@ describe.each(FORMATS)('the length of $name', (format) => {
     expect(parser.refusal(malformed.repeat(4))).toHaveProperty('reason');
   });
 
-  it('is stated by the message, with no more of the text than any refusal quotes', () => {
+  it('is stated by the message, with nothing of the text', () => {
     expect(thrownBy(() => format.parser().parse(ofLength(usual + 1)))).toMatchObject({
-      message: `"${ofLength(40)}..." is longer than maxLength, ${String(usual)} code points`,
+      message: `the text is longer than maxLength, ${String(usual)} code points`,
     });
     expect(thrownBy(() => format.parser({ minLength: 5 }).parse(ofLength(3)))).toMatchObject({
-      message: `"${ofLength(3)}" is shorter than minLength, 5 code points`,
+      message: 'the text is shorter than minLength, 5 code points',
     });
   });
 
@@ -282,15 +277,12 @@ describe('a length beside the other options', () => {
   it('is judged before them, and no value is judged by it', () => {
     const references = iriParser({ maxLength: 8, allowRelative: false, allowFragment: false });
     expect(references.refusal('a/b#cdefg')).toStrictEqual({ constraint: 'MAX_LENGTH' });
-    expect(references.refusal('a/b#cdef')).toStrictEqual({
-      constraint: 'ALLOW_RELATIVE',
-      iri: 'a/b#cdef',
-    });
+    expect(references.refusal('a/b#cdef')).toStrictEqual({ constraint: 'ALLOW_RELATIVE' });
     expect(references.violation(parseIri('https://example.com/a'))).toBeUndefined();
 
     const templates = uriTemplateParser({ maxLength: 4, maxLevel: 1 });
     expect(templates.refusal('{+ab}')).toStrictEqual({ constraint: 'MAX_LENGTH' });
-    expect(templates.refusal('{+a}')).toMatchObject({ constraint: 'MAX_LEVEL' });
+    expect(templates.refusal('{+a}')).toStrictEqual({ constraint: 'MAX_LEVEL' });
     expect(templates.violation(parseUriTemplate('/{abcdef}'))).toBeUndefined();
   });
 
@@ -400,14 +392,16 @@ describe("a host name's label longer than any may be", () => {
 
   it('is told of in words that state no length it was not encoded to find', () => {
     expect(hostNameRefusal('a'.repeat(64))).toMatchObject({
-      detail: `has the label "${'a'.repeat(40)}...", which is 64 octets as an A-label, and a label is at most 63 octets`,
+      detail:
+        'has a label at index 0 that is 64 octets as an A-label, and a label is at most 63 octets',
     });
     expect(hostNameRefusal('é'.repeat(60))).toMatchObject({
-      detail: `has the label "${'é'.repeat(40)}...", which is too long as an A-label, and a label is at most 63 octets`,
+      detail:
+        'has a label at index 0 that is too long as an A-label, and a label is at most 63 octets',
     });
   });
 
-  it('is never normalized, nor is a text longer than any name it could be another spelling of', () => {
+  it('is never normalized at a length past what any name could be', () => {
     const spied = vi.spyOn(String.prototype, 'normalize');
     const marks = '̣́'.repeat(5000);
     for (const text of [`e${marks}`, `a.e${marks}.b`, `É${marks}`, `É.e${marks}`]) {
@@ -418,14 +412,6 @@ describe("a host name's label longer than any may be", () => {
     const lengths = spied.mock.contexts.map((text) => String(text).length);
     expect(Math.max(0, ...lengths)).toBeLessThanOrEqual(2024);
     spied.mockRestore();
-    // Another spelling of a name is still offered, one of many more characters than the name too.
-    const label = '\u1ebf'.repeat(50);
-    expect(hostNameRefusal(`É.${`${label}.`.repeat(3)}b`.normalize('NFD'))).toMatchObject({
-      detail: expect.stringContaining(`-- write "é.${label.slice(0, 38)}..."`) as string,
-    });
-    expect(hostNameRefusal('BÜCHER.example')).toMatchObject({
-      detail: expect.stringContaining('bücher.example') as string,
-    });
   });
 });
 

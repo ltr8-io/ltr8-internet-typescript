@@ -104,7 +104,7 @@ describe('a host and port (RFC 3986 sections 3.2.2 and 3.2.3)', () => {
     expect(hostPortRefusal('a..b:1')).toMatchObject({
       reason: 'HOST',
       index: 2,
-      cause: { reason: 'EMPTY_LABEL', index: 2, text: 'a..b' },
+      cause: { reason: 'EMPTY_LABEL', index: 2 },
     });
   });
 
@@ -141,10 +141,7 @@ describe('a host and port parser', () => {
 
   it('refuses an internationalized host name under allowIdn false, however written', () => {
     const parser = hostPortParser({ allowIdn: false });
-    expect(parser.refusal('xn--bcher-kva.example:80')).toEqual({
-      constraint: 'ALLOW_IDN',
-      hostPort: 'bücher.example:80',
-    });
+    expect(parser.refusal('xn--bcher-kva.example:80')).toStrictEqual({ constraint: 'ALLOW_IDN' });
     expect(parser.isValid('example.com:80')).toBe(true);
     expect(parser.isValid('[::1]:80')).toBe(true);
     expect(() => parser.parse('bücher.example')).toThrow(HostPortConstraintError);

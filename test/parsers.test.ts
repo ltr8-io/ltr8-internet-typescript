@@ -193,11 +193,13 @@ describe('an address parser', () => {
     expect(DOCUMENTATION_V6.violation(parseIpv6Address('::ffff:10.0.0.1'))).toBe('WITHIN');
   });
 
-  it('a constraint refusal carries the value refused', () => {
+  it('a constraint refusal carries the constraint, and not the value refused', () => {
     const address = thrownBy(() => PRIVATE_V4.parse('172.16.0.1'));
-    expect((address as InternetAddressConstraintError).address).toBe('172.16.0.1');
+    expect(address).toBeInstanceOf(InternetAddressConstraintError);
+    expect(Object.keys(address as object).sort()).toEqual(['constraint', 'name']);
     const network = thrownBy(() => ipv4NetworkParser().parse('10.1.0.0/8'));
-    expect((network as CidrConstraintError).network).toBe('10.1.0.0/8');
+    expect(network).toBeInstanceOf(CidrConstraintError);
+    expect(Object.keys(network as object).sort()).toEqual(['constraint', 'name']);
   });
 
   it('refuses a network of the other family', () => {
@@ -377,9 +379,10 @@ describe('a host name parser', () => {
     expect(ASCII_NAMES.options).toEqual({ allowIdn: false });
   });
 
-  it('a constraint carries the name refused', () => {
+  it('a constraint carries the constraint, and not the name refused', () => {
     const thrown = thrownBy(() => ASCII_NAMES.parse('xn--bcher-kva.example'));
-    expect((thrown as HostNameConstraintError).hostName).toBe(BUCHER);
+    expect(thrown).toBeInstanceOf(HostNameConstraintError);
+    expect(Object.keys(thrown as object).sort()).toEqual(['constraint', 'name']);
     expect(ASCII_NAMES.violation(parseHostName(BUCHER))).toBe('ALLOW_IDN');
     expect(ASCII_NAMES.violation(parseHostName('example.com'))).toBeUndefined();
     expect(() => ASCII_NAMES.violation(null as unknown as never)).toThrow(TypeError);
@@ -417,9 +420,10 @@ describe('a reference parser', () => {
     expect(uriParser({ schemes: ['ſ', 'K'] }).isValid('k:x')).toBe(false);
   });
 
-  it('a constraint carries the reference refused', () => {
+  it('a constraint carries the constraint, and not the reference refused', () => {
     const thrown = thrownBy(() => WEB.parse('ftp://example.com/'));
-    expect((thrown as IriConstraintError).iri).toBe('ftp://example.com/');
+    expect(thrown).toBeInstanceOf(IriConstraintError);
+    expect(Object.keys(thrown as object).sort()).toEqual(['constraint', 'name']);
     expect(WEB.violation(parseUri('foo'))).toBe('ALLOW_RELATIVE');
     expect(WEB.violation(parseUri('http://h/'))).toBeUndefined();
     expect(() => WEB.violation(null as unknown as never)).toThrow(TypeError);

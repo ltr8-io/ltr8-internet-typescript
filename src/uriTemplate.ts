@@ -359,11 +359,11 @@ function partsOf(template: UriTemplate): readonly Part[] {
   if (known !== undefined) return known;
   requireString(template.text, 'template.text');
   if (isLongerThanCodePoints(template.text, REFERENCE_LENGTHS.most)) {
-    throw new UriTemplateConstraintError('MAX_LENGTH', template.text, REFERENCE_LENGTHS.most);
+    throw new UriTemplateConstraintError('MAX_LENGTH', REFERENCE_LENGTHS.most);
   }
   const read = readTemplate(template.text);
   if (isFault(read)) {
-    throw new UriTemplateSyntaxError(read.reason, read.index, template.text);
+    throw new UriTemplateSyntaxError(read.reason, read.index);
   }
   return read.parts;
 }
@@ -427,7 +427,7 @@ function encode(value: string, reserved: boolean, varspec: Varspec): string {
     }
     const codePoint = codePointAt(value, i);
     if (codePoint < 0) {
-      throw new UriTemplateExpansionError('NOT_UNICODE', varspec.index, varspec.name);
+      throw new UriTemplateExpansionError('NOT_UNICODE', varspec.index);
     }
     out += percentEncode(codePoint);
     i += codePoint > 0xffff ? 2 : 1;
@@ -535,7 +535,7 @@ function expandVarspec(varspec: Varspec, value: Defined, b: Behaviour): string {
     return name + (value === '' ? b.ifemp : '=') + enc(written);
   }
   if (varspec.prefix !== undefined) {
-    throw new UriTemplateExpansionError('PREFIX_OF_COMPOSITE', varspec.index, name);
+    throw new UriTemplateExpansionError('PREFIX_OF_COMPOSITE', varspec.index);
   }
   const pairs = isPairs(value) ? value : undefined;
   const list = pairs === undefined ? (value as readonly string[]) : undefined;
@@ -652,9 +652,8 @@ export interface UriTemplateParser {
   /**
    * Why {@link parse} would refuse `text`, as data and without an error made, or `undefined`
    * where it would return a template: where the text is not a template, what a
-   * `UriTemplateSyntaxError` states, and where an option refuses it, what a
-   * `UriTemplateConstraintError` states, the constraint and, but for a length, the template. The
-   * answer is frozen.
+   * `UriTemplateSyntaxError` states, and where an option refuses it, the constraint a
+   * `UriTemplateConstraintError` states. The answer is frozen.
    *
    * @throws TypeError if `text` is not a string
    */
@@ -733,18 +732,17 @@ export function uriTemplateParser(options: UriTemplateParserOptions = {}): UriTe
       requireString(text);
       const length = brokenLength(text, lengths);
       if (length !== undefined) {
-        throw new UriTemplateConstraintError(length, text, lengthLimit(length, lengths));
+        throw new UriTemplateConstraintError(length, lengthLimit(length, lengths));
       }
       const read = readTemplate(text);
       if (isFault(read)) {
-        throw new UriTemplateSyntaxError(read.reason, read.index, text);
+        throw new UriTemplateSyntaxError(read.reason, read.index);
       }
-      const template = templateOf(text, read);
-      const broken = judge(template.level);
+      const broken = judge(read.level);
       if (broken !== undefined) {
-        throw new UriTemplateConstraintError(broken, template, maxLevel);
+        throw new UriTemplateConstraintError(broken, read.level, maxLevel);
       }
-      return template;
+      return templateOf(text, read);
     },
     tryParse(text: string): UriTemplate | undefined {
       const read = admitted(text);
@@ -760,9 +758,7 @@ export function uriTemplateParser(options: UriTemplateParserOptions = {}): UriTe
       const read = readTemplate(text);
       if (isFault(read)) return syntaxRefusal(read);
       const broken = judge(read.level);
-      return broken === undefined
-        ? undefined
-        : Object.freeze({ constraint: broken, template: templateOf(text, read) });
+      return broken === undefined ? undefined : Object.freeze({ constraint: broken });
     },
     violation(template: UriTemplate): UriTemplateConstraint | undefined {
       return judge(template.level);

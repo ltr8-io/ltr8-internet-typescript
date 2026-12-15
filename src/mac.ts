@@ -55,7 +55,7 @@ function parse(text: string, octets: 6 | 8): Uint8Array<ArrayBuffer> {
   const out = new Uint8Array(octets);
   const refused = scan(text, octets, out);
   if (refused !== undefined) {
-    throw new MacAddressSyntaxError(refused.reason, refused.index, octets, text);
+    throw new MacAddressSyntaxError(refused.reason, refused.index, octets);
   }
   return out;
 }

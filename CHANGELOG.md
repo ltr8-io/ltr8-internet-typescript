@@ -5,11 +5,36 @@ port.
 
 ## Unreleased
 
+**A refusal holds nothing of the input** (ltr8-io/ltr8-internet#49), so that it is safe to log. What
+breaks, beside the builds before it:
+
+- Removed fields: `text` from `HostSyntaxError`, `HostSyntaxRefusal`, `IriSyntaxError` and
+  `IriSyntaxRefusal`; `address` from `InternetAddressConstraintError` and its refusal, `network`
+  from `CidrConstraintError` and its refusal, `hostName` from `HostNameConstraintError` and its
+  refusal, `hostPort` from `HostPortConstraintError` and its refusal, `iri` from
+  `IriConstraintError` and its refusal, and `template` from `UriTemplateConstraintError` and its
+  refusal; `variable` from `UriTemplateExpansionError`; and `codePoint` from `IdnaViolation` and
+  `IdnaCharacterViolation`. A caller that wants the text has it; one that wants the value a
+  constraint refused reads the text again with a parser of no such option, or `parse...`; one that
+  wants a variable's name or a character finds it at the `index` in its own template or label.
+- Changed messages: no message quotes the text, and none masks a password, since none holds one.
+  A host name's refusal said `not a host name: label character at index 1 in "a_b.example"`, and
+  says `not a host name: label character at index 1`; a network parser's said
+  `"10.1.0.0/8" has a bit set past its prefix`, and says
+  `the network has a bit set past its prefix`.
+- Changed details: the `detail` of a `HostSyntaxError` and of an `IriSyntaxError`, and the
+  `message` of an IDNA violation, name a label or a character by its index, never write it or its
+  `U+XXXX` name, and a host name's suggests no spelling to write instead. A label refused for its
+  `_` said `has the label "a_b", which holds "_", ...`, and says
+  `has a label at index 0 that holds a character other than a letter, a digit or a hyphen`.
+- The constructors of the errors take no text.
+
+A caller that shows the text quotes it itself, with `@ltr8/unicode-units`' `quote`, and masks
+what it must.
+
 The first release. It reads the text forms of network identifiers, each to its standard: URI and IRI
 references, IPv4 and IPv6 addresses, CIDR networks, EUI-48 and EUI-64 addresses, host names, hosts,
 hosts with a port, mailboxes and URI Templates. Its declarations need TypeScript 5.7 or later. It
-depends on `@ltr8/unicode-identifier` and `@ltr8/unicode-units`, and a refusal quotes the text by
-the units library's quotation. The lengths a reference, a URI Template and a mailbox with
-`allowDotAtomDomain` are held to, the library's own, count code points, and Punycode is read and
-written to 256 code points. A refused URI or IRI reference is quoted with each userinfo's password
-written `***`, and an error's or a refusal's `text` or `iri` holds it so masked.
+depends on `@ltr8/unicode-identifier` and `@ltr8/unicode-units`. The lengths a reference, a URI
+Template and a mailbox with `allowDotAtomDomain` are held to, the library's own, count code points,
+and Punycode is read and written to 256 code points.

@@ -212,16 +212,14 @@ describe('the two families', () => {
     expect(isValidIpv4Address(7 as unknown as string)).toBe(false);
   });
 
-  it('the message names the family and quotes the text escaped', () => {
+  it('the message names the family, the fault and the index, and nothing of the text', () => {
     try {
       parseIpv4Address('1.2.3.\n');
       throw new Error('accepted');
     } catch (error) {
       expect(error).toBeInstanceOf(InternetAddressSyntaxError);
       expect(error).toBeInstanceOf(SyntaxError);
-      const message = (error as Error).message;
-      expect(message).toContain('"1.2.3.\\u000A"');
-      expect(message).toContain('IPv4');
+      expect((error as Error).message).toBe('not an IPv4 address: unexpected character at index 6');
     }
   });
 });

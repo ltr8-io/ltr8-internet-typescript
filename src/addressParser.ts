@@ -111,8 +111,7 @@ export interface InternetAddressParser<A extends InternetAddress, N extends Cidr
    * Why {@link parse} would refuse `text`, as data and without an error made, or `undefined`
    * where it would return an address: where the text is not an address of the family, the reason
    * and the index an `InternetAddressSyntaxError` states, and where it is and an option refuses
-   * it, the constraint and the address an `InternetAddressConstraintError` states. The answer is
-   * frozen.
+   * it, the constraint an `InternetAddressConstraintError` states. The answer is frozen.
    *
    * @throws TypeError if `text` is not a string
    */
@@ -220,14 +219,13 @@ function addressParser(
     parse(text: string): InternetAddress {
       const read = readAddress(family, text);
       if (!(read instanceof Uint8Array)) {
-        throw new InternetAddressSyntaxError(family, read.reason, read.index, text);
+        throw new InternetAddressSyntaxError(family, read.reason, read.index);
       }
-      const address = addressText(family, read);
       const broken = judge(read);
       if (broken !== undefined) {
-        throw new InternetAddressConstraintError(broken, address, text);
+        throw new InternetAddressConstraintError(broken);
       }
-      return address;
+      return addressText(family, read);
     },
     tryParse(text: string): InternetAddress | undefined {
       if (typeof text !== 'string') return undefined;
@@ -250,9 +248,7 @@ function addressParser(
         return Object.freeze(read);
       }
       const broken = judge(read);
-      return broken === undefined
-        ? undefined
-        : Object.freeze({ constraint: broken, address: addressText(family, read) });
+      return broken === undefined ? undefined : Object.freeze({ constraint: broken });
     },
     violation(address: InternetAddress): InternetAddressConstraint | undefined {
       requireString(address, 'address');
@@ -368,8 +364,8 @@ export interface CidrNetworkParser<N extends CidrNetwork> {
    * Why {@link parse} would refuse `text`, as data and without an error made, or `undefined`
    * where it would return a network: where the text is not a network of the family, the reason,
    * the index and the address's own refusal a `CidrSyntaxError` states, and where it is and is
-   * refused, its host bits included, the constraint and the network a `CidrConstraintError`
-   * states. The answer is frozen.
+   * refused, its host bits included, the constraint a `CidrConstraintError` states. The answer is
+   * frozen.
    *
    * @throws TypeError if `input` is not a string
    */
@@ -474,14 +470,13 @@ function cidrParser(
     parse(input: string): CidrNetwork {
       const read = readNetwork(family, input);
       if (!('prefix' in read)) {
-        throw cidrSyntaxError(family, read, input);
+        throw cidrSyntaxError(family, read);
       }
-      const network = text(read);
       const broken = judge(read);
       if (broken !== undefined) {
-        throw new CidrConstraintError(broken, network, input);
+        throw new CidrConstraintError(broken);
       }
-      return network;
+      return text(read);
     },
     tryParse(input: string): CidrNetwork | undefined {
       if (typeof input !== 'string') return undefined;
@@ -499,9 +494,7 @@ function cidrParser(
         return frozenCidrRefusal(read);
       }
       const broken = judge(read);
-      return broken === undefined
-        ? undefined
-        : Object.freeze({ constraint: broken, network: text(read) });
+      return broken === undefined ? undefined : Object.freeze({ constraint: broken });
     },
     violation(network: CidrNetwork): CidrConstraint | undefined {
       const bits = networkBits(network);

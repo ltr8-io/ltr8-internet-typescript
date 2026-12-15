@@ -102,22 +102,16 @@ export function networkBits(network: CidrNetwork): NetworkBits {
   return read;
 }
 
-/** The error for a refusal of `text` as a network of `family`. */
+/** The error for a refusal of a text as a network of `family`. */
 export function cidrSyntaxError(
   family: AddressFamily,
   refused: CidrSyntaxRefusal,
-  text: string,
 ): CidrSyntaxError {
   const cause =
     refused.cause === undefined
       ? undefined
-      : new InternetAddressSyntaxError(
-          family,
-          refused.cause.reason,
-          refused.cause.index,
-          text.slice(0, text.indexOf('/')),
-        );
-  return new CidrSyntaxError(family, refused.reason, refused.index, text, cause);
+      : new InternetAddressSyntaxError(family, refused.cause.reason, refused.cause.index);
+  return new CidrSyntaxError(family, refused.reason, refused.index, cause);
 }
 
 /** A scan's refusal as it is answered to a caller: frozen, and the address's own within it. */
@@ -129,7 +123,7 @@ export function frozenCidrRefusal(refused: CidrSyntaxRefusal): CidrSyntaxRefusal
 function parse(family: AddressFamily, text: string): CidrNetwork {
   const read = readNetwork(family, text);
   if (!isBits(read)) {
-    throw cidrSyntaxError(family, read, text);
+    throw cidrSyntaxError(family, read);
   }
   return networkText(family, read.prefix, read.prefixLength);
 }

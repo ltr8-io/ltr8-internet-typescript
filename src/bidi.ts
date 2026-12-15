@@ -6,7 +6,7 @@
  */
 
 import { hostUnicodeVersion } from '@ltr8/unicode-identifier';
-import { codePointBefore, codePointName } from '@ltr8/unicode-units';
+import { codePointBefore } from '@ltr8/unicode-units';
 import {
   BIDI_AL,
   BIDI_AN,
@@ -103,14 +103,14 @@ function atLastNonMark(
     codePoint = codePointBefore(label, index);
     index -= charCount(codePoint);
   } while (index > 0 && bidiClassCode(codePoint) === BIDI_NSM);
-  return { rule, index, codePoint, message };
+  return { rule, index, message };
 }
 
 /**
  * RFC 5893 section 2's six conditions over one label of a bidi domain name: the violation,
  * `BIDI_RULE_1` to `BIDI_RULE_6` by the condition broken, or `undefined`. An empty label breaks
- * rule 1, having no first character to begin with, and its violation has neither index nor code
- * point; rule 4's has neither too, being about the label whole.
+ * rule 1, having no first character to begin with, and its violation has no index; rule 4's has
+ * none either, being about the label whole.
  *
  * The rule applies to every label of such a name, its ASCII labels included, so `1abc` is refused
  * beside an Arabic label, its first character being a European number. A caller judges the whole
@@ -140,7 +140,6 @@ export function idnaBidiViolation(label: string): IdnaViolation | undefined {
     return {
       rule: 'BIDI_RULE_1',
       index: 0,
-      codePoint: firstCodePoint,
       message:
         'its first character is neither left-to-right nor right-to-left, which a label of a name ' +
         'holding right-to-left text must begin with (RFC 5893 §2 rule 1)',
@@ -156,10 +155,10 @@ export function idnaBidiViolation(label: string): IdnaViolation | undefined {
       return {
         rule: rtl ? 'BIDI_RULE_2' : 'BIDI_RULE_5',
         index: i,
-        codePoint,
         message:
-          `${codePointName(codePoint)} has a bidi class a ${rtl ? 'right-to-left' : 'left-to-right'} ` +
-          `label cannot hold (RFC 5893 §2 rule ${rtl ? '2' : '5'})`,
+          `the character at index ${String(i)} has a bidi class a ` +
+          `${rtl ? 'right-to-left' : 'left-to-right'} label cannot hold (RFC 5893 §2 rule ` +
+          `${rtl ? '2' : '5'})`,
       };
     }
     europeanNumber ||= code === BIDI_EN;

@@ -20,7 +20,7 @@ import {
   type IdnaRule,
   type PunycodeSyntaxReason,
 } from '../src/index.js';
-import { isBefore, judgesAt } from '../src/hostUnicode.js';
+import { isBefore, judgesAt, unassignedHere } from '../src/hostUnicode.js';
 
 /** Arabic for "example". */
 const ARABIC = 'مثال';
@@ -302,21 +302,24 @@ describe('the first code point of a label that is not permitted', () => {
     expect(idnaCharacterViolation('́a')).toBeUndefined();
   });
 
-  const violations: readonly (readonly [string, IdnaRule, number, number])[] = [
-    ['abc-Bx·', 'DISALLOWED_CHARACTER', 4, 0x42],
-    ['bÜcher', 'DISALLOWED_CHARACTER', 1, 0xdc],
-    ['a͸b', 'UNASSIGNED_CHARACTER', 1, 0x378],
-    ['a·l', 'CHARACTER_OUT_OF_CONTEXT', 1, 0xb7],
-    [`ab${ZWNJ}c`, 'CHARACTER_OUT_OF_CONTEXT', 2, 0x200c],
-    ['a😀', 'DISALLOWED_CHARACTER', 1, 0x1f600],
+  const disallowed = 'is DISALLOWED, never permitted in a U-label (RFC 5892)';
+  const context = "stands where RFC 5892 Appendix A's rule for it does not hold";
+  const unassigned = `${unassignedHere(0x378)}, so a U-label may not hold it here (RFC 5892 §2.8)`;
+  const violations: readonly (readonly [string, IdnaRule, number, string])[] = [
+    ['abc-Bx·', 'DISALLOWED_CHARACTER', 4, disallowed],
+    ['bÜcher', 'DISALLOWED_CHARACTER', 1, disallowed],
+    ['a͸b', 'UNASSIGNED_CHARACTER', 1, unassigned],
+    ['a·l', 'CHARACTER_OUT_OF_CONTEXT', 1, context],
+    [`ab${ZWNJ}c`, 'CHARACTER_OUT_OF_CONTEXT', 2, context],
+    ['a😀', 'DISALLOWED_CHARACTER', 1, disallowed],
   ];
 
-  it.each(violations)('in %j is %s at %i', (label, rule, index, codePoint) => {
-    const violation = idnaCharacterViolation(label);
-    expect(violation).toMatchObject({ rule, index, codePoint });
-    expect(violation?.message).toContain(
-      `U+${codePoint.toString(16).toUpperCase().padStart(4, '0')}`,
-    );
+  it.each(violations)('in %j is %s at %i, named by its index alone', (label, rule, index, why) => {
+    expect(idnaCharacterViolation(label)).toStrictEqual({
+      rule,
+      index,
+      message: `the character at index ${String(index)} ${why}`,
+    });
   });
 
   it('refuses what is not a string', () => {
@@ -325,11 +328,9 @@ describe('the first code point of a label that is not permitted', () => {
 });
 
 describe("RFC 5893's Bidi rule", () => {
-  function where(
-    label: string,
-  ): readonly [IdnaRule | undefined, number | undefined, number | undefined] {
+  function where(label: string): readonly [IdnaRule | undefined, number | undefined] {
     const violation = idnaBidiViolation(label);
-    return [violation?.rule, violation?.index, violation?.codePoint];
+    return [violation?.rule, violation?.index];
   }
 
   it('right-to-left text makes a bidi name (section 1.4)', () => {
@@ -347,44 +348,53 @@ describe("RFC 5893's Bidi rule", () => {
   });
 
   it('rule 1: a label begins in one direction', () => {
-    expect(idnaBidiViolation('1abc')?.message).toContain('rule 1');
-    expect(where('1abc')).toEqual(['BIDI_RULE_1', 0, 0x31]);
+    expect(idnaBidiViolation('1abc')?.message).toBe(
+      'its first character is neither left-to-right nor right-to-left, which a label of a name ' +
+        'holding right-to-left text must begin with (RFC 5893 §2 rule 1)',
+    );
+    expect(where('1abc')).toEqual(['BIDI_RULE_1', 0]);
   });
 
   it('rule 1: an empty label breaks it with no place', () => {
-    expect(where('')).toEqual(['BIDI_RULE_1', undefined, undefined]);
+    expect(where('')).toEqual(['BIDI_RULE_1', undefined]);
     expect(Object.keys(idnaBidiViolation('') ?? {}).sort()).toEqual(['message', 'rule']);
     expect(idnaBidiViolation('')?.message).toContain('RFC 5893 §2 rule 1');
   });
 
   it('rule 2: a right-to-left label holds no left-to-right character', () => {
-    expect(idnaBidiViolation(`${HEBREW}a`)?.message).toContain('rule 2');
-    expect(where(`${HEBREW}a`)).toEqual(['BIDI_RULE_2', 4, 0x61]);
+    expect(idnaBidiViolation(`${HEBREW}a`)?.message).toBe(
+      'the character at index 4 has a bidi class a right-to-left label cannot hold (RFC 5893 §2 ' +
+        'rule 2)',
+    );
+    expect(where(`${HEBREW}a`)).toEqual(['BIDI_RULE_2', 4]);
   });
 
   it('rule 3: a right-to-left label ends right-to-left or in a digit', () => {
     expect(idnaBidiViolation(`${HEBREW}-`)?.message).toContain('rule 3');
-    expect(where(`${HEBREW}-`)).toEqual(['BIDI_RULE_3', 4, 0x2d]);
+    expect(where(`${HEBREW}-`)).toEqual(['BIDI_RULE_3', 4]);
   });
 
   it('rule 4: a right-to-left label mixes no digit systems', () => {
     expect(idnaBidiViolation(`${ARABIC}1١`)?.message).toContain('rule 4');
-    expect(where(`${ARABIC}1١`)).toEqual(['BIDI_RULE_4', undefined, undefined]);
+    expect(where(`${ARABIC}1١`)).toEqual(['BIDI_RULE_4', undefined]);
   });
 
   it('rule 5: a left-to-right label holds no right-to-left character', () => {
-    expect(idnaBidiViolation(`a${HEBREW}`)?.message).toContain('rule 5');
-    expect(where(`a${HEBREW}`)).toEqual(['BIDI_RULE_5', 1, 0x5e9]);
+    expect(idnaBidiViolation(`a${HEBREW}`)?.message).toBe(
+      'the character at index 1 has a bidi class a left-to-right label cannot hold (RFC 5893 §2 ' +
+        'rule 5)',
+    );
+    expect(where(`a${HEBREW}`)).toEqual(['BIDI_RULE_5', 1]);
   });
 
   it('rule 6: a left-to-right label ends left-to-right or in a digit', () => {
     expect(idnaBidiViolation('abc-')?.message).toContain('rule 6');
-    expect(where('abc-')).toEqual(['BIDI_RULE_6', 3, 0x2d]);
+    expect(where('abc-')).toEqual(['BIDI_RULE_6', 3]);
   });
 
   it('an ending rule names the last character that is no mark', () => {
-    expect(where('abc-́́')).toEqual(['BIDI_RULE_6', 3, 0x2d]);
-    expect(where(`${HEBREW}-́`)).toEqual(['BIDI_RULE_3', 4, 0x2d]);
+    expect(where('abc-́́')).toEqual(['BIDI_RULE_6', 3]);
+    expect(where(`${HEBREW}-́`)).toEqual(['BIDI_RULE_3', 4]);
     expect(idnaBidiViolation(`${HEBREW}ְ`)).toBeUndefined();
   });
 

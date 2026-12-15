@@ -140,7 +140,7 @@ export function addressOctets(family: AddressFamily, address: string): Uint8Arra
 function parse(family: AddressFamily, text: string): InternetAddress {
   const read = readAddress(family, text);
   if (!(read instanceof Uint8Array)) {
-    throw new InternetAddressSyntaxError(family, read.reason, read.index, text);
+    throw new InternetAddressSyntaxError(family, read.reason, read.index);
   }
   return addressText(family, read);
 }

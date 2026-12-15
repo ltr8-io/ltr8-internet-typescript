@@ -20,7 +20,9 @@
  * An option that is a list is the set it holds: an empty list that admits (`within`, `schemes`)
  * makes no parser, and an empty `excluding` excludes nothing. Beside each `parse...` a `...Refusal`
  * function answers the same refusal as frozen data and raises nothing, or `undefined` where the
- * text is read, and a configured parser's `refusal` does so for its own.
+ * text is read, and a configured parser's `refusal` does so for its own. A refusal holds nothing of
+ * the text, so that it is safe to log: no message, field or cause holds a character of it or a
+ * value read from it.
  *
  * A host name is judged by IDNA2008 at the runtime's Unicode version, {@link idnaUnicodeVersion},
  * so a name with a character new in a version is refused by a runtime of the version before. The

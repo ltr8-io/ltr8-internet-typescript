@@ -554,21 +554,12 @@ interface Configured<V> extends Reads<V> {
   readonly violation?: (value: V) => string | undefined;
 }
 
-/** The value a constraint refusal carries: the value read, which the options then refused. */
-function refusedValue(thrown: unknown): unknown {
-  if (thrown instanceof InternetAddressConstraintError) return thrown.address;
-  if (thrown instanceof CidrConstraintError) return thrown.network;
-  if (thrown instanceof HostNameConstraintError) return thrown.hostName;
-  if (thrown instanceof IriConstraintError) return thrown.iri;
-  if (thrown instanceof HostPortConstraintError) return thrown.hostPort;
-  if (thrown instanceof UriTemplateConstraintError) return thrown.template;
-  return undefined;
-}
-
 /**
  * Holds every entry point of a format to a case that states a text: the parser built with the
  * case's options, and, where the case names no option, the library's own three reads beside it,
- * which are that parser.
+ * which are that parser. `reread` reads the text with the case's options but those that name a
+ * constraint on the value, which is how the value a constraint refuses is had: a refusal holds
+ * nothing of the input, and so no value read from it.
  */
 function judgeText<V>(
   c: HubCase,
@@ -578,6 +569,7 @@ function judgeText<V>(
   parser: Configured<V>,
   differs: (value: V, accepted: Json) => string | undefined,
   write?: (value: V) => string,
+  reread?: (text: string) => V,
 ): string[] {
   const own = c.options === undefined;
   const question: Question<V, Answered> = {
@@ -605,11 +597,16 @@ function judgeText<V>(
   };
   const out = judgeRead(c, question);
   // The parser's own judgement of the value read is held to the case too: none for a value
-  // accepted, and the case's constraint for the value its refusal carries.
+  // accepted, and the case's constraint for the value read again without the options that refuse
+  // it. A text that the read again refuses too, as for a constraint on the text, gives no value.
   const violation = parser.violation;
   if (violation !== undefined) {
     const read = outcomeOf(() => parser.parse(text));
-    const value = 'value' in read ? read.value : (refusedValue(read.thrown) as V | undefined);
+    const again =
+      'value' in read || reread === undefined || constraintOf(c)(read.thrown) === undefined
+        ? read
+        : outcomeOf(() => reread(text));
+    const value = 'value' in again ? again.value : undefined;
     if (value !== undefined) {
       const said = outcomeOf(() => violation(value));
       const expected = c.refused?.constraint;
@@ -790,6 +787,8 @@ function judgeAddress<A extends InternetAddress, N extends CidrNetwork>(
           ? undefined
           : `${value}, which its own octets write as ${family.fromBytes(family.toBytes(value))}`),
       (value) => value,
+      // Each option names a constraint on the address.
+      family.address.parse,
     ),
   ];
 }
@@ -867,6 +866,8 @@ function judgeNetwork<A extends InternetAddress, N extends CidrNetwork>(
       parser,
       differs,
       (value) => value,
+      // Each option and the rule of host bits name a constraint on the network.
+      family.network.parse,
     ),
   ];
 }
@@ -956,6 +957,7 @@ function judgeHostName(c: HubCase): string[] {
     parser,
     (value, accepted) => jsonDiffers(nameValue(value), accepted),
     (value) => value,
+    parseHostName,
   );
 }
 
@@ -1082,6 +1084,12 @@ function judgeReference(c: HubCase, uri: boolean): string[] {
       jsonDiffers(referenceValue(value), accepted) ??
       // A reference is its text as written.
       (value === text ? undefined : `${value}, and a reference is its text as written`),
+    undefined,
+    // The lengths name a constraint on the text, and stay; the rest on the reference.
+    factory({
+      ...(options.value.minLength === undefined ? {} : { minLength: options.value.minLength }),
+      ...(options.value.maxLength === undefined ? {} : { maxLength: options.value.maxLength }),
+    }).parse,
   ).concat(out);
 }
 
@@ -1136,6 +1144,7 @@ function judgeHostPort(c: HubCase): string[] {
         );
       },
       (value) => value,
+      parseHostPort,
     ),
   ];
 }
@@ -1178,6 +1187,9 @@ function judgeUriTemplate(c: HubCase): string[] {
         jsonDiffers({ level: value.level, variables: [...value.variables] }, accepted) ??
         // A template is its text as written.
         (value.text === text ? undefined : `${value.text}, and a template is its text as written`),
+      undefined,
+      // The lengths name a constraint on the text, and stay; the level on the template.
+      uriTemplateParser(lengths(c)).parse,
     ),
   ];
 }
@@ -1293,6 +1305,6 @@ const LACKS: Declarations = {
 };
 
 /** What the suite comes to at the pinned commit. It changes with the pin. */
-const COUNTS: Counts = { run: 7091, skipped: { octets: 1511 } };
+const COUNTS: Counts = { run: 7121, skipped: { octets: 1539 } };
 
 describeHubSuite('ltr8-internet', FORMATS, judge, COUNTS, {}, LACKS, OWN);
