@@ -318,10 +318,7 @@ describe('a URI Template parser', () => {
   it('refuses a template above its maxLevel', () => {
     const parser = uriTemplateParser({ maxLevel: 2 });
     expect(parser.parse('{+a}').level).toBe(2);
-    expect(parser.refusal('{a,b}')).toMatchObject({
-      constraint: 'MAX_LEVEL',
-      template: { text: '{a,b}', level: 3 },
-    });
+    expect(parser.refusal('{a,b}')).toStrictEqual({ constraint: 'MAX_LEVEL' });
     expect(() => parser.parse('{a*}')).toThrow(UriTemplateConstraintError);
     expect(parser.isValid('{a:1}')).toBe(false);
     expect(parser.tryParse('{a:1}')).toBeUndefined();

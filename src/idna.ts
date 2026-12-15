@@ -16,7 +16,7 @@
  */
 
 import { isVirama, joiningType, type JoiningType } from '@ltr8/unicode-identifier';
-import { codePointBefore, codePointName } from '@ltr8/unicode-units';
+import { codePointBefore } from '@ltr8/unicode-units';
 import { derivedProperty, type IdnaProperty } from './derivedProperty.js';
 import { isNormalizedHere, unassignedHere } from './hostUnicode.js';
 import { requireString } from './text.js';
@@ -44,8 +44,9 @@ export type IdnaRule =
   | 'BIDI_RULE_6';
 
 /**
- * Why a check refused a label: the rule it broke, and where. `rule`, `index` and `codePoint` are
- * what a caller routes on; `message` is English for a person, and its words may change.
+ * Why a check refused a label: the rule it broke, and where. `rule` and `index` are what a caller
+ * routes on; `message` is English for a person, and its words may change. Like every refusal of
+ * this library it holds nothing of the label: the character refused is the one at `index`.
  */
 export interface IdnaViolation {
   /** The rule broken. */
@@ -55,16 +56,13 @@ export interface IdnaViolation {
    * `String.prototype.codePointAt` takes it; absent where the refusal has no place.
    */
   readonly index?: number;
-  /** The offending code point; absent where the refusal has none. */
-  readonly codePoint?: number;
-  /** The refusal in English. It names a code point as `U+XXXX` and quotes none of the label. */
+  /** The refusal in English. It names a character by its index, and holds nothing of the label. */
   readonly message: string;
 }
 
-/** A violation by one character of a label, which has a place and a code point. */
+/** A violation by one character of a label, which has a place. */
 export interface IdnaCharacterViolation extends IdnaViolation {
   readonly index: number;
-  readonly codePoint: number;
 }
 
 /**
@@ -271,12 +269,11 @@ export function idnaCharacterViolation(label: string): IdnaCharacterViolation | 
   for (let i = 0; i < label.length;) {
     const codePoint = label.codePointAt(i) ?? 0;
     const property = idnaProperty(codePoint);
-    const at = `${codePointName(codePoint)} at index ${String(i)} `;
+    const at = `the character at index ${String(i)} `;
     if (property === 'DISALLOWED') {
       return {
         rule: 'DISALLOWED_CHARACTER',
         index: i,
-        codePoint,
         message: `${at}is DISALLOWED, never permitted in a U-label (RFC 5892)`,
       };
     }
@@ -284,7 +281,6 @@ export function idnaCharacterViolation(label: string): IdnaCharacterViolation | 
       return {
         rule: 'UNASSIGNED_CHARACTER',
         index: i,
-        codePoint,
         message: `${at}${unassignedHere(codePoint)}, so a U-label may not hold it here (RFC 5892 §2.8)`,
       };
     }
@@ -292,7 +288,6 @@ export function idnaCharacterViolation(label: string): IdnaCharacterViolation | 
       return {
         rule: 'CHARACTER_OUT_OF_CONTEXT',
         index: i,
-        codePoint,
         message: `${at}stands where RFC 5892 Appendix A's rule for it does not hold`,
       };
     }

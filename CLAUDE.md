@@ -6,7 +6,7 @@ references, IPv4 and IPv6 addresses, CIDR networks, EUI-48 and EUI-64 addresses,
 the ltr8 family alone: it may depend on another ltr8 library, and on nothing outside the family. It
 has two: `@ltr8/unicode-identifier`, for Normalization Form C, the joining type and virama class,
 and the runtime's Unicode version; and `@ltr8/unicode-units`, which counts a text in code points
-and UTF-8 bytes, steps over its code points, names a code point and quotes a refused text.
+and UTF-8 bytes and steps over its code points.
 `scripts/smoke.sh` checks that the archive installs those and nothing else.
 
 `README.md` is the account a consumer reads.
@@ -208,7 +208,7 @@ Each is easy to break silently; the test that holds it is named.
 - The runtime exports are exactly those `surface.test.ts` lists, in the ES module and in the
   CommonJS build alike (`surface.test.ts`, `scripts/smoke.sh`).
 - **A value is its canonical text, and a parse never rewrites a text into one it would accept**: a
-  refused spelling is refused with what to write (`host.test.ts`, `address.test.ts`).
+  spelling not of the one form is refused (`host.test.ts`, `address.test.ts`).
 - **A host name is judged by the runtime's Unicode version**, by the owner's ruling
   (ltr8-io/ltr8-internet#24), so two runtimes may differ over a character one does not assign. What
   is derived is what that version's data gives (`unicodeData.test.ts`, on the runtime's version).
@@ -250,17 +250,12 @@ Each is easy to break silently; the test that holds it is named.
   (`refusal.test.ts`).
 - **A refusal as data is the one the error carries**, of the functions and of a parser alike
   (`refusal.test.ts`).
-- **What a message quotes of a refused text is ltr8-unicode-units' quotation**, safe to log: at
-  most 40 code points, escaped by its frozen set, and nothing of the text beyond its quotations but
-  a character's `U+XXXX` name (`quoting.test.ts`, `refusal-message.test.ts`).
-- **A URI or IRI reference's refusal holds nothing of a userinfo's password**: it quotes the text
-  with each password written `***`, found by the one lexical rule of `passwordSpans`
-  (`src/password.ts`), so that a text refused before its authority, or no reference at all, is
-  masked too; the detail names a character or an IP literal that meets a password by its index
-  alone; the `text` and `iri` an error or a refusal carries are masked by the same rule; and every
-  index still counts in the text as given. RFC 3986 section 3.2.1 deprecates the
-  password, and a refusal is logged. Every other format quotes its text as it is
-  (`password.test.ts`).
+- **A refusal holds nothing of the input**, by the owner's ruling (ltr8-io/ltr8-internet#49), so
+  that it is safe to log: its message, every field, a `detail` and an IDNA violation's `message`
+  among them, and every cause hold no character of the text, quoted, named `U+XXXX` or otherwise,
+  and no value read from it. A constraint refusal holds its constraint alone, a nested cause is the
+  library's own refusal, and no error keeps a host's error as its cause. A caller that shows its
+  text quotes it with ltr8-unicode-units' `quote` (`no-input.test.ts`, `refusal-message.test.ts`).
 - **Every case of the hub's suite runs and passes, but those of octets that are no UTF-8**, which
   are skipped (`test/hub/internet.test.ts`). Every read takes a `string`, so the port declares that
   it lacks the capability `octets`, and no other. The test asserts how many cases run and how many

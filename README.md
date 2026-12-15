@@ -84,7 +84,7 @@ answers its refusal as data. A parser made with options admits only some values:
 ```ts
 const outside = ipv4AddressParser({ excluding: [parseIpv4Network('10.0.0.0/8')] });
 outside.isValid('192.0.2.1'); // true
-outside.refusal('10.1.2.3'); // { constraint: 'EXCLUDING', address: '10.1.2.3' }
+outside.refusal('10.1.2.3'); // { constraint: 'EXCLUDING' }
 ```
 
 There is one for addresses and networks of each family (`within`, `excluding` and, for a network,
@@ -118,8 +118,8 @@ A text longer than the greatest limit is for a reader of one's own.
 
 A text past the limit is refused before any of it is read, so it may be of the format or not. It is
 refused for the constraint `MAX_LENGTH`: an `IriConstraintError`, a `UriTemplateConstraintError` or
-a `MailboxConstraintError` with no value, whose message says
-`is longer than maxLength, 8192 code points`. A refusal tells it from a malformed text:
+a `MailboxConstraintError`, whose message says
+`the text is longer than maxLength, 8192 code points`. A refusal tells it from a malformed text:
 `'constraint' in refusal`. `minLength` is optional, and refuses a shorter text as `MIN_LENGTH`.
 
 No option changes Punycode's limit, so a longer text is refused as a malformed one is, with the
@@ -133,10 +133,10 @@ it reads, and not the expansion it writes.
 
 ## Host names
 
-IDNA2008 maps nothing: a label must already be in its one valid form, and a refusal says what to
-write instead. An uppercase letter beyond ASCII, a label not in Normalization Form C, a trailing
-dot and a last label that begins with a digit are refused. An ASCII letter is folded to lower case,
-and an A-label is read as the U-label it names, so a name has one value however it is written.
+IDNA2008 maps nothing: a label must already be in its one valid form. An uppercase letter beyond
+ASCII, a label not in Normalization Form C, a trailing dot and a last label that begins with a digit
+are refused. An ASCII letter is folded to lower case, and an A-label is read as the U-label it
+names, so a name has one value however it is written.
 
 A name beyond ASCII is judged by the runtime's version of Unicode. Each version adds characters, so a
 name that holds a new one is read by a runtime whose version has it and refused by an older one, as
@@ -197,23 +197,29 @@ A text not of a format is a `SyntaxError` of the library's: `InternetAddressSynt
 `HostPortSyntaxError`, `IriSyntaxError`, `MailboxSyntaxError`, `UriTemplateSyntaxError` or
 `PunycodeSyntaxError`. It has a `reason` and, where the reason names a position, an `index` in
 UTF-16 units, as `String.prototype.at` takes it. A value that a parser's options refuse is a
-`RangeError` of the library's, `IriConstraintError` and its like, with the `constraint` and the
-value; a text of a length they refuse is one too, with the `constraint` alone. A minor version may
-add a reason or a constraint; a caller that matches every one keeps a default case. The refusal
-functions answer the same as frozen data and make no error, and a `tryParse` and an `isValid` throw
-nothing on a supported runtime, whatever they are given.
+`RangeError` of the library's, `IriConstraintError` and its like, with the `constraint`; a text of
+a length they refuse is one too. A minor version may add a reason or a constraint; a caller that
+matches every one keeps a default case. The refusal functions answer the same as frozen data and
+make no error, and a `tryParse` and an `isValid` throw nothing on a supported runtime, whatever they
+are given.
 
-Every message quotes the text by `@ltr8/unicode-units`' quotation: at most its first 40 characters,
-with those that could break or forge a line of a log, or not be seen in one, written as escapes.
-A URI or IRI reference is quoted with the password of each userinfo written `***`, as RFC 3986
-§3.2.1 deprecates `user:password`: wherever `//` is followed by an `@` before the next `/`, `?` or
-`#`, what follows the first `:` up to the last such `@` is masked, so that
-`https://user:secret@host/` is quoted `"https://user:***@host/"`, whether or not the text is a
-reference. The `detail` of an `IriSyntaxError` names a character of the password by its index
-alone, and every index counts in the text as given. Nothing a refusal carries holds the password:
-the `text` of an `IriSyntaxError` and of its refusal, and the `iri` of an `IriConstraintError` and of
-its refusal, are the text with each password written `***`, which is a reference still where the
-text was one. Past a password other than `***`, an index is no index into that `text`.
+A refusal holds nothing of the text, so it is safe to log whatever the text holds, a URI's userinfo
+and its password among it. Its message states the reason, the index and a limit; no message, field
+or cause holds a character of the text, quoted, named `U+XXXX` or otherwise, nor the value read
+from it, and a constraint refusal holds the constraint alone. The `detail` of a `HostSyntaxError`
+and of an `IriSyntaxError` and the `message` of an IDNA violation name a place by its index. A
+caller that shows the text quotes it itself, with `@ltr8/unicode-units`' `quote`, and masks what it
+must, as a password:
+
+```ts
+import { quote } from '@ltr8/unicode-units';
+
+try {
+  parseHostName(text);
+} catch (error) {
+  console.warn(`${(error as Error).message} in ${quote(text)}`);
+}
+```
 
 ## Requirements
 
@@ -230,8 +236,8 @@ text was one. Past a password other than `***`, an index is no index into that `
 - Two dependencies, both of the same family:
   [`@ltr8/unicode-identifier`](https://www.npmjs.com/package/@ltr8/unicode-identifier), for
   Normalization Form C, the runtime's Unicode version and how Arabic and Indic letters join; and
-  `@ltr8/unicode-units`, which counts a text in code points and UTF-8 bytes and quotes a refused
-  one. Nothing outside the family.
+  `@ltr8/unicode-units`, which counts a text in code points and UTF-8 bytes. Nothing outside the
+  family.
 - ESM and CommonJS builds, with type declarations for each. Each function that returns octets
   returns a `Uint8Array<ArrayBuffer>`, which the declarations need TypeScript 5.7 or later for.
 

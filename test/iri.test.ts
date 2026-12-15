@@ -238,7 +238,6 @@ describe('a reference refused', () => {
   it.each(refusals)('under %s, %j is refused as %s at %i', (grammar, text, reason, index) => {
     const thrown = refusal(text, grammar);
     expect([thrown.reason, thrown.index]).toEqual([reason, index]);
-    expect(thrown.text).toBe(text);
     expect(thrown).toBeInstanceOf(SyntaxError);
     expect(grammar === 'URI' ? isValidUri(text) : isValidIri(text)).toBe(false);
   });
@@ -266,16 +265,26 @@ describe('a reference refused', () => {
     expect(refusal('http://[::1]x/\u00E9\u00E8', 'IRI').reason).toBe('AFTER_IP_LITERAL');
   });
 
-  it('carries a sentence for a person', () => {
-    expect(refusal('http://a:b/').detail).toBe(
-      'has "b" at index 9 in the port, which is digits only',
-    );
-    expect(refusal('http://[1::2::3]/').detail).toBe(
-      "has '[1::2::3]', which is not an IPv6 address (RFC 3986 \u00A73.2.2)",
-    );
-    expect(refusal('http://h^/').detail).toBe(
-      'has "^" at index 8, which a URI may not hold in the host',
-    );
+  it('carries a sentence for a person, which names a place by its index alone', () => {
+    const details = refusals.map(([grammar, text]) => refusal(text, grammar).detail);
+    expect(details).toEqual([
+      'has a character at index 3 beyond the US-ASCII of a URI (RFC 3986 \u00A72)',
+      'has a character at index 1 beyond the US-ASCII of a URI (RFC 3986 \u00A72)',
+      'has a character at index 12 beyond the US-ASCII of a URI (RFC 3986 \u00A72)',
+      'has a character at index 8 that a URI may not hold in the host',
+      'has a character at index 5 that an IRI may not hold in the fragment',
+      'has a percent sign at index 4 not followed by two hex digits',
+      'has a private-use character at index 9, which RFC 3987 admits only in the query',
+      'has a character at index 9 that RFC 3987 admits nowhere in an IRI',
+      'has a character at index 9 that RFC 3987 admits nowhere in an IRI',
+      'has an IP literal opened at index 7 and never closed',
+      'has a character at index 12 where only a port may follow an IP literal',
+      'has an IP literal at index 8 that is not an IPv6 address (RFC 3986 \u00A73.2.2)',
+      'has an IP literal at index 8 that is not an IPvFuture literal (RFC 3986 \u00A73.2.2)',
+      'has a character at index 9 in the port, which is digits only',
+      'has a colon at index 2 in its first segment, which a relative reference may not hold ' +
+        '(RFC 3986 \u00A74.2) and a scheme may not precede',
+    ]);
   });
 
   it('an index counts UTF-16 units', () => {

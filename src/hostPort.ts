@@ -52,7 +52,7 @@ interface HostPortFault {
   readonly reason: HostPortSyntaxReason;
   readonly index?: number;
   /** The host's own refusal, for `HOST` and `HOST_TOO_LONG`. */
-  readonly host?: { readonly fault: HostFault; readonly text: string };
+  readonly host?: HostFault;
 }
 
 function isFault(read: ReadHostPort | Host | HostPortFault): read is HostPortFault {
@@ -81,10 +81,9 @@ function readPort(text: string, start: number): number | undefined | HostPortFau
 function readHost(hostText: string, start: number): Host | HostPortFault {
   const judged = judgeHost(hostText);
   if (!isRefusal(judged)) return judged;
-  const host = { fault: judged, text: hostText };
   return judged.index === undefined
-    ? { reason: 'HOST_TOO_LONG', host }
-    : { reason: 'HOST', index: start + judged.index, host };
+    ? { reason: 'HOST_TOO_LONG', host: judged }
+    : { reason: 'HOST', index: start + judged.index, host: judged };
 }
 
 /**
@@ -126,23 +125,20 @@ function text(host: Host, port: number | undefined): HostPort {
   return (port === undefined ? written : `${written}:${String(port)}`) as HostPort;
 }
 
-/** A reading's refusal of `input` as it is answered to a caller and as the error states it. */
+/** A reading's refusal as it is answered to a caller and as the error states it. */
 function syntaxRefusal(fault: HostPortFault): HostPortSyntaxRefusal {
   return Object.freeze({
     reason: fault.reason,
     ...(fault.index === undefined ? {} : { index: fault.index }),
-    ...(fault.host === undefined
-      ? {}
-      : { cause: hostSyntaxRefusal(fault.host.fault, fault.host.text) }),
+    ...(fault.host === undefined ? {} : { cause: hostSyntaxRefusal(fault.host) }),
   });
 }
 
-/** The error a refusal of `input` is thrown as: every field of it the refusal's. */
-function syntaxError(refused: HostPortSyntaxRefusal, input: string): HostPortSyntaxError {
+/** The error a refusal is thrown as: every field of it the refusal's. */
+function syntaxError(refused: HostPortSyntaxRefusal): HostPortSyntaxError {
   return new HostPortSyntaxError(
     refused.reason,
     refused.index,
-    input,
     refused.cause === undefined ? undefined : hostSyntaxError('a host', refused.cause),
   );
 }
@@ -160,7 +156,7 @@ export function parseHostPort(text: string): HostPort {
   requireString(text);
   const read = judgeHostPort(text);
   if (isFault(read)) {
-    throw syntaxError(syntaxRefusal(read), text);
+    throw syntaxError(syntaxRefusal(read));
   }
   return hostPortOf(read);
 }
@@ -280,8 +276,8 @@ export interface HostPortParser {
   /**
    * Why {@link parse} would refuse `text`, as data and without an error made, or `undefined`
    * where it would return a value: where the text is not a host and port, what a
-   * `HostPortSyntaxError` states, and where it is and an option refuses it, the constraint and
-   * the value a `HostPortConstraintError` states. The answer is frozen.
+   * `HostPortSyntaxError` states, and where it is and an option refuses it, the constraint a
+   * `HostPortConstraintError` states. The answer is frozen.
    *
    * @throws TypeError if `text` is not a string
    */
@@ -395,11 +391,11 @@ export function hostPortParser(options: HostPortParserOptions = {}): HostPortPar
       requireString(input);
       const read = judgeHostPort(input);
       if (isFault(read)) {
-        throw syntaxError(syntaxRefusal(read), input);
+        throw syntaxError(syntaxRefusal(read));
       }
       const broken = judge(read);
       if (broken !== undefined) {
-        throw new HostPortConstraintError(broken, hostPortOf(read), input);
+        throw new HostPortConstraintError(broken);
       }
       return hostPortOf(read);
     },
@@ -420,9 +416,7 @@ export function hostPortParser(options: HostPortParserOptions = {}): HostPortPar
         return syntaxRefusal(read);
       }
       const broken = judge(read);
-      return broken === undefined
-        ? undefined
-        : Object.freeze({ constraint: broken, hostPort: hostPortOf(read) });
+      return broken === undefined ? undefined : Object.freeze({ constraint: broken });
     },
     violation(value: HostPort): HostPortConstraint | undefined {
       return judge({ host: hostPortHost(value), port: hostPortPort(value) });

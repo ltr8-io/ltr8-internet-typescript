@@ -5,16 +5,15 @@
  *
  * **Validity is IDNA2008's, and nothing is mapped.** A U-label must already be in its one valid
  * form -- Normalization Form C, every code point `PVALID` or meeting its contextual rule, the name
- * meeting RFC 5893's Bidi rule -- and text that is not is refused with what to write instead,
- * never rewritten into it. UTS #46's mapping is what would rewrite it, and its tables move with
- * each Unicode release. The one fold is ASCII's: `A`-`Z` read as `a`-`z`, in an LDH label, an
- * A-label or a U-label alike, which is how DNS has always compared.
+ * meeting RFC 5893's Bidi rule -- and text that is not is refused, never rewritten into it. UTS
+ * #46's mapping is what would rewrite it, and its tables move with each Unicode release. The one
+ * fold is ASCII's: `A`-`Z` read as `a`-`z`, in an LDH label, an A-label or a U-label alike, which
+ * is how DNS has always compared.
  *
- * **The boundaries an operator meets**, each refused with its fix: uppercase beyond ASCII
- * (`BÜCHER`: IDNA2008 has no uppercase U-label), a trailing dot (`example.com.`),
- * percent-encoding (URI syntax, not a name), and a last label beginning with a digit, which keeps
- * a dotted-quad from ever being a host name. Labels are at most 63 octets and the name at most
- * 253, counted in the A-label form.
+ * **The boundaries an operator meets**, each refused: uppercase beyond ASCII (`BÜCHER`: IDNA2008
+ * has no uppercase U-label), a trailing dot (`example.com.`), percent-encoding (URI syntax, not a
+ * name), and a last label beginning with a digit, which keeps a dotted-quad from ever being a host
+ * name. Labels are at most 63 octets and the name at most 253, counted in the A-label form.
  *
  * **The runtime's Unicode version judges** ({@link idnaUnicodeVersion}), so a name with a character
  * new in one version is read by a runtime of that version and refused by one of the version before.
@@ -23,8 +22,8 @@
  * one, `tryParse...` and `isValid...` among them, throws an `Error` saying so.
  */
 
-import { isNfc, nfc } from '@ltr8/unicode-identifier';
-import { codePointName, isLongerThanCodePoints, quote } from '@ltr8/unicode-units';
+import { isNfc } from '@ltr8/unicode-identifier';
+import { isLongerThanCodePoints } from '@ltr8/unicode-units';
 import { idnaBidiViolation, idnaHasRightToLeft } from './bidi.js';
 import {
   HostNameConstraintError,
@@ -85,8 +84,6 @@ export interface HostFault {
   readonly index?: number;
   readonly detail: string;
   readonly idnaViolation?: IdnaViolation;
-  /** Whether the detail ends with the fix {@link suggestion} names, found only for a refusal. */
-  readonly suggestsFix?: boolean;
 }
 
 /** Whether a judgement refused. */
@@ -95,16 +92,14 @@ export function isRefusal(judged: JudgedName | HostFault | string): judged is Ho
 }
 
 /**
- * A judgement's refusal of `text` as it is answered to a caller and as the error states it:
- * frozen, the IDNA violation within it too, and its detail ending with the fix where there is
- * one. The fix is looked for here and not by the judgement.
+ * A judgement's refusal as it is answered to a caller and as the error states it: frozen, the
+ * IDNA violation within it too.
  */
-export function hostSyntaxRefusal(fault: HostFault, text: string): HostSyntaxRefusal {
+export function hostSyntaxRefusal(fault: HostFault): HostSyntaxRefusal {
   return Object.freeze({
     reason: fault.reason,
     ...(fault.index === undefined ? {} : { index: fault.index }),
-    text,
-    detail: fault.suggestsFix === true ? fault.detail + suggestion(text) : fault.detail,
+    detail: fault.detail,
     ...(fault.idnaViolation === undefined
       ? {}
       : { idnaViolation: Object.freeze(fault.idnaViolation) }),
@@ -121,7 +116,6 @@ export function hostSyntaxError(
     refused.reason,
     refused.index,
     refused.detail,
-    refused.text,
     refused.idnaViolation,
   );
 }
@@ -189,11 +183,7 @@ function ldhProblem(label: string): Problem | undefined {
       return {
         reason: 'LABEL_CHARACTER',
         offset: i,
-        predicate:
-          unit === 0x5f
-            ? "holds '_', a DNS name character and not a host name one: a label is letters, " +
-              'digits and hyphens'
-            : `holds ${quote(label.charAt(i))}, and a label is letters, digits and hyphens`,
+        predicate: 'holds a character other than a letter, a digit or a hyphen',
       };
     }
   }
@@ -251,21 +241,25 @@ function uLabelProblem(label: string): Problem | undefined {
     };
   }
   const violation = idnaCharacterViolation(label);
-  return violation === undefined ? undefined : characterProblem(violation);
+  return violation === undefined ? undefined : characterProblem(label, violation);
 }
 
-/** A code point a U-label may not hold where it stands, as a label's problem. */
-function characterProblem(violation: IdnaCharacterViolation): Problem {
-  const name = codePointName(violation.codePoint);
+/**
+ * A code point a U-label may not hold where it stands, as a label's problem: the character is
+ * named by what refuses it, never written.
+ */
+function characterProblem(label: string, violation: IdnaCharacterViolation): Problem {
+  const codePoint = label.codePointAt(violation.index) ?? 0;
+  const holds = `holds at index ${String(violation.index)} of the U-label`;
   let predicate: string;
   if (violation.rule === 'CHARACTER_OUT_OF_CONTEXT') {
-    predicate = `holds ${name} where RFC 5892's contextual rule for it does not hold`;
+    predicate = `${holds} a character where RFC 5892's contextual rule for it does not hold`;
   } else if (violation.rule === 'UNASSIGNED_CHARACTER') {
-    predicate = `holds ${name}, which ${unassignedHere(violation.codePoint)}`;
-  } else if (isUppercase(violation.codePoint)) {
-    predicate = `holds the uppercase ${name}, and a host name has no uppercase beyond ASCII`;
+    predicate = `${holds} a character that ${unassignedHere(codePoint)}`;
+  } else if (isUppercase(codePoint)) {
+    predicate = `${holds} an uppercase character, and a host name has no uppercase beyond ASCII`;
   } else {
-    predicate = `holds ${name}, which IDNA2008 does not permit in a host name (RFC 5892)`;
+    predicate = `${holds} a character that IDNA2008 does not permit in a host name (RFC 5892)`;
   }
   return {
     reason: 'CHARACTER_NOT_PERMITTED',
@@ -275,27 +269,21 @@ function characterProblem(violation: IdnaCharacterViolation): Problem {
   };
 }
 
-/**
- * The lower-case, Normalization Form C spelling of `text` as a fix to name, where it is a host
- * name. No character of that form is of more than four in another, so a longer text spells no name,
- * and is not normalized, which takes a host time that grows with the square of a run of marks.
- */
-function suggestion(text: string): string {
-  if (text.length > 2 * 4 * MAX_NAME_OCTETS) return '';
-  const fixed = nfc(text.toLowerCase());
-  return fixed !== text && !isRefusal(judgeHostName(fixed)) ? ` -- write ${quote(fixed)}` : '';
-}
-
 /** A label refused for its length, `octets` being that of its A-label, where it was made. */
-function tooLong(written: string, start: number, octets?: number): HostFault {
+function tooLong(start: number, octets?: number): HostFault {
   const size = octets === undefined ? 'too long' : `${String(octets)} octets`;
   return {
     reason: 'LABEL_TOO_LONG',
     index: start,
     detail:
-      `has the label ${quote(written)}, which is ${size} as an A-label, and a label is at most ` +
-      `${String(MAX_LABEL_OCTETS)} octets`,
+      `has a label at index ${String(start)} that is ${size} as an A-label, and a label is at ` +
+      `most ${String(MAX_LABEL_OCTETS)} octets`,
   };
+}
+
+/** `has a label at index N that`, the start of a detail about the label at `start`. */
+function labelAt(start: number): string {
+  return `has a label at index ${String(start)} that`;
 }
 
 /**
@@ -332,7 +320,7 @@ export function judgeHostName(text: string): JudgedName | HostFault {
     return {
       reason: 'TRAILING_DOT',
       index: text.length - 1,
-      detail: `ends with a dot, and a host name carries no trailing dot -- write ${quote(text.slice(0, -1))}`,
+      detail: 'ends with a dot, and a host name carries no trailing dot',
     };
   }
   const unicodeLabels: string[] = [];
@@ -353,7 +341,7 @@ export function judgeHostName(text: string): JudgedName | HostFault {
     }
     const ascii = isAscii(written);
     if (isOverlong(written, ascii)) {
-      return tooLong(written, start, ascii ? written.length : undefined);
+      return tooLong(start, ascii ? written.length : undefined);
     }
     const label = asciiLowercase(written);
     let asciiLabel: string;
@@ -366,8 +354,8 @@ export function judgeHostName(text: string): JudgedName | HostFault {
             reason: 'NOT_AN_A_LABEL',
             index: start,
             detail:
-              `has the label ${quote(written)}, which begins 'xn--' and is not an A-label: its rest ` +
-              'does not decode to an internationalized label',
+              `${labelAt(start)} begins 'xn--' and is not an A-label: its rest does not decode ` +
+              'to an internationalized label',
           };
         }
         const problem = uLabelProblem(uLabel);
@@ -375,7 +363,7 @@ export function judgeHostName(text: string): JudgedName | HostFault {
           return {
             reason: problem.reason,
             index: start,
-            detail: `has the A-label ${quote(written)}, whose U-label ${quote(uLabel)} ${problem.predicate}`,
+            detail: `has an A-label at index ${String(start)} whose U-label ${problem.predicate}`,
             ...(problem.idnaViolation === undefined
               ? {}
               : { idnaViolation: problem.idnaViolation }),
@@ -385,7 +373,7 @@ export function judgeHostName(text: string): JudgedName | HostFault {
           return {
             reason: 'NOT_AN_A_LABEL',
             index: start,
-            detail: `has the label ${quote(written)}, which is not the A-label of its own U-label ${quote(uLabel)}`,
+            detail: `${labelAt(start)} is not the A-label of its own U-label`,
           };
         }
         unicodeLabels.push(uLabel);
@@ -396,7 +384,7 @@ export function judgeHostName(text: string): JudgedName | HostFault {
           return {
             reason: problem.reason,
             index: start + problem.offset,
-            detail: `has the label ${quote(written)}, which ${problem.predicate}`,
+            detail: `${labelAt(start)} ${problem.predicate}`,
           };
         }
         unicodeLabels.push(label);
@@ -408,19 +396,18 @@ export function judgeHostName(text: string): JudgedName | HostFault {
         return {
           reason: problem.reason,
           index: start + problem.offset,
-          detail: `has the label ${quote(written)}, which ${problem.predicate}`,
-          suggestsFix: true,
+          detail: `${labelAt(start)} ${problem.predicate}`,
           ...(problem.idnaViolation === undefined ? {} : { idnaViolation: problem.idnaViolation }),
         };
       }
       const encoded = encodePunycode(label);
-      if (encoded === undefined) return tooLong(written, start);
+      if (encoded === undefined) return tooLong(start);
       unicodeLabels.push(label);
       asciiLabel = ACE_PREFIX + encoded;
       idn = true;
     }
     if (asciiLabel.length > MAX_LABEL_OCTETS) {
-      return tooLong(written, start, asciiLabel.length);
+      return tooLong(start, asciiLabel.length);
     }
     asciiLabels.push(asciiLabel);
     if (dot < 0) break;
@@ -445,8 +432,8 @@ export function judgeHostName(text: string): JudgedName | HostFault {
           reason: 'BIDI_RULE',
           index: labelStart,
           detail:
-            `holds right-to-left text, and its label ${quote(label)} breaks the Bidi rule: ` +
-            violation.message,
+            `holds right-to-left text, and its label at index ${String(labelStart)} breaks the ` +
+            `Bidi rule: ${violation.message}`,
           idnaViolation: violation,
         };
       }
@@ -483,7 +470,7 @@ export function parseHostName(text: string): HostName {
   requireString(text);
   const judged = judgeHostName(text);
   if (isRefusal(judged)) {
-    throw hostSyntaxError('a host name', hostSyntaxRefusal(judged, text));
+    throw hostSyntaxError('a host name', hostSyntaxRefusal(judged));
   }
   return judged.unicode as HostName;
 }
@@ -507,14 +494,14 @@ export function isValidHostName(text: string): boolean {
  * Why and where {@link parseHostName} would refuse `text`, as data and without an error made, or
  * `undefined` where it would return a name. The answer is frozen, and is what the
  * `HostSyntaxError` of {@link parseHostName} states: the same reason, the same index or none,
- * the text, the detail and, where an IDNA2008 rule is broken, the violation.
+ * the detail and, where an IDNA2008 rule is broken, the violation.
  *
  * @throws TypeError if `text` is not a string
  */
 export function hostNameRefusal(text: string): HostSyntaxRefusal | undefined {
   requireString(text);
   const judged = judgeHostName(text);
-  return isRefusal(judged) ? hostSyntaxRefusal(judged, text) : undefined;
+  return isRefusal(judged) ? hostSyntaxRefusal(judged) : undefined;
 }
 
 /**
@@ -570,8 +557,8 @@ export interface HostNameParser {
   /**
    * Why {@link parse} would refuse `text`, as data and without an error made, or `undefined`
    * where it would return a host name: where the text is not a host name, what a
-   * `HostSyntaxError` states, and where it is and an option refuses it, the constraint and the
-   * host name a `HostNameConstraintError` states. The answer is frozen.
+   * `HostSyntaxError` states, and where it is and an option refuses it, the constraint a
+   * `HostNameConstraintError` states. The answer is frozen.
    *
    * @throws TypeError if `text` is not a string
    */
@@ -603,7 +590,7 @@ export function hostNameParser(options: HostNameParserOptions = {}): HostNamePar
       const name = parseHostName(text);
       const broken = judge(isIdnHostName(name));
       if (broken !== undefined) {
-        throw new HostNameConstraintError(broken, name, text);
+        throw new HostNameConstraintError(broken);
       }
       return name;
     },
@@ -619,13 +606,10 @@ export function hostNameParser(options: HostNameParserOptions = {}): HostNamePar
       requireString(text);
       const judged = judgeHostName(text);
       if (isRefusal(judged)) {
-        return hostSyntaxRefusal(judged, text);
+        return hostSyntaxRefusal(judged);
       }
-      const name = judged.unicode as HostName;
-      const broken = judge(isIdnHostName(name));
-      return broken === undefined
-        ? undefined
-        : Object.freeze({ constraint: broken, hostName: name });
+      const broken = judge(judged.idn);
+      return broken === undefined ? undefined : Object.freeze({ constraint: broken });
     },
     violation(name: HostName): HostNameConstraint | undefined {
       return judge(isIdnHostName(name));

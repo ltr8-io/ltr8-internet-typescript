@@ -169,12 +169,10 @@ describe("a mailbox (RFC 5321's Mailbox with a Dot-string local part)", () => {
     expect(BOTH.isValid({} as unknown as string)).toBe(false);
   });
 
-  it('a refusal names the fault, the text, and the index where there is one', () => {
-    expect(refusal('a..b@c').message).toBe(
-      'not a mailbox: expected an atom at index 2 in "a..b@c"',
-    );
+  it('a refusal names the fault and the index where there is one, and nothing of the text', () => {
+    expect(refusal('a..b@c').message).toBe('not a mailbox: expected an atom at index 2');
     expect(refusal(`${'a'.repeat(65)}@b`).message).toBe(
-      `not a mailbox: expected a local part of at most 64 octets in "${'a'.repeat(40)}..."`,
+      'not a mailbox: expected a local part of at most 64 octets',
     );
   });
 

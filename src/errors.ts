@@ -4,13 +4,12 @@
  * `...ConstraintError` for a value of the form that a configured parser's options refuse, carrying
  * the `constraint`: the option's name in upper snake case (`ALLOW_IDN` for `allowIdn`), or the
  * rule's where the parser holds every value to one no option sets. A message is for reading and
- * may change. It quotes the text, and any label or character of it, by ltr8-unicode-units'
- * quotation, as every `ltr8-*` library does: its first 40 code points, escaping each control,
- * separator and invisible character, a lone surrogate, `"` and `\` by a frozen set, so that no
- * text can break or forge a line of a log. Nothing else of the text is in a message but a
- * character's `U+XXXX` name. A URI or IRI reference is quoted with each password of a userinfo
- * written `***`, by the lexical rule of `passwordSpans`, and its indexes still count in the text
- * as given.
+ * may change.
+ *
+ * **A refusal holds nothing of the input**, as every `ltr8-*` library's does, so that it is safe
+ * to log: its message states the reason, the index and a limit, and no message, field or cause
+ * holds a character of the text, in any form, nor a value read from it. A caller that shows its
+ * text quotes it itself, with ltr8-unicode-units' `quote`.
  *
  * Beside each error is the same refusal as data, a `...SyntaxRefusal` or a
  * `...ConstraintRefusal`: what a `...Refusal` function and a parser's `refusal` answer, frozen,
@@ -18,16 +17,9 @@
  * apart.
  */
 
-import { quote } from '@ltr8/unicode-units';
-import type { Ipv4Address, Ipv6Address } from './address.js';
-import type { CidrNetwork } from './cidr.js';
-import type { HostName } from './hostName.js';
-import type { HostPort } from './hostPort.js';
 import type { IdnaViolation } from './idna.js';
-import type { Iri } from './iri.js';
 import { brokenLengthText, type LengthConstraint } from './length.js';
-import { maskPasswords } from './password.js';
-import type { UriTemplate, UriTemplateLevel } from './uriTemplate.js';
+import type { UriTemplateLevel } from './uriTemplate.js';
 
 /** `LEADING_ZERO` as `leading zero`: a reason's name in the words of a message. */
 function words(reason: string): string {
@@ -111,16 +103,8 @@ export class InternetAddressSyntaxError extends SyntaxError {
    */
   readonly index: number;
 
-  constructor(
-    family: AddressFamily,
-    reason: InternetAddressSyntaxReason,
-    index: number,
-    text: string,
-  ) {
-    super(
-      `not an ${familyLabel(family)} address: ${words(reason)} at index ${String(index)} in ` +
-        quote(text),
-    );
+  constructor(family: AddressFamily, reason: InternetAddressSyntaxReason, index: number) {
+    super(`not an ${familyLabel(family)} address: ${words(reason)} at index ${String(index)}`);
     this.reason = reason;
     this.index = index;
   }
@@ -144,8 +128,6 @@ export type InternetAddressConstraint = 'WITHIN' | 'EXCLUDING';
 export interface InternetAddressConstraintRefusal {
   /** The option that refused the address. */
   readonly constraint: InternetAddressConstraint;
-  /** The address the text names. */
-  readonly address: Ipv4Address | Ipv6Address;
 }
 
 /**
@@ -162,22 +144,13 @@ export class InternetAddressConstraintError extends RangeError {
   /** The option that refused the address. */
   readonly constraint: InternetAddressConstraint;
 
-  /** The address the text names. */
-  readonly address: Ipv4Address | Ipv6Address;
-
-  constructor(
-    constraint: InternetAddressConstraint,
-    address: Ipv4Address | Ipv6Address,
-    text: string,
-  ) {
+  constructor(constraint: InternetAddressConstraint) {
     super(
-      quote(text) +
-        (constraint === 'WITHIN'
-          ? ' lies inside none of the networks it must lie within'
-          : ' lies inside an excluded network'),
+      constraint === 'WITHIN'
+        ? 'the address lies inside none of the networks it must lie within'
+        : 'the address lies inside an excluded network',
     );
     this.constraint = constraint;
-    this.address = address;
   }
 }
 
@@ -249,12 +222,10 @@ export class CidrSyntaxError extends SyntaxError {
     family: AddressFamily,
     reason: CidrSyntaxReason,
     index: number,
-    text: string,
     cause?: InternetAddressSyntaxError,
   ) {
     super(
-      `not an ${familyLabel(family)} network: ${CIDR_MESSAGES[reason]} at index ${String(index)} ` +
-        `in ${quote(text)}`,
+      `not an ${familyLabel(family)} network: ${CIDR_MESSAGES[reason]} at index ${String(index)}`,
       cause === undefined ? undefined : { cause },
     );
     this.reason = reason;
@@ -281,19 +252,17 @@ export type CidrConstraint =
   'ZERO_HOST_BITS' | 'MIN_PREFIX' | 'MAX_PREFIX' | 'WITHIN' | 'EXCLUDING';
 
 const CIDR_CONSTRAINT_MESSAGES: Readonly<Record<CidrConstraint, string>> = Object.freeze({
-  ZERO_HOST_BITS: ' has a bit set past its prefix',
-  MIN_PREFIX: ' has a prefix length below the minimum',
-  MAX_PREFIX: ' has a prefix length above the maximum',
-  WITHIN: ' is a subnet of none of the networks it must lie within',
-  EXCLUDING: ' overlaps an excluded network',
+  ZERO_HOST_BITS: 'the network has a bit set past its prefix',
+  MIN_PREFIX: 'the network has a prefix length below the minimum',
+  MAX_PREFIX: 'the network has a prefix length above the maximum',
+  WITHIN: 'the network is a subnet of none of the networks it must lie within',
+  EXCLUDING: 'the network overlaps an excluded network',
 });
 
 /** What refused the network a text names, as data: what a {@link CidrConstraintError} states. */
 export interface CidrConstraintRefusal {
   /** What refused the network. */
   readonly constraint: CidrConstraint;
-  /** The network the text names, host bits as written. */
-  readonly network: CidrNetwork;
 }
 
 /**
@@ -309,13 +278,9 @@ export class CidrConstraintError extends RangeError {
   /** What refused the network. */
   readonly constraint: CidrConstraint;
 
-  /** The network the text names, host bits as written. */
-  readonly network: CidrNetwork;
-
-  constructor(constraint: CidrConstraint, network: CidrNetwork, text: string) {
-    super(quote(text) + CIDR_CONSTRAINT_MESSAGES[constraint]);
+  constructor(constraint: CidrConstraint) {
+    super(CIDR_CONSTRAINT_MESSAGES[constraint]);
     this.constraint = constraint;
-    this.network = network;
   }
 }
 
@@ -365,17 +330,14 @@ export class MacAddressSyntaxError extends SyntaxError {
    */
   readonly index: number;
 
-  constructor(reason: MacAddressSyntaxReason, index: number, octets: 6 | 8, text: string) {
+  constructor(reason: MacAddressSyntaxReason, index: number, octets: 6 | 8) {
     const expected =
       reason === 'DIGIT'
         ? 'expected a hexadecimal digit'
         : reason === 'SEPARATOR'
           ? 'expected the separator'
           : `expected ${String(octets * 3 - 1)} characters`;
-    super(
-      `not an EUI-${String(octets * 8)} address: ${expected} at index ${String(index)} in ` +
-        quote(text),
-    );
+    super(`not an EUI-${String(octets * 8)} address: ${expected} at index ${String(index)}`);
     this.reason = reason;
     this.index = index;
   }
@@ -433,8 +395,8 @@ export class PunycodeSyntaxError extends SyntaxError {
   /** The index, in UTF-16 units from 0, the {@link reason} names. */
   readonly index: number;
 
-  constructor(reason: PunycodeSyntaxReason, index: number, text: string) {
-    super(`not Punycode: ${PUNYCODE_MESSAGES[reason]}${at(index)} in ${quote(text)}`);
+  constructor(reason: PunycodeSyntaxReason, index: number) {
+    super(`not Punycode: ${PUNYCODE_MESSAGES[reason]}${at(index)}`);
     this.reason = reason;
     this.index = index;
   }
@@ -535,12 +497,9 @@ export interface HostSyntaxRefusal {
    * reason is `NAME_TOO_LONG`, which names none.
    */
   readonly index?: number;
-  /** The text that was refused, as given. */
-  readonly text: string;
   /**
-   * What is wrong, for a person, as a predicate on the text, with what to write instead where
-   * there is such a spelling. Its words may change, and it holds parts of the text as they were
-   * given.
+   * What is wrong, for a person, as a predicate on the text that names a label by its index. Its
+   * words may change, and it holds nothing of the text.
    */
   readonly detail: string;
   /**
@@ -566,15 +525,10 @@ export class HostSyntaxError extends SyntaxError {
    */
   declare readonly index?: number;
 
-  /** The text that was refused, as given. */
-  readonly text: string;
-
   /**
-   * What is wrong, for a person, as a predicate on the text that names the label and, where
-   * there is one, what to write instead: `ends with a dot, and a host name carries no trailing
-   * dot -- write "example.com"`. Its words may change; it is not the contract and not a format to
-   * parse. It holds parts of the text as they were given, so unlike the message it is not safe
-   * to write to a log as it stands.
+   * What is wrong, for a person, as a predicate on the text that names a label by its index:
+   * `has a label at index 4 that begins or ends with a hyphen`. Its words may change; it is not
+   * the contract and not a format to parse. It holds nothing of the text, as the message does not.
    */
   readonly detail: string;
 
@@ -589,15 +543,13 @@ export class HostSyntaxError extends SyntaxError {
     reason: HostSyntaxReason,
     index: number | undefined,
     detail: string,
-    text: string,
     idnaViolation?: IdnaViolation,
   ) {
-    super(`not ${form}: ${words(reason)}${at(index)} in ${quote(text)}`);
+    super(`not ${form}: ${words(reason)}${at(index)}`);
     this.reason = reason;
     if (index !== undefined) {
       this.index = index;
     }
-    this.text = text;
     this.detail = detail;
     if (idnaViolation !== undefined) {
       this.idnaViolation = idnaViolation;
@@ -622,8 +574,6 @@ export type HostNameConstraint = 'ALLOW_IDN';
 export interface HostNameConstraintRefusal {
   /** The option that refused the name. */
   readonly constraint: HostNameConstraint;
-  /** The host name the text spells. */
-  readonly hostName: HostName;
 }
 
 /**
@@ -639,13 +589,9 @@ export class HostNameConstraintError extends RangeError {
   /** The option that refused the name. */
   readonly constraint: HostNameConstraint;
 
-  /** The host name the text spells. */
-  readonly hostName: HostName;
-
-  constructor(constraint: HostNameConstraint, hostName: HostName, text: string) {
-    super(`${quote(text)} is an internationalized host name, and only ASCII labels are admitted`);
+  constructor(constraint: HostNameConstraint) {
+    super('the host name is internationalized, and only ASCII labels are admitted');
     this.constraint = constraint;
-    this.hostName = hostName;
   }
 }
 
@@ -711,21 +657,15 @@ export interface IriSyntaxRefusal {
   /** The index, from 0, the {@link reason} names, counted in UTF-16 units of the text given. */
   readonly index: number;
   /**
-   * The text that was refused, with each password of a userinfo written `***`, as the message
-   * quotes it (RFC 3986 section 3.2.1): nothing a refusal carries holds a password. The index
-   * counts in the text as given, so past a password that is not `***` it is no index into this.
-   */
-  readonly text: string;
-  /**
-   * What is wrong, for a person, as a predicate on the text. Its words may change, and it holds
-   * parts of the text as they were given, but nothing of a password the message masks.
+   * What is wrong, for a person, as a predicate on the text that names a place by its index. Its
+   * words may change, and it holds nothing of the text.
    */
   readonly detail: string;
 }
 
 /**
  * Thrown when text is not a URI reference (RFC 3986) or an IRI reference (RFC 3987) under the
- * grammar asked for. Its message quotes the text with each password of a userinfo written `***`.
+ * grammar asked for.
  */
 export class IriSyntaxError extends SyntaxError {
   override readonly name = 'IriSyntaxError';
@@ -737,35 +677,20 @@ export class IriSyntaxError extends SyntaxError {
   readonly index: number;
 
   /**
-   * The text that was refused, with each password of a userinfo written `***`, as the message
-   * quotes it (RFC 3986 section 3.2.1): nothing a refusal carries holds a password. The index
-   * counts in the text as given, so past a password that is not `***` it is no index into this.
-   */
-  readonly text: string;
-
-  /**
-   * What is wrong, for a person, as a predicate on the text, so that a caller can lead with its
-   * own subject: `has '^' at index 8, which a URI may not hold in the host`. Its words may
-   * change; it is not the contract and not a format to parse. It holds parts of the text as they
-   * were given, so unlike the message it is not safe to write to a log as it stands, but no
-   * character of a password the message masks: a fault there is named by its index alone.
+   * What is wrong, for a person, as a predicate on the text that names a place by its index, so
+   * that a caller can lead with its own subject: `has a character at index 8 that a URI may not
+   * hold in the host`. Its words may change; it is not the contract and not a format to parse. It
+   * holds nothing of the text, as the message does not.
    */
   readonly detail: string;
 
-  constructor(
-    grammar: IriGrammar,
-    reason: IriSyntaxReason,
-    index: number,
-    detail: string,
-    text: string,
-  ) {
+  constructor(grammar: IriGrammar, reason: IriSyntaxReason, index: number, detail: string) {
     super(
       `not ${grammar === 'URI' ? 'a URI' : 'an IRI'} reference: ${words(reason)} at index ` +
-        `${String(index)} in ${quote(maskPasswords(text))}`,
+        String(index),
     );
     this.reason = reason;
     this.index = index;
-    this.text = maskPasswords(text);
     this.detail = detail;
   }
 }
@@ -793,11 +718,6 @@ export type IriConstraint = LengthConstraint | 'ALLOW_RELATIVE' | 'SCHEMES' | 'A
 export interface IriConstraintRefusal {
   /** The option that refused it. */
   readonly constraint: IriConstraint;
-  /**
-   * The reference refused, with each password of a userinfo written `***`, which is a reference
-   * still; absent for a length, for which no text is read.
-   */
-  readonly iri?: Iri;
 }
 
 /**
@@ -808,7 +728,7 @@ export type IriRefusal = IriSyntaxRefusal | IriConstraintRefusal;
 
 /**
  * Thrown when an option refuses a text's length, by default a length above 8,192, or the reference
- * the text is. Its message quotes the text with each password of a userinfo written `***`.
+ * the text is.
  */
 export class IriConstraintError extends RangeError {
   override readonly name = 'IriConstraintError';
@@ -817,23 +737,12 @@ export class IriConstraintError extends RangeError {
   readonly constraint: IriConstraint;
 
   /**
-   * The reference refused, with each password of a userinfo written `***`, which is a reference
-   * still. Absent for a length, for which no text is read, and the error then has no such
-   * property.
-   */
-  declare readonly iri?: Iri;
-
-  /**
-   * @param text the text refused, which is the reference where it was read
    * @param about for `SCHEMES`, whether the reference has no scheme; for a length, the option's
    *   value
    */
-  constructor(constraint: IriConstraint, text: string, about?: boolean | number) {
-    super(`${quote(maskPasswords(text))} ${iriConstraintText(constraint, about)}`);
+  constructor(constraint: IriConstraint, about?: boolean | number) {
+    super(iriConstraintText(constraint, about));
     this.constraint = constraint;
-    if (!isLengthConstraint(constraint)) {
-      this.iri = maskPasswords(text) as Iri;
-    }
   }
 }
 
@@ -841,21 +750,16 @@ function iriConstraintText(constraint: IriConstraint, about: boolean | number | 
   switch (constraint) {
     case 'MIN_LENGTH':
     case 'MAX_LENGTH':
-      return brokenLengthText(constraint, typeof about === 'number' ? about : undefined);
+      return `the text ${brokenLengthText(constraint, typeof about === 'number' ? about : undefined)}`;
     case 'ALLOW_RELATIVE':
-      return 'is a relative reference, and a scheme is required';
+      return 'the reference is relative, and a scheme is required';
     case 'SCHEMES':
       return about === true
-        ? 'has no scheme, and one of a list is required'
-        : 'has a scheme outside the list admitted';
+        ? 'the reference has no scheme, and one of a list is required'
+        : 'the reference has a scheme outside the list admitted';
     case 'ALLOW_FRAGMENT':
-      return 'has a fragment, which is refused';
+      return 'the reference has a fragment, which is refused';
   }
-}
-
-/** Whether a constraint is on a text's length, so that no value is read of the text. */
-function isLengthConstraint(constraint: string): constraint is LengthConstraint {
-  return constraint === 'MIN_LENGTH' || constraint === 'MAX_LENGTH';
 }
 
 /**
@@ -929,8 +833,8 @@ export interface MailboxSyntaxRefusal {
   readonly index?: number;
   /**
    * The domain's own refusal where the {@link reason} is `DOMAIN` or `DOMAIN_TOO_LONG`, as data
-   * and frozen, its text the domain and its index counted from the domain's start, and otherwise
-   * absent: what the error's `cause` states.
+   * and frozen, its index counted from the domain's start, and otherwise absent: what the error's
+   * `cause` states.
    */
   readonly cause?: HostSyntaxRefusal;
 }
@@ -957,14 +861,9 @@ export class MailboxSyntaxError extends SyntaxError {
    */
   declare readonly cause?: HostSyntaxError;
 
-  constructor(
-    reason: MailboxSyntaxReason,
-    index: number | undefined,
-    text: string,
-    cause?: HostSyntaxError,
-  ) {
+  constructor(reason: MailboxSyntaxReason, index: number | undefined, cause?: HostSyntaxError) {
     super(
-      `not a mailbox: ${MAILBOX_MESSAGES[reason]}${at(index)} in ${quote(text)}`,
+      `not a mailbox: ${MAILBOX_MESSAGES[reason]}${at(index)}`,
       cause === undefined ? undefined : { cause },
     );
     this.reason = reason;
@@ -1009,8 +908,8 @@ export class MailboxConstraintError extends RangeError {
   readonly constraint: MailboxConstraint;
 
   /** @param limit the option's value */
-  constructor(constraint: MailboxConstraint, text: string, limit?: number) {
-    super(`${quote(text)} ${brokenLengthText(constraint, limit)}`);
+  constructor(constraint: MailboxConstraint, limit?: number) {
+    super(`the text ${brokenLengthText(constraint, limit)}`);
     this.constraint = constraint;
   }
 }
@@ -1069,8 +968,8 @@ export interface HostPortSyntaxRefusal {
   readonly index?: number;
   /**
    * The host's own refusal where the {@link reason} is `HOST` or `HOST_TOO_LONG`, as data and
-   * frozen, its text the host and its index counted from the host's start, and otherwise absent:
-   * what the error's `cause` states.
+   * frozen, its index counted from the host's start, and otherwise absent: what the error's
+   * `cause` states.
    */
   readonly cause?: HostSyntaxRefusal;
 }
@@ -1095,14 +994,9 @@ export class HostPortSyntaxError extends SyntaxError {
    */
   declare readonly cause?: HostSyntaxError;
 
-  constructor(
-    reason: HostPortSyntaxReason,
-    index: number | undefined,
-    text: string,
-    cause?: HostSyntaxError,
-  ) {
+  constructor(reason: HostPortSyntaxReason, index: number | undefined, cause?: HostSyntaxError) {
     super(
-      `not a host and port: ${HOST_PORT_MESSAGES[reason]}${at(index)} in ${quote(text)}`,
+      `not a host and port: ${HOST_PORT_MESSAGES[reason]}${at(index)}`,
       cause === undefined ? undefined : { cause },
     );
     this.reason = reason;
@@ -1126,10 +1020,10 @@ export class HostPortSyntaxError extends SyntaxError {
 export type HostPortConstraint = 'ALLOW_IDN' | 'ALLOW_NO_PORT' | 'MIN_PORT' | 'MAX_PORT';
 
 const HOST_PORT_CONSTRAINT_MESSAGES: Readonly<Record<HostPortConstraint, string>> = Object.freeze({
-  ALLOW_IDN: ' has an internationalized host name, and only ASCII labels are admitted',
-  ALLOW_NO_PORT: ' has no port, and one is required',
-  MIN_PORT: ' has a port below the minimum',
-  MAX_PORT: ' has a port above the maximum',
+  ALLOW_IDN: 'the host is an internationalized host name, and only ASCII labels are admitted',
+  ALLOW_NO_PORT: 'the host has no port, and one is required',
+  MIN_PORT: 'the port is below the minimum',
+  MAX_PORT: 'the port is above the maximum',
 });
 
 /**
@@ -1139,8 +1033,6 @@ const HOST_PORT_CONSTRAINT_MESSAGES: Readonly<Record<HostPortConstraint, string>
 export interface HostPortConstraintRefusal {
   /** The option that refused the value. */
   readonly constraint: HostPortConstraint;
-  /** The host and port the text names. */
-  readonly hostPort: HostPort;
 }
 
 /**
@@ -1156,13 +1048,9 @@ export class HostPortConstraintError extends RangeError {
   /** The option that refused the value. */
   readonly constraint: HostPortConstraint;
 
-  /** The host and port the text names. */
-  readonly hostPort: HostPort;
-
-  constructor(constraint: HostPortConstraint, hostPort: HostPort, text: string) {
-    super(quote(text) + HOST_PORT_CONSTRAINT_MESSAGES[constraint]);
+  constructor(constraint: HostPortConstraint) {
+    super(HOST_PORT_CONSTRAINT_MESSAGES[constraint]);
     this.constraint = constraint;
-    this.hostPort = hostPort;
   }
 }
 
@@ -1220,8 +1108,8 @@ export class UriTemplateSyntaxError extends SyntaxError {
   /** The index, in UTF-16 units from 0, the {@link reason} names. */
   readonly index: number;
 
-  constructor(reason: UriTemplateSyntaxReason, index: number, text: string) {
-    super(`not a URI Template: ${words(reason)}${at(index)} in ${quote(text)}`);
+  constructor(reason: UriTemplateSyntaxReason, index: number) {
+    super(`not a URI Template: ${words(reason)}${at(index)}`);
     this.reason = reason;
     this.index = index;
   }
@@ -1247,8 +1135,6 @@ export type UriTemplateConstraint = LengthConstraint | 'MAX_LEVEL';
 export interface UriTemplateConstraintRefusal {
   /** The option that refused it. */
   readonly constraint: UriTemplateConstraint;
-  /** The template refused; absent for a length, for which no text is read. */
-  readonly template?: UriTemplate;
 }
 
 /**
@@ -1268,28 +1154,19 @@ export class UriTemplateConstraintError extends RangeError {
   readonly constraint: UriTemplateConstraint;
 
   /**
-   * The template refused. Absent for a length, for which no text is read, and the error then has no
-   * such property.
-   */
-  declare readonly template?: UriTemplate;
-
-  /**
-   * @param refused the template refused, or for a length the text
+   * @param level the template's level, for `MAX_LEVEL`
    * @param limit the option's value
    */
-  constructor(constraint: 'MAX_LEVEL', refused: UriTemplate, limit: UriTemplateLevel);
-  constructor(constraint: LengthConstraint, refused: string, limit?: number);
-  constructor(constraint: UriTemplateConstraint, refused: UriTemplate | string, limit?: number) {
+  constructor(constraint: 'MAX_LEVEL', level: UriTemplateLevel, limit: UriTemplateLevel);
+  constructor(constraint: LengthConstraint, limit?: number);
+  constructor(constraint: UriTemplateConstraint, levelOrLimit?: number, limit?: number) {
     super(
-      typeof refused === 'string'
-        ? `${quote(refused)} ${brokenLengthText(constraint as LengthConstraint, limit)}`
-        : `${quote(refused.text)} is a level ${String(refused.level)} template, above the ` +
-            `maximum, level ${String(limit)}`,
+      constraint === 'MAX_LEVEL'
+        ? `the template is of level ${String(levelOrLimit)}, above the maximum, level ` +
+            String(limit)
+        : `the text ${brokenLengthText(constraint, levelOrLimit)}`,
     );
     this.constraint = constraint;
-    if (typeof refused !== 'string') {
-      this.template = refused;
-    }
   }
 }
 
@@ -1315,21 +1192,20 @@ export class UriTemplateExpansionError extends RangeError {
   /** Why the expansion was refused. */
   readonly reason: UriTemplateExpansionReason;
 
-  /** The index, in UTF-16 units from 0, of the refused variable's name in the template. */
+  /**
+   * The index, in UTF-16 units from 0, of the refused variable's name in the template, which
+   * names the variable: the error holds nothing of the template or of a value.
+   */
   readonly index: number;
 
-  /** The name of the variable whose value was refused. */
-  readonly variable: string;
-
-  constructor(reason: UriTemplateExpansionReason, index: number, variable: string) {
+  constructor(reason: UriTemplateExpansionReason, index: number) {
     super(
-      `cannot expand the variable ${quote(variable)} at index ${String(index)}: ` +
+      `cannot expand the variable at index ${String(index)}: ` +
         (reason === 'PREFIX_OF_COMPOSITE'
           ? 'a prefix applies to a string, and the value is a list or an associative array'
           : 'the value holds a surrogate standing alone'),
     );
     this.reason = reason;
     this.index = index;
-    this.variable = variable;
   }
 }

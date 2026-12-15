@@ -22,7 +22,6 @@
  * span, and the two host forms with structure, IPv6 and IPv4, which are the address grammars.
  */
 
-import { codePointName, quote } from '@ltr8/unicode-units';
 import { scanIpv4, scanIpv6 } from './addressGrammar.js';
 import {
   IriConstraintError,
@@ -42,7 +41,6 @@ import {
   REFERENCE_LENGTHS,
   settledLengths,
 } from './length.js';
-import { maskPasswords, meetsSpan, passwordSpans, type Span } from './password.js';
 import { requireString } from './text.js';
 
 declare const iriBrand: unique symbol;
@@ -371,62 +369,39 @@ function read(text: string, iri: boolean): IriComponents | IriFault {
   });
 }
 
-/** What a detail says of a character or an IP literal that meets a password the message masks. */
-const UNSHOWN = "after the first ':' of the userinfo, which is not shown (RFC 3986 §3.2.1)";
-
-/**
- * The refusal's sentence, every part of which the text and the index recover. A character or an IP
- * literal that meets a password the message masks is named by its index alone, as not shown, so
- * that the sentence holds nothing of the password either.
- */
-function detail(text: string, iri: boolean, refused: IriFault): string {
-  const i = refused.index;
-  const passwords = passwordSpans(text);
-  const codePoint = text.codePointAt(i) ?? 0;
-  const hidden = meetsSpan(passwords, i, i + 1);
-  const unshown = `has a character at index ${String(i)} ${UNSHOWN}`;
-  const has = hidden
-    ? unshown
-    : `has ${quote(String.fromCodePoint(codePoint))} at index ${String(i)}`;
-  const named = hidden ? unshown : `has ${codePointName(codePoint)} at index ${String(i)}`;
+/** The refusal's sentence, which names a place by its index and holds nothing of the text. */
+function detail(iri: boolean, refused: IriFault): string {
+  const at = `at index ${String(refused.index)}`;
   switch (refused.reason) {
     case 'NON_ASCII':
-      return `${named}, beyond the US-ASCII of a URI (RFC 3986 §2)`;
+      return `has a character ${at} beyond the US-ASCII of a URI (RFC 3986 §2)`;
     case 'CHARACTER':
-      return `${has}, which ${iri ? 'an IRI' : 'a URI'} may not hold in ${refused.component ?? 'it'}`;
+      return (
+        `has a character ${at} that ${iri ? 'an IRI' : 'a URI'} may not hold in ` +
+        (refused.component ?? 'it')
+      );
     case 'PERCENT_ENCODING':
-      return `has a '%' at index ${String(i)} not followed by two hex digits`;
+      return `has a percent sign ${at} not followed by two hex digits`;
     case 'PRIVATE_USE':
-      return `${named}, a private-use character RFC 3987 admits only in the query`;
+      return `has a private-use character ${at}, which RFC 3987 admits only in the query`;
     case 'NOT_UCSCHAR':
-      return `${named}, which RFC 3987 admits nowhere in an IRI`;
+      return `has a character ${at} that RFC 3987 admits nowhere in an IRI`;
     case 'UNCLOSED_IP_LITERAL':
-      return `has an IP literal opened at index ${String(i)} and never closed`;
+      return `has an IP literal opened ${at} and never closed`;
     case 'AFTER_IP_LITERAL':
-      return `${has}, where only a port may follow an IP literal`;
+      return `has a character ${at} where only a port may follow an IP literal`;
     case 'IPV6_ADDRESS':
-      return `${literal(text, i, passwords)}, which is not an IPv6 address (RFC 3986 §3.2.2)`;
+      return `has an IP literal ${at} that is not an IPv6 address (RFC 3986 §3.2.2)`;
     case 'IP_FUTURE':
-      return `${literal(text, i, passwords)}, which is not an IPvFuture literal (RFC 3986 §3.2.2)`;
+      return `has an IP literal ${at} that is not an IPvFuture literal (RFC 3986 §3.2.2)`;
     case 'PORT':
-      return `${has} in the port, which is digits only`;
+      return `has a character ${at} in the port, which is digits only`;
     case 'COLON_IN_FIRST_SEGMENT':
       return (
-        `has ':' at index ${String(i)} in its first segment, which a relative reference may not ` +
-        'hold (RFC 3986 §4.2) and a scheme may not precede'
+        `has a colon ${at} in its first segment, which a relative reference may not hold ` +
+        '(RFC 3986 §4.2) and a scheme may not precede'
       );
   }
-}
-
-/**
- * An IP literal refused at its first character, `from`, which runs to the first `]` after its `[`:
- * shown with its brackets, or by its index where it meets a password.
- */
-function literal(text: string, from: number, passwords: readonly Span[]): string {
-  const close = text.indexOf(']', from);
-  return meetsSpan(passwords, from - 1, close + 1)
-    ? `has an IP literal at index ${String(from)} ${UNSHOWN}`
-    : `has '[${text.slice(from, close)}]'`;
 }
 
 /**
@@ -440,8 +415,7 @@ function syntaxRefusal(text: string, grammar: IriGrammar): IriSyntaxRefusal | un
     ? Object.freeze({
         reason: components.reason,
         index: components.index,
-        text: maskPasswords(text),
-        detail: detail(text, iri, components),
+        detail: detail(iri, components),
       })
     : undefined;
 }
@@ -473,7 +447,7 @@ export function isValidIri(text: string): boolean {
 /**
  * Why and where {@link parseIri} would refuse `text`, as data and without an error made, or
  * `undefined` where it would return a reference. The answer is frozen, and is what the error of
- * {@link parseIri} states: the reason, index, text and detail of an `IriSyntaxError`, or the
+ * {@link parseIri} states: the reason, index and detail of an `IriSyntaxError`, or the
  * constraint `MAX_LENGTH` of an `IriConstraintError`.
  *
  * @throws TypeError if `text` is not a string
@@ -510,7 +484,7 @@ export function isValidUri(text: string): boolean {
 /**
  * Why and where {@link parseUri} would refuse `text`, as data and without an error made, or
  * `undefined` where it would return a reference. The answer is frozen, and is what the error of
- * {@link parseUri} states: the reason, index, text and detail of an `IriSyntaxError`, or the
+ * {@link parseUri} states: the reason, index and detail of an `IriSyntaxError`, or the
  * constraint `MAX_LENGTH` of an `IriConstraintError`.
  *
  * @throws TypeError if `text` is not a string
@@ -615,8 +589,8 @@ export interface IriParser<R extends Iri> {
   /**
    * Why {@link parse} would refuse `text`, as data and without an error made, or `undefined` where
    * it would return a reference: where the text is not a reference under the grammar, what an
-   * `IriSyntaxError` states, and where an option refuses it, what an `IriConstraintError` states,
-   * the constraint and, but for a length, the reference. The answer is frozen.
+   * `IriSyntaxError` states, and where an option refuses it, the constraint an
+   * `IriConstraintError` states. The answer is frozen.
    *
    * @throws TypeError if `text` is not a string
    */
@@ -723,16 +697,16 @@ function referenceParser(grammar: IriGrammar, options: IriParserOptions): IriPar
       requireString(text);
       const length = brokenLength(text, lengths);
       if (length !== undefined) {
-        throw new IriConstraintError(length, text, lengthLimit(length, lengths));
+        throw new IriConstraintError(length, lengthLimit(length, lengths));
       }
       const refused = syntaxRefusal(text, grammar);
       if (refused !== undefined) {
         const { reason, index } = refused;
-        throw new IriSyntaxError(grammar, reason, index, refused.detail, text);
+        throw new IriSyntaxError(grammar, reason, index, refused.detail);
       }
       const broken = judge(text);
       if (broken !== undefined) {
-        throw new IriConstraintError(broken, text, schemeOf(text) === undefined);
+        throw new IriConstraintError(broken, schemeOf(text) === undefined);
       }
       return text as Iri;
     },
@@ -751,9 +725,7 @@ function referenceParser(grammar: IriGrammar, options: IriParserOptions): IriPar
         return syntax;
       }
       const broken = judge(text);
-      return broken === undefined
-        ? undefined
-        : Object.freeze({ constraint: broken, iri: maskPasswords(text) as Iri });
+      return broken === undefined ? undefined : Object.freeze({ constraint: broken });
     },
     violation(iri: Iri): IriConstraint | undefined {
       requireString(iri, 'iri');

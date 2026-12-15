@@ -133,10 +133,10 @@ describe('an EUI-64 address (RFC 9542)', () => {
 describe('an EUI refusal', () => {
   it('names the width in its message', () => {
     expect(refusal(() => parseEui64('00-1B-63-84-45-E6')).message).toBe(
-      'not an EUI-64 address: expected 23 characters at index 17 in "00-1B-63-84-45-E6"',
+      'not an EUI-64 address: expected 23 characters at index 17',
     );
     expect(refusal(() => parseEui48('02-00-5E-10-00-00-00-01')).message).toBe(
-      'not an EUI-48 address: expected 17 characters at index 17 in "02-00-5E-10-00-00-00-01"',
+      'not an EUI-48 address: expected 17 characters at index 17',
     );
   });
 

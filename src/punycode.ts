@@ -188,7 +188,7 @@ export function parsePunycode(encoded: string): string {
   requireString(encoded, 'encoded');
   const decoded = scan(encoded);
   if ('reason' in decoded) {
-    throw new PunycodeSyntaxError(decoded.reason, decoded.index, encoded);
+    throw new PunycodeSyntaxError(decoded.reason, decoded.index);
   }
   return textOf(decoded.codePoints);
 }
