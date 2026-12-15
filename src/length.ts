@@ -1,5 +1,5 @@
+import { isLongerThanUtf8Bytes, isShorterThanUtf8Bytes } from '@ltr8/unicode-units';
 import type { OptionViolation } from './addressParser.js';
-import { isLongerThan, isShorterThan } from './utf8-length.js';
 
 /** The lengths of a text a parser is given, each of which may be left out. */
 export interface LengthOptions {
@@ -93,8 +93,8 @@ export function brokenLength(
   text: string,
   { minLength, maxLength }: Lengths,
 ): LengthConstraint | undefined {
-  if (minLength !== undefined && isShorterThan(text, minLength)) return 'MIN_LENGTH';
-  return isLongerThan(text, maxLength) ? 'MAX_LENGTH' : undefined;
+  if (minLength !== undefined && isShorterThanUtf8Bytes(text, minLength)) return 'MIN_LENGTH';
+  return isLongerThanUtf8Bytes(text, maxLength) ? 'MAX_LENGTH' : undefined;
 }
 
 /** The limit a constraint on a length is of. */

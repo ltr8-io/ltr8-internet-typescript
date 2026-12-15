@@ -2,11 +2,15 @@
 
 A TypeScript library for the text forms of network identifiers, each to its RFC: URI and IRI
 references, IPv4 and IPv6 addresses, CIDR networks, EUI-48 and EUI-64 addresses, host names
-(IDNA2008), hosts, hosts with a port, mailboxes and URI Templates. Its runtime dependencies are of the ltr8 family alone: it may
-depend on another ltr8 library, and on nothing outside the family. It has one,
-`@ltr8/unicode-identifier`, for Normalization Form C, the joining type and virama class, and
-the runtime's Unicode version, and `scripts/smoke.sh` checks that the archive installs that and
-nothing else.
+(IDNA2008), hosts, hosts with a port, mailboxes and URI Templates. Its runtime dependencies are of
+the ltr8 family alone: it may depend on another ltr8 library, and on nothing outside the family. It
+has two: `@ltr8/unicode-identifier`, for Normalization Form C, the joining type and virama class,
+and the runtime's Unicode version; and `@ltr8/unicode-units`, which counts a text in code points
+and UTF-8 bytes, steps over its code points, names a code point and quotes a refused text.
+`scripts/smoke.sh` checks that the archive installs those and nothing else. Until the units library
+is published, `package.json` takes it by commit,
+`github:ltr8-io/ltr8-unicode-units-typescript#<sha>`, which a release replaces with the published
+version.
 
 `README.md` is the account a consumer reads.
 
@@ -181,8 +185,9 @@ publisher fails its last step with E401.
 
 ## Conventions
 
-- No runtime dependency outside the ltr8 family. There is one, `@ltr8/unicode-identifier`,
-  and `scripts/smoke.sh` checks that the packed archive installs it and nothing else.
+- No runtime dependency outside the ltr8 family. There are two, `@ltr8/unicode-identifier` and
+  `@ltr8/unicode-units`, and `scripts/smoke.sh` checks that the packed archive installs them and
+  nothing else.
 - Node 24 or later and current browsers: no Node built-in and no DOM API in `src/`, which
   `tsconfig.json`'s empty `types` enforces.
 - Functions over plain data.
@@ -236,7 +241,7 @@ Each is easy to break silently; the test that holds it is named.
   with no value: a reference, a URI Template, and a mailbox with `allowDotAtomDomain`. A length
   counts UTF-8 bytes, so that every port refuses the same texts, and by default is at most 8,192,
   and 1,024 of a mailbox. Punycode is held to 256 octets, read and written, for the reason
-  `TOO_LONG` (`length.test.ts`, `utf8-length.test.ts`, `idna.test.ts`).
+  `TOO_LONG` (`length.test.ts`, `idna.test.ts`).
 - **Every other option is judged after the text, in one order**, and options that admit nothing make
   no parser (`parsers.test.ts`, `hostPort.test.ts`).
 - **A configured network parser always judges host bits, and a plain read never does**
@@ -248,9 +253,9 @@ Each is easy to break silently; the test that holds it is named.
   (`refusal.test.ts`).
 - **A refusal as data is the one the error carries**, of the functions and of a parser alike
   (`refusal.test.ts`).
-- **What a message quotes of a refused text is safe to log**: at most 40 code points, with controls,
-  format characters, line separators and lone surrogates escaped (`quoting.test.ts`,
-  `refusal-message.test.ts`).
+- **What a message quotes of a refused text is ltr8-unicode-units' quotation**, safe to log: at
+  most 40 code points, escaped by its frozen set, and nothing of the text beyond its quotations but
+  a character's `U+XXXX` name (`quoting.test.ts`, `refusal-message.test.ts`).
 - **Every case of the hub's suite runs and passes, but those of octets that are no UTF-8**, which
   are skipped (`test/hub/internet.test.ts`). Every read takes a `string`, so the port declares that
   it lacks the capability `octets`, and no other. The test asserts how many cases run and how many

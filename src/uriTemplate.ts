@@ -14,6 +14,7 @@
  * regular expressions suit it better.
  */
 
+import { isLongerThanUtf8Bytes, nextCodePointIndex } from '@ltr8/unicode-units';
 import { isIprivate, isUcschar, type Iri, type IriParser } from './iri.js';
 import type { OptionViolation } from './addressParser.js';
 import {
@@ -33,7 +34,6 @@ import {
   settledLengths,
 } from './length.js';
 import { requireString } from './text.js';
-import { isLongerThan } from './utf8-length.js';
 
 /** A level of RFC 6570 section 1.2: what a template's expressions need of a processor. */
 export type UriTemplateLevel = 1 | 2 | 3 | 4;
@@ -358,7 +358,7 @@ function partsOf(template: UriTemplate): readonly Part[] {
   const known = PARTS.get(template);
   if (known !== undefined) return known;
   requireString(template.text, 'template.text');
-  if (isLongerThan(template.text, REFERENCE_LENGTHS.most)) {
+  if (isLongerThanUtf8Bytes(template.text, REFERENCE_LENGTHS.most)) {
     throw new UriTemplateConstraintError('MAX_LENGTH', template.text, REFERENCE_LENGTHS.most);
   }
   const read = readTemplate(template.text);
@@ -439,7 +439,7 @@ function encode(value: string, reserved: boolean, varspec: Varspec): string {
 function prefixOf(value: string, length: number): string {
   let end = 0;
   for (let count = 0; count < length && end < value.length; count++) {
-    end += (value.codePointAt(end) ?? 0) > 0xffff ? 2 : 1;
+    end = nextCodePointIndex(value, end);
   }
   return value.slice(0, end);
 }

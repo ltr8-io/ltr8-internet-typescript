@@ -15,9 +15,9 @@
  * U+10FFFF, or a surrogate, is refused, no text holding one.
  */
 
+import { isLongerThanUtf8Bytes } from '@ltr8/unicode-units';
 import { PunycodeSyntaxError, type PunycodeSyntaxRefusal } from './errors.js';
 import { requireString } from './text.js';
-import { isLongerThan } from './utf8-length.js';
 
 const BASE = 36;
 const T_MIN = 1;
@@ -126,7 +126,7 @@ type Decoded = { readonly codePoints: readonly number[] } | PunycodeSyntaxRefusa
  * digits. Every index is in UTF-16 units.
  */
 function scan(encoded: string): Decoded {
-  if (isLongerThan(encoded, MAX_OCTETS)) return { reason: 'TOO_LONG', index: 0 };
+  if (isLongerThanUtf8Bytes(encoded, MAX_OCTETS)) return { reason: 'TOO_LONG', index: 0 };
   const delimiter = encoded.lastIndexOf('-');
   const result: number[] = [];
   for (let i = 0; i < Math.max(delimiter, 0); i++) {

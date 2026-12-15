@@ -4,9 +4,11 @@
  * `...ConstraintError` for a value of the form that a configured parser's options refuse, carrying
  * the `constraint`: the option's name in upper snake case (`ALLOW_IDN` for `allowIdn`), or the
  * rule's where the parser holds every value to one no option sets. A message is for reading and
- * may change. It quotes the text, and any label or character of it, as every `ltr8-*` library
- * does: its first 40 code points, escaping each control, format and separator character, a lone
- * surrogate, `"` and `\`, so that no text can break or forge a line of a log.
+ * may change. It quotes the text, and any label or character of it, by ltr8-unicode-units'
+ * quotation, as every `ltr8-*` library does: its first 40 code points, escaping each control,
+ * separator and invisible character, a lone surrogate, `"` and `\` by a frozen set, so that no
+ * text can break or forge a line of a log. Nothing else of the text is in a message but a
+ * character's `U+XXXX` name.
  *
  * Beside each error is the same refusal as data, a `...SyntaxRefusal` or a
  * `...ConstraintRefusal`: what a `...Refusal` function and a parser's `refusal` answer, frozen,
@@ -14,6 +16,7 @@
  * apart.
  */
 
+import { quote } from '@ltr8/unicode-units';
 import type { Ipv4Address, Ipv6Address } from './address.js';
 import type { CidrNetwork } from './cidr.js';
 import type { HostName } from './hostName.js';
@@ -21,7 +24,6 @@ import type { HostPort } from './hostPort.js';
 import type { IdnaViolation } from './idna.js';
 import type { Iri } from './iri.js';
 import { brokenLengthText, type LengthConstraint } from './length.js';
-import { quote } from './quoting.js';
 import type { UriTemplate, UriTemplateLevel } from './uriTemplate.js';
 
 /** `LEADING_ZERO` as `leading zero`: a reason's name in the words of a message. */

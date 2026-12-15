@@ -9,7 +9,7 @@
     "email": "oobles@users.noreply.github.com",
     "url": "https://litterat.io/"
   },
-  "description": "The text forms of network identifiers, each to its RFC: URI and IRI references, IPv4 and IPv6 addresses, CIDR networks, EUI-48 and EUI-64 addresses, host names (IDNA2008), hosts, hosts with a port, mailboxes and URI Templates. One dependency, @ltr8/unicode-identifier.",
+  "description": "The text forms of network identifiers, each to its RFC: URI and IRI references, IPv4 and IPv6 addresses, CIDR networks, EUI-48 and EUI-64 addresses, host names (IDNA2008), hosts, hosts with a port, mailboxes and URI Templates. Two dependencies, @ltr8/unicode-identifier and @ltr8/unicode-units.",
   "keywords": [
     "uri",
     "iri",
@@ -73,7 +73,8 @@
     "smoke": "./scripts/smoke.sh"
   },
   "dependencies": {
-    "@ltr8/unicode-identifier": "^1.0.1"
+    "@ltr8/unicode-identifier": "^1.0.1",
+    "@ltr8/unicode-units": "github:ltr8-io/ltr8-unicode-units-typescript#d877682f39698f1f8366bbff83b2db289197ed6a"
   },
   "devDependencies": {
     "@arethetypeswrong/cli": "0.18.5",

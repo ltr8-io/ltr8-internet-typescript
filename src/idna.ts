@@ -16,9 +16,10 @@
  */
 
 import { isVirama, joiningType, type JoiningType } from '@ltr8/unicode-identifier';
+import { codePointBefore, codePointName } from '@ltr8/unicode-units';
 import { derivedProperty, type IdnaProperty } from './derivedProperty.js';
 import { isNormalizedHere, unassignedHere } from './hostUnicode.js';
-import { codePointName, requireString } from './text.js';
+import { requireString } from './text.js';
 
 /**
  * The rules a label breaks:
@@ -107,16 +108,6 @@ const GREEK_LOWER_NUMERAL_SIGN = 0x0375;
 const HEBREW_GERESH = 0x05f3;
 const HEBREW_GERSHAYIM = 0x05f4;
 const KATAKANA_MIDDLE_DOT = 0x30fb;
-
-/** The code point ending at UTF-16 index `index`; `index` is above zero. */
-export function codePointBefore(text: string, index: number): number {
-  const low = text.charCodeAt(index - 1);
-  if (low >= 0xdc00 && low <= 0xdfff && index >= 2) {
-    const high = text.charCodeAt(index - 2);
-    if (high >= 0xd800 && high <= 0xdbff) return (high - 0xd800) * 0x400 + (low - 0xdc00) + 0x10000;
-  }
-  return low;
-}
 
 /** The UTF-16 units `codePoint` is written in. */
 export function charCount(codePoint: number): number {

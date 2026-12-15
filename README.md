@@ -201,8 +201,8 @@ value; a text of a length they refuse is one too, with the `constraint` alone. T
 answer the same as frozen data and make no error, and a `tryParse` and an `isValid` throw nothing on
 a supported runtime, whatever they are given.
 
-Every message quotes at most the first 40 characters of the text, and writes as escapes those that
-could break or forge a line of a log.
+Every message quotes the text by `@ltr8/unicode-units`' quotation: at most its first 40 characters,
+with those that could break or forge a line of a log, or not be seen in one, written as escapes.
 
 ## Requirements
 
@@ -216,8 +216,11 @@ could break or forge a line of a log.
   Safari on macOS 26.0 to 26.3 has 17.0 over 16.0, by Apple's published sources, and was not run. It
   is supported, and refuses a name that holds one of the few new characters that its `normalize`
   would order or compose wrongly.
-- One dependency, [`@ltr8/unicode-identifier`](https://www.npmjs.com/package/@ltr8/unicode-identifier),
-  for Normalization Form C, the runtime's Unicode version and how Arabic and Indic letters join.
+- Two dependencies, both of the same family:
+  [`@ltr8/unicode-identifier`](https://www.npmjs.com/package/@ltr8/unicode-identifier), for
+  Normalization Form C, the runtime's Unicode version and how Arabic and Indic letters join; and
+  `@ltr8/unicode-units`, which counts a text in code points and UTF-8 bytes and quotes a refused
+  one. Nothing outside the family.
 - ESM and CommonJS builds, with type declarations for each. Each function that returns octets
   returns a `Uint8Array<ArrayBuffer>`, which the declarations need TypeScript 5.7 or later for.
 

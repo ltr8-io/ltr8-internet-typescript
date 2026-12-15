@@ -22,6 +22,7 @@
  * span, and the two host forms with structure, IPv6 and IPv4, which are the address grammars.
  */
 
+import { codePointName, quote } from '@ltr8/unicode-units';
 import { scanIpv4, scanIpv6 } from './addressGrammar.js';
 import {
   IriConstraintError,
@@ -41,8 +42,7 @@ import {
   REFERENCE_LENGTHS,
   settledLengths,
 } from './length.js';
-import { codePointName, requireString } from './text.js';
-import { quote } from './quoting.js';
+import { requireString } from './text.js';
 
 declare const iriBrand: unique symbol;
 declare const uriBrand: unique symbol;
