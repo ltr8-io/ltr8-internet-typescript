@@ -99,11 +99,12 @@ refused by every network parser.
 
 | What is read                                      | Default | At most | Counted in                                     |
 | ------------------------------------------------- | ------- | ------- | ---------------------------------------------- |
-| A URI reference, an IRI reference, a URI Template | 8,192   | 65,536  | UTF-8 bytes of the text as it is written       |
-| A mailbox read with `allowDotAtomDomain`          | 1,024   | 8,192   | UTF-8 bytes of the text as it is written       |
-| Punycode, read or written                         | 256     | 256     | UTF-8 bytes of the Punycode, never of its text |
+| A URI reference, an IRI reference, a URI Template | 8,192   | 65,536  | code points of the text as it is written       |
+| A mailbox read with `allowDotAtomDomain`          | 1,024   | 8,192   | code points of the text as it is written       |
+| Punycode, read or written                         | 256     | 256     | code points of the Punycode, never of its text |
 
-The limits are this library's and no standard's. A parser takes a longer text:
+The limits are this library's and no standard's. A surrogate pair is one code point, and so is a
+surrogate standing alone. A parser takes a longer text:
 
 ```ts
 import { iriRefusal, uriParser } from '@ltr8/internet';
@@ -118,7 +119,7 @@ A text longer than the greatest limit is for a reader of one's own.
 A text past the limit is refused before any of it is read, so it may be of the format or not. It is
 refused for the constraint `MAX_LENGTH`: an `IriConstraintError`, a `UriTemplateConstraintError` or
 a `MailboxConstraintError` with no value, whose message says
-`is longer than maxLength, 8192 UTF-8 bytes`. A refusal tells it from a malformed text:
+`is longer than maxLength, 8192 code points`. A refusal tells it from a malformed text:
 `'constraint' in refusal`. `minLength` is optional, and refuses a shorter text as `MIN_LENGTH`.
 
 No option changes Punycode's limit, so a longer text is refused as a malformed one is, with the
@@ -202,8 +203,17 @@ add a reason or a constraint; a caller that matches every one keeps a default ca
 functions answer the same as frozen data and make no error, and a `tryParse` and an `isValid` throw
 nothing on a supported runtime, whatever they are given.
 
-Every message quotes at most the first 40 characters of the text, and writes as escapes those that
-could break or forge a line of a log.
+Every message quotes the text by `@ltr8/unicode-units`' quotation: at most its first 40 characters,
+with those that could break or forge a line of a log, or not be seen in one, written as escapes.
+A URI or IRI reference is quoted with the password of each userinfo written `***`, as RFC 3986
+§3.2.1 deprecates `user:password`: wherever `//` is followed by an `@` before the next `/`, `?` or
+`#`, what follows the first `:` up to the last such `@` is masked, so that
+`https://user:secret@host/` is quoted `"https://user:***@host/"`, whether or not the text is a
+reference. The `detail` of an `IriSyntaxError` names a character of the password by its index
+alone, and every index counts in the text as given. Nothing a refusal carries holds the password:
+the `text` of an `IriSyntaxError` and of its refusal, and the `iri` of an `IriConstraintError` and of
+its refusal, are the text with each password written `***`, which is a reference still where the
+text was one. Past a password other than `***`, an index is no index into that `text`.
 
 ## Requirements
 
@@ -217,8 +227,11 @@ could break or forge a line of a log.
   Safari on macOS 26.0 to 26.3 has 17.0 over 16.0, by Apple's published sources, and was not run. It
   is supported, and refuses a name that holds one of the few new characters that its `normalize`
   would order or compose wrongly.
-- One dependency, [`@ltr8/unicode-identifier`](https://www.npmjs.com/package/@ltr8/unicode-identifier),
-  for Normalization Form C, the runtime's Unicode version and how Arabic and Indic letters join.
+- Two dependencies, both of the same family:
+  [`@ltr8/unicode-identifier`](https://www.npmjs.com/package/@ltr8/unicode-identifier), for
+  Normalization Form C, the runtime's Unicode version and how Arabic and Indic letters join; and
+  `@ltr8/unicode-units`, which counts a text in code points and UTF-8 bytes and quotes a refused
+  one. Nothing outside the family.
 - ESM and CommonJS builds, with type declarations for each. Each function that returns octets
   returns a `Uint8Array<ArrayBuffer>`, which the declarations need TypeScript 5.7 or later for.
 

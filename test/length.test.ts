@@ -36,7 +36,7 @@ import {
 } from '../src/index.js';
 
 /**
- * A text's length is judged before the text is, in UTF-8 bytes: of a reference, a URI Template and
+ * A text's length is judged before the text is, in code points: of a reference, a URI Template and
  * a mailbox with any `dot-atom` as its domain, by the plain reads at the default and by a parser at
  * the lengths it was made with. A host name's labels are judged by their size before anything else.
  */
@@ -194,27 +194,44 @@ describe.each(FORMATS)('the length of $name', (format) => {
 
   it('is stated by the message, with no more of the text than any refusal quotes', () => {
     expect(thrownBy(() => format.parser().parse(ofLength(usual + 1)))).toMatchObject({
-      message: `"${ofLength(40)}..." is longer than maxLength, ${String(usual)} UTF-8 bytes`,
+      message: `"${ofLength(40)}..." is longer than maxLength, ${String(usual)} code points`,
     });
     expect(thrownBy(() => format.parser({ minLength: 5 }).parse(ofLength(3)))).toMatchObject({
-      message: `"${ofLength(3)}" is shorter than minLength, 5 UTF-8 bytes`,
+      message: `"${ofLength(3)}" is shorter than minLength, 5 code points`,
     });
   });
 
-  it('is of UTF-8 bytes, a lone surrogate counting three', () => {
-    for (const [text, bytes] of [
+  it('is of code points, a surrogate pair or one standing alone counting one', () => {
+    for (const [text, length] of [
       ['\u007f', 1],
-      ['\u0080', 2],
-      ['ࠀ', 3],
-      ['\u{10000}', 4],
-      ['\ud800', 3],
+      ['\u0080', 1],
+      ['\u0800', 1],
+      ['\u{10000}', 1],
+      ['\ud800', 1],
+      ['\udc00', 1],
+      ['\udc00\ud800', 2],
+      ['\u00e9\u{1F600}\ud800', 3],
     ] as const) {
       const said = JSON.stringify(text);
-      const at = format.parser({ minLength: bytes, maxLength: bytes }).refusal(text);
+      const at = format.parser({ minLength: length, maxLength: length }).refusal(text);
       expect(at ?? { reason: 'none' }, said).toHaveProperty('reason');
-      if (bytes > 1) expectRefused(format.parser({ maxLength: bytes - 1 }), text, 'MAX_LENGTH');
-      expectRefused(format.parser({ minLength: bytes + 1 }), text, 'MIN_LENGTH');
+      if (length > least) {
+        expectRefused(format.parser({ maxLength: length - 1 }), text, 'MAX_LENGTH');
+      }
+      expectRefused(format.parser({ minLength: length + 1 }), text, 'MIN_LENGTH');
     }
+  });
+
+  it('admits a text longer in UTF-8 bytes or in UTF-16 units than in code points', () => {
+    // 5 code points: 17 UTF-8 bytes, a lone surrogate taking 3, and 8 UTF-16 units.
+    const wide = `${'\u{1F600}'.repeat(3)}\ud800\u00e9`;
+    for (const options of [{ maxLength: 5 }, { minLength: 5, maxLength: 5 }]) {
+      expect(format.parser(options).refusal(wide), JSON.stringify(options)).toHaveProperty(
+        'reason',
+      );
+    }
+    expectRefused(format.parser({ maxLength: 4 }), wide, 'MAX_LENGTH');
+    expectRefused(format.parser({ minLength: 6 }), wide, 'MIN_LENGTH');
   });
 
   it('makes no parser where it is no integer of its range', () => {
@@ -295,6 +312,26 @@ describe('a length beside the other options', () => {
     expect(uriParser({ maxLength: 0 }).parse('')).toBe('');
     expect(uriTemplateParser({ maxLength: 0 }).isValid('')).toBe(true);
     expect(uriParser({ maxLength: 0 }).refusal('a')).toStrictEqual({ constraint: 'MAX_LENGTH' });
+  });
+});
+
+describe('a text of more UTF-8 bytes than code points', () => {
+  it('is read to the limit in code points, and refused past it', () => {
+    const astral = '\u{1F600}';
+    for (const [plain, refusal, text] of [
+      [parseIri, iriRefusal, 'é'.repeat(8192)],
+      [parseIri, iriRefusal, astral.repeat(8192)],
+      [(t: string) => parseUriTemplate(t).text, uriTemplateRefusal, astral.repeat(8192)],
+    ] as const) {
+      expect(plain(text)).toBe(text);
+      expect(refusal(`${text}a`)).toStrictEqual({ constraint: 'MAX_LENGTH' });
+    }
+    expect(iriParser({ maxLength: 65_536 }).parse(astral.repeat(65_536))).toHaveLength(131_072);
+    const mailboxes = mailboxParser({ allowDotAtomDomain: true, allowInternationalized: true });
+    expect(mailboxes.parse(`${'é'.repeat(1020)}@b.c`)).toHaveLength(1024);
+    expect(mailboxes.refusal(`${'é'.repeat(1021)}@b.c`)).toStrictEqual({
+      constraint: 'MAX_LENGTH',
+    });
   });
 });
 
@@ -413,6 +450,6 @@ describe('README.md', () => {
     );
     expect(row('Punycode, read or written')).toEqual(['256', '256']);
     expect(iriParser().options.maxLength).toBe(REFERENCE.usual);
-    expect(readme).toContain('is longer than maxLength, 8192 UTF-8 bytes');
+    expect(readme).toContain('is longer than maxLength, 8192 code points');
   });
 });

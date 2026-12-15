@@ -22,6 +22,7 @@
  * span, and the two host forms with structure, IPv6 and IPv4, which are the address grammars.
  */
 
+import { codePointName, quote } from '@ltr8/unicode-units';
 import { scanIpv4, scanIpv6 } from './addressGrammar.js';
 import {
   IriConstraintError,
@@ -41,8 +42,8 @@ import {
   REFERENCE_LENGTHS,
   settledLengths,
 } from './length.js';
-import { codePointName, requireString } from './text.js';
-import { quote } from './quoting.js';
+import { maskPasswords, meetsSpan, passwordSpans, type Span } from './password.js';
+import { requireString } from './text.js';
 
 declare const iriBrand: unique symbol;
 declare const uriBrand: unique symbol;
@@ -370,12 +371,24 @@ function read(text: string, iri: boolean): IriComponents | IriFault {
   });
 }
 
-/** The refusal's sentence, every part of which the text and the index recover. */
+/** What a detail says of a character or an IP literal that meets a password the message masks. */
+const UNSHOWN = "after the first ':' of the userinfo, which is not shown (RFC 3986 §3.2.1)";
+
+/**
+ * The refusal's sentence, every part of which the text and the index recover. A character or an IP
+ * literal that meets a password the message masks is named by its index alone, as not shown, so
+ * that the sentence holds nothing of the password either.
+ */
 function detail(text: string, iri: boolean, refused: IriFault): string {
   const i = refused.index;
+  const passwords = passwordSpans(text);
   const codePoint = text.codePointAt(i) ?? 0;
-  const has = `has ${quote(String.fromCodePoint(codePoint))} at index ${String(i)}`;
-  const named = `has ${codePointName(codePoint)} at index ${String(i)}`;
+  const hidden = meetsSpan(passwords, i, i + 1);
+  const unshown = `has a character at index ${String(i)} ${UNSHOWN}`;
+  const has = hidden
+    ? unshown
+    : `has ${quote(String.fromCodePoint(codePoint))} at index ${String(i)}`;
+  const named = hidden ? unshown : `has ${codePointName(codePoint)} at index ${String(i)}`;
   switch (refused.reason) {
     case 'NON_ASCII':
       return `${named}, beyond the US-ASCII of a URI (RFC 3986 §2)`;
@@ -391,11 +404,10 @@ function detail(text: string, iri: boolean, refused: IriFault): string {
       return `has an IP literal opened at index ${String(i)} and never closed`;
     case 'AFTER_IP_LITERAL':
       return `${has}, where only a port may follow an IP literal`;
-    // An IP literal is refused at its first character, and runs to the first `]` after its `[`.
     case 'IPV6_ADDRESS':
-      return `has '[${text.slice(i, text.indexOf(']', i))}]', which is not an IPv6 address (RFC 3986 §3.2.2)`;
+      return `${literal(text, i, passwords)}, which is not an IPv6 address (RFC 3986 §3.2.2)`;
     case 'IP_FUTURE':
-      return `has '[${text.slice(i, text.indexOf(']', i))}]', which is not an IPvFuture literal (RFC 3986 §3.2.2)`;
+      return `${literal(text, i, passwords)}, which is not an IPvFuture literal (RFC 3986 §3.2.2)`;
     case 'PORT':
       return `${has} in the port, which is digits only`;
     case 'COLON_IN_FIRST_SEGMENT':
@@ -404,6 +416,17 @@ function detail(text: string, iri: boolean, refused: IriFault): string {
         'hold (RFC 3986 §4.2) and a scheme may not precede'
       );
   }
+}
+
+/**
+ * An IP literal refused at its first character, `from`, which runs to the first `]` after its `[`:
+ * shown with its brackets, or by its index where it meets a password.
+ */
+function literal(text: string, from: number, passwords: readonly Span[]): string {
+  const close = text.indexOf(']', from);
+  return meetsSpan(passwords, from - 1, close + 1)
+    ? `has an IP literal at index ${String(from)} ${UNSHOWN}`
+    : `has '[${text.slice(from, close)}]'`;
 }
 
 /**
@@ -417,7 +440,7 @@ function syntaxRefusal(text: string, grammar: IriGrammar): IriSyntaxRefusal | un
     ? Object.freeze({
         reason: components.reason,
         index: components.index,
-        text,
+        text: maskPasswords(text),
         detail: detail(text, iri, components),
       })
     : undefined;
@@ -425,7 +448,7 @@ function syntaxRefusal(text: string, grammar: IriGrammar): IriSyntaxRefusal | un
 
 /**
  * Reads an IRI reference: text that RFC 3987 section 2.2's `IRI-reference` admits, absolute or
- * relative, of at most 8,192 bytes of UTF-8, which a parser made with {@link iriParser} may raise.
+ * relative, of at most 8,192 code points, which a parser made with {@link iriParser} may raise.
  * Nothing is rewritten.
  *
  * @returns the reference, which is the text as given
@@ -467,7 +490,7 @@ export function iriRefusal(text: string): IriRefusal | undefined {
  * @returns the reference, which is the text as given
  * @throws IriSyntaxError if the grammar does not admit the text, `NON_ASCII` said first where it
  *   holds a character beyond US-ASCII
- * @throws IriConstraintError if the text is more than 8,192 bytes of UTF-8, whatever it holds
+ * @throws IriConstraintError if the text is more than 8,192 code points, whatever it holds
  * @throws TypeError if `text` is not a string
  */
 export function parseUri(text: string): Uri {
@@ -536,14 +559,14 @@ function schemeOf(iri: string): string | undefined {
  */
 export interface IriParserOptions {
   /**
-   * The least length of a text admitted, in UTF-8 bytes of the text as it is written: an integer of
-   * 0 or more and no more than {@link maxLength}. Unset, any.
+   * The least length of a text admitted, in code points of the text as it is written: an integer
+   * of 0 or more and no more than {@link maxLength}. Unset, any.
    */
   readonly minLength?: number;
   /**
-   * The greatest length of a text admitted, in UTF-8 bytes of the text as it is written: an integer
-   * of 0 to 65,536. Default 8,192. Both figures are the library's own and no standard's. A lone
-   * surrogate, which has no UTF-8, counts three.
+   * The greatest length of a text admitted, in code points of the text as it is written: an
+   * integer of 0 to 65,536. Default 8,192. Both figures are the library's own and no standard's.
+   * A lone surrogate counts one, as a surrogate pair does.
    */
   readonly maxLength?: number;
   /** The schemes a reference must have one of; unset, every reference is admitted. */
@@ -730,7 +753,7 @@ function referenceParser(grammar: IriGrammar, options: IriParserOptions): IriPar
       const broken = judge(text);
       return broken === undefined
         ? undefined
-        : Object.freeze({ constraint: broken, iri: text as Iri });
+        : Object.freeze({ constraint: broken, iri: maskPasswords(text) as Iri });
     },
     violation(iri: Iri): IriConstraint | undefined {
       requireString(iri, 'iri');

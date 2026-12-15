@@ -6,6 +6,7 @@
  */
 
 import { hostUnicodeVersion } from '@ltr8/unicode-identifier';
+import { codePointBefore, codePointName } from '@ltr8/unicode-units';
 import {
   BIDI_AL,
   BIDI_AN,
@@ -23,8 +24,8 @@ import {
   bidiTableCode,
 } from './bidi-tables.js';
 import { isBefore } from './hostUnicode.js';
-import { charCount, codePointBefore, type IdnaViolation } from './idna.js';
-import { codePointName, requireString } from './text.js';
+import { charCount, type IdnaViolation } from './idna.js';
+import { requireString } from './text.js';
 
 const MARK = /^[\p{Mn}\p{Me}]$/u;
 

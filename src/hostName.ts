@@ -24,6 +24,7 @@
  */
 
 import { isNfc, nfc } from '@ltr8/unicode-identifier';
+import { codePointName, isLongerThanCodePoints, quote } from '@ltr8/unicode-units';
 import { idnaBidiViolation, idnaHasRightToLeft } from './bidi.js';
 import {
   HostNameConstraintError,
@@ -43,8 +44,7 @@ import {
   type IdnaViolation,
 } from './idna.js';
 import { decodePunycode, encodePunycode } from './punycode.js';
-import { codePointName, requireString } from './text.js';
-import { quote } from './quoting.js';
+import { requireString } from './text.js';
 
 declare const hostNameBrand: unique symbol;
 
@@ -306,10 +306,7 @@ function tooLong(written: string, start: number, octets?: number): HostFault {
  */
 function isOverlong(label: string, ascii: boolean): boolean {
   if (ascii) return label.length > MAX_LABEL_OCTETS;
-  const most = MAX_LABEL_OCTETS - ACE_PREFIX.length;
-  // A character is one unit or two.
-  if (label.length <= most) return false;
-  return label.length > 2 * most || Array.from(label).length > most;
+  return isLongerThanCodePoints(label, MAX_LABEL_OCTETS - ACE_PREFIX.length);
 }
 
 /** The name `text` spells, or the refusal of it: the one judgement every form shares. */

@@ -17,8 +17,8 @@ cd "$WORK"
 npm init --yes >/dev/null
 npm install --silent --no-audit --no-fund ./*.tgz
 
-echo "==> one dependency, @ltr8/unicode-identifier"
-test "$(ls node_modules | grep -v '^\.' | xargs)" = "@ltr8" && test "$(ls node_modules/@ltr8 | xargs)" = "internet unicode-identifier" || { echo "smoke: the archive installed more than itself and its one dependency" >&2; ls node_modules node_modules/@ltr8 >&2; exit 1; }
+echo "==> the family alone, @ltr8/unicode-identifier and @ltr8/unicode-units"
+test "$(ls node_modules | grep -v '^\.' | xargs)" = "@ltr8" && test "$(ls node_modules/@ltr8 | xargs)" = "internet unicode-identifier unicode-units" || { echo "smoke: the archive installed more than itself and its two dependencies" >&2; ls node_modules node_modules/@ltr8 >&2; exit 1; }
 
 cat > check.mjs <<'EOF'
 import * as esm from '@ltr8/internet';

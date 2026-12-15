@@ -18,6 +18,7 @@
  * folding white space, and none of RFC 5322 section 4.4's obsolete forms.
  */
 
+import { isLongerThanUtf8Bytes } from '@ltr8/unicode-units';
 import {
   MailboxConstraintError,
   MailboxSyntaxError,
@@ -61,14 +62,14 @@ export type Mailbox = string & { readonly [mailboxBrand]: true };
  */
 export interface MailboxParserOptions {
   /**
-   * The least length of a text admitted, in UTF-8 bytes of the text as it is written: an integer of
-   * 0 or more and no more than {@link maxLength}. Unset, any.
+   * The least length of a text admitted, in code points of the text as it is written: an integer
+   * of 0 or more and no more than {@link maxLength}. Unset, any.
    */
   readonly minLength?: number;
   /**
-   * The greatest length of a text admitted, in UTF-8 bytes of the text as it is written: an integer
-   * of 1 to 8,192. Default 1,024. Both figures are the library's own and no standard's. A lone
-   * surrogate, which has no UTF-8, counts three.
+   * The greatest length of a text admitted, in code points of the text as it is written: an
+   * integer of 1 to 8,192. Default 1,024. Both figures are the library's own and no standard's.
+   * A lone surrogate counts one, as a surrogate pair does.
    */
   readonly maxLength?: number;
   /**
@@ -168,17 +169,6 @@ function nonAscii(text: string, i: number): number {
   return next >= 0xdc00 && next <= 0xdfff ? 2 : 0;
 }
 
-/** The octets of the UTF-8 of `text[0..to)`, which holds no surrogate standing alone. */
-function utf8Octets(text: string, to: number): number {
-  let octets = 0;
-  for (let i = 0; i < to; i++) {
-    const unit = text.charCodeAt(i);
-    // Each half of a surrogate pair counts two of its character's four.
-    octets += unit < 0x80 ? 1 : unit < 0x800 || (unit >= 0xd800 && unit <= 0xdfff) ? 2 : 3;
-  }
-  return octets;
-}
-
 /**
  * The index of the `@`, or the refusal. The local part is read from the left up to the `@`; a
  * host-name domain is then the host name's to judge, and a `dot-atom-text` one is read on as the
@@ -222,7 +212,9 @@ function hostNameDomain(
   at: number,
   internationalized: boolean,
 ): number | MailboxFault {
-  if (utf8Octets(text, at) > LOCAL_PART_OCTETS) return { reason: 'LOCAL_PART_TOO_LONG' };
+  if (isLongerThanUtf8Bytes(text, 0, at, LOCAL_PART_OCTETS)) {
+    return { reason: 'LOCAL_PART_TOO_LONG' };
+  }
   if (at === text.length - 1) return { reason: 'EMPTY_DOMAIN', index: text.length };
   const second = text.indexOf('@', at + 1);
   if (second >= 0) return { reason: 'SECOND_AT', index: second };

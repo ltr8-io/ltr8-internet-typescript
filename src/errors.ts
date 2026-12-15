@@ -4,9 +4,13 @@
  * `...ConstraintError` for a value of the form that a configured parser's options refuse, carrying
  * the `constraint`: the option's name in upper snake case (`ALLOW_IDN` for `allowIdn`), or the
  * rule's where the parser holds every value to one no option sets. A message is for reading and
- * may change. It quotes the text, and any label or character of it, as every `ltr8-*` library
- * does: its first 40 code points, escaping each control, format and separator character, a lone
- * surrogate, `"` and `\`, so that no text can break or forge a line of a log.
+ * may change. It quotes the text, and any label or character of it, by ltr8-unicode-units'
+ * quotation, as every `ltr8-*` library does: its first 40 code points, escaping each control,
+ * separator and invisible character, a lone surrogate, `"` and `\` by a frozen set, so that no
+ * text can break or forge a line of a log. Nothing else of the text is in a message but a
+ * character's `U+XXXX` name. A URI or IRI reference is quoted with each password of a userinfo
+ * written `***`, by the lexical rule of `passwordSpans`, and its indexes still count in the text
+ * as given.
  *
  * Beside each error is the same refusal as data, a `...SyntaxRefusal` or a
  * `...ConstraintRefusal`: what a `...Refusal` function and a parser's `refusal` answer, frozen,
@@ -14,6 +18,7 @@
  * apart.
  */
 
+import { quote } from '@ltr8/unicode-units';
 import type { Ipv4Address, Ipv6Address } from './address.js';
 import type { CidrNetwork } from './cidr.js';
 import type { HostName } from './hostName.js';
@@ -21,7 +26,7 @@ import type { HostPort } from './hostPort.js';
 import type { IdnaViolation } from './idna.js';
 import type { Iri } from './iri.js';
 import { brokenLengthText, type LengthConstraint } from './length.js';
-import { quote } from './quoting.js';
+import { maskPasswords } from './password.js';
 import type { UriTemplate, UriTemplateLevel } from './uriTemplate.js';
 
 /** `LEADING_ZERO` as `leading zero`: a reason's name in the words of a message. */
@@ -381,7 +386,7 @@ export class MacAddressSyntaxError extends SyntaxError {
  * first, and then, read from the left, the basic code points before the last `-` and each integer's
  * digits.
  *
- * - `TOO_LONG`: the text is more than 256 bytes of UTF-8. The limit is the library's own, and no
+ * - `TOO_LONG`: the text is more than 256 code points. The limit is the library's own, and no
  *   option changes it. The index is 0.
  * - `NOT_BASIC`: a character beyond ASCII before the last `-`. The index is that character.
  * - `DIGIT`: after the last `-`, or anywhere in a text with none, a character that is no base-36
@@ -410,7 +415,7 @@ export interface PunycodeSyntaxRefusal {
 }
 
 const PUNYCODE_MESSAGES: Readonly<Record<PunycodeSyntaxReason, string>> = Object.freeze({
-  TOO_LONG: 'more than 256 UTF-8 bytes',
+  TOO_LONG: 'more than 256 code points',
   NOT_BASIC: 'a character beyond ASCII before the last hyphen',
   DIGIT: 'a character that is no base-36 digit',
   TRUNCATED: 'the text ends inside an integer',
@@ -703,20 +708,24 @@ export type IriSyntaxReason =
 export interface IriSyntaxRefusal {
   /** Why the text was refused. */
   readonly reason: IriSyntaxReason;
-  /** The index, from 0, the {@link reason} names, counted in UTF-16 units into {@link text}. */
+  /** The index, from 0, the {@link reason} names, counted in UTF-16 units of the text given. */
   readonly index: number;
-  /** The text that was refused, as given. */
+  /**
+   * The text that was refused, with each password of a userinfo written `***`, as the message
+   * quotes it (RFC 3986 section 3.2.1): nothing a refusal carries holds a password. The index
+   * counts in the text as given, so past a password that is not `***` it is no index into this.
+   */
   readonly text: string;
   /**
    * What is wrong, for a person, as a predicate on the text. Its words may change, and it holds
-   * parts of the text as they were given.
+   * parts of the text as they were given, but nothing of a password the message masks.
    */
   readonly detail: string;
 }
 
 /**
  * Thrown when text is not a URI reference (RFC 3986) or an IRI reference (RFC 3987) under the
- * grammar asked for.
+ * grammar asked for. Its message quotes the text with each password of a userinfo written `***`.
  */
 export class IriSyntaxError extends SyntaxError {
   override readonly name = 'IriSyntaxError';
@@ -724,17 +733,22 @@ export class IriSyntaxError extends SyntaxError {
   /** Why the text was refused. */
   readonly reason: IriSyntaxReason;
 
-  /** The index, from 0, the {@link reason} names, counted in UTF-16 units into {@link text}. */
+  /** The index, from 0, the {@link reason} names, counted in UTF-16 units of the text given. */
   readonly index: number;
 
-  /** The text that was refused, as given. */
+  /**
+   * The text that was refused, with each password of a userinfo written `***`, as the message
+   * quotes it (RFC 3986 section 3.2.1): nothing a refusal carries holds a password. The index
+   * counts in the text as given, so past a password that is not `***` it is no index into this.
+   */
   readonly text: string;
 
   /**
    * What is wrong, for a person, as a predicate on the text, so that a caller can lead with its
    * own subject: `has '^' at index 8, which a URI may not hold in the host`. Its words may
    * change; it is not the contract and not a format to parse. It holds parts of the text as they
-   * were given, so unlike the message it is not safe to write to a log as it stands.
+   * were given, so unlike the message it is not safe to write to a log as it stands, but no
+   * character of a password the message masks: a fault there is named by its index alone.
    */
   readonly detail: string;
 
@@ -747,11 +761,11 @@ export class IriSyntaxError extends SyntaxError {
   ) {
     super(
       `not ${grammar === 'URI' ? 'a URI' : 'an IRI'} reference: ${words(reason)} at index ` +
-        `${String(index)} in ${quote(text)}`,
+        `${String(index)} in ${quote(maskPasswords(text))}`,
     );
     this.reason = reason;
     this.index = index;
-    this.text = text;
+    this.text = maskPasswords(text);
     this.detail = detail;
   }
 }
@@ -779,7 +793,10 @@ export type IriConstraint = LengthConstraint | 'ALLOW_RELATIVE' | 'SCHEMES' | 'A
 export interface IriConstraintRefusal {
   /** The option that refused it. */
   readonly constraint: IriConstraint;
-  /** The reference refused; absent for a length, for which no text is read. */
+  /**
+   * The reference refused, with each password of a userinfo written `***`, which is a reference
+   * still; absent for a length, for which no text is read.
+   */
   readonly iri?: Iri;
 }
 
@@ -791,7 +808,7 @@ export type IriRefusal = IriSyntaxRefusal | IriConstraintRefusal;
 
 /**
  * Thrown when an option refuses a text's length, by default a length above 8,192, or the reference
- * the text is.
+ * the text is. Its message quotes the text with each password of a userinfo written `***`.
  */
 export class IriConstraintError extends RangeError {
   override readonly name = 'IriConstraintError';
@@ -800,8 +817,9 @@ export class IriConstraintError extends RangeError {
   readonly constraint: IriConstraint;
 
   /**
-   * The reference refused. Absent for a length, for which no text is read, and the error then has
-   * no such property.
+   * The reference refused, with each password of a userinfo written `***`, which is a reference
+   * still. Absent for a length, for which no text is read, and the error then has no such
+   * property.
    */
   declare readonly iri?: Iri;
 
@@ -811,10 +829,10 @@ export class IriConstraintError extends RangeError {
    *   value
    */
   constructor(constraint: IriConstraint, text: string, about?: boolean | number) {
-    super(`${quote(text)} ${iriConstraintText(constraint, about)}`);
+    super(`${quote(maskPasswords(text))} ${iriConstraintText(constraint, about)}`);
     this.constraint = constraint;
     if (!isLengthConstraint(constraint)) {
-      this.iri = text as Iri;
+      this.iri = maskPasswords(text) as Iri;
     }
   }
 }

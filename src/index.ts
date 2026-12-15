@@ -15,8 +15,8 @@
  * and its variables' names, which an expansion reads without reading the text again. Text that is
  * not of a format is refused by a `...SyntaxError` carrying a `reason` and an `index`; a value a
  * configured parser's options refuse by a `...ConstraintError` naming the option, or the rule every
- * network parser holds a network to. A reference and a URI Template of more than 8,192 bytes of
- * UTF-8 is refused so too, before it is read, unless its parser is made with another `maxLength`.
+ * network parser holds a network to. A reference and a URI Template of more than 8,192 code points
+ * is refused so too, before it is read, unless its parser is made with another `maxLength`.
  * An option that is a list is the set it holds: an empty list that admits (`within`, `schemes`)
  * makes no parser, and an empty `excluding` excludes nothing. Beside each `parse...` a `...Refusal`
  * function answers the same refusal as frozen data and raises nothing, or `undefined` where the

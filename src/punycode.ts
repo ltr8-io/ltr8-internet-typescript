@@ -4,8 +4,8 @@
  * applies IDNA's rules -- `xn--`, validity, case -- which are a host name's. Basic code points
  * are copied as given, so a caller folds case before decoding.
  *
- * Punycode here has at most 256 octets, read and written: a limit of the library's own, above the
- * 59 that an A-label holds after its `xn--` and above every sample of section 7.1. Both directions
+ * Punycode here has at most 256 code points, read and written: a limit of the library's own, above
+ * the 59 that an A-label holds after its `xn--` and above every sample of section 7.1. Both directions
  * take time that grows with the square of the text, and so never see a longer one.
  *
  * A text that is no Punycode is refused with a reason and an index, as every format of the
@@ -15,9 +15,9 @@
  * U+10FFFF, or a surrogate, is refused, no text holding one.
  */
 
+import { isLongerThanCodePoints } from '@ltr8/unicode-units';
 import { PunycodeSyntaxError, type PunycodeSyntaxRefusal } from './errors.js';
 import { requireString } from './text.js';
-import { isLongerThan } from './utf8-length.js';
 
 const BASE = 36;
 const T_MIN = 1;
@@ -29,7 +29,7 @@ const INITIAL_N = 128;
 const MAX_INT = 0x7fffffff;
 const MAX_CODE_POINT = 0x10ffff;
 /** The most octets of Punycode read or written. */
-const MAX_OCTETS = 256;
+const MAX_CODE_POINTS = 256;
 
 /** RFC 3492 §6.1's bias adaptation. */
 function adapt(deltaIn: number, numPoints: number, first: boolean): number {
@@ -60,8 +60,8 @@ function threshold(k: number, bias: number): number {
 }
 
 /**
- * `text`'s Punycode (RFC 3492, with section 5's parameters), or `undefined` where it would have
- * more than 256 octets: given a U-label, the part of its A-label after the `xn--` prefix,
+ * `text`'s Punycode (RFC 3492, with section 5's parameters), or `undefined` where `text` or its
+ * Punycode would have more than 256 code points: given a U-label, the part of its A-label after the `xn--` prefix,
  * which the caller adds. Basic code points are copied as given, in whatever case, and `text` is
  * encoded whole, so an `xn--` in it is encoded as four more basic code points.
  *
@@ -73,10 +73,10 @@ function threshold(k: number, bias: number): number {
  */
 export function encodePunycode(text: string): string | undefined {
   requireString(text);
-  // Every code point takes an octet or more, and is at most two units.
-  if (text.length > 2 * MAX_OCTETS) return undefined;
+  // A code point is at most two units, so a longer text has more than 256 code points.
+  if (text.length > 2 * MAX_CODE_POINTS) return undefined;
   const input = Array.from(text, (c) => c.codePointAt(0) ?? 0);
-  if (input.length > MAX_OCTETS) return undefined;
+  if (input.length > MAX_CODE_POINTS) return undefined;
   let output = '';
   for (const codePoint of input) {
     if (codePoint < 0x80) output += String.fromCharCode(codePoint);
@@ -114,7 +114,7 @@ export function encodePunycode(text: string): string | undefined {
     delta += 1;
     n += 1;
   }
-  return output.length > MAX_OCTETS ? undefined : output;
+  return output.length > MAX_CODE_POINTS ? undefined : output;
 }
 
 /** What a decoding answers: the code points decoded, or why and where the text is refused. */
@@ -126,7 +126,7 @@ type Decoded = { readonly codePoints: readonly number[] } | PunycodeSyntaxRefusa
  * digits. Every index is in UTF-16 units.
  */
 function scan(encoded: string): Decoded {
-  if (isLongerThan(encoded, MAX_OCTETS)) return { reason: 'TOO_LONG', index: 0 };
+  if (isLongerThanCodePoints(encoded, MAX_CODE_POINTS)) return { reason: 'TOO_LONG', index: 0 };
   const delimiter = encoded.lastIndexOf('-');
   const result: number[] = [];
   for (let i = 0; i < Math.max(delimiter, 0); i++) {
@@ -167,7 +167,7 @@ function scan(encoded: string): Decoded {
   return { codePoints: result };
 }
 
-/** Of at most {@link MAX_OCTETS} code points, each of which took an octet to read. */
+/** Of at most {@link MAX_CODE_POINTS} code points, each of which took one to read. */
 function textOf(codePoints: readonly number[]): string {
   return String.fromCodePoint(...codePoints);
 }
@@ -181,7 +181,7 @@ function textOf(codePoints: readonly number[]): string {
  * reads it as a digit. Nothing of IDNA2008 is judged of the text read, which is a host name's.
  *
  * @returns the text decoded
- * @throws PunycodeSyntaxError if `encoded` is not Punycode, or is more than 256 bytes of UTF-8
+ * @throws PunycodeSyntaxError if `encoded` is not Punycode, or is more than 256 code points
  * @throws TypeError if `encoded` is not a string
  */
 export function parsePunycode(encoded: string): string {

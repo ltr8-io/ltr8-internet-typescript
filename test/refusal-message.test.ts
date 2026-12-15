@@ -157,17 +157,17 @@ describe('the message of a refusal', () => {
     [
       'a reference longer than is read, which may hold anything',
       () => parseIri(`\n[INFO]\u202E${'\n'.repeat(8192)}`),
-      `"\\u000A[INFO]\\u202E${'\\u000A'.repeat(32)}..." is longer than maxLength, 8192 UTF-8 bytes`,
+      `"\\u000A[INFO]\\u202E${'\\u000A'.repeat(32)}..." is longer than maxLength, 8192 code points`,
     ],
     [
       'a URI Template longer than is read',
       () => uriTemplateParser({ maxLength: 1 }).parse('"\u2028'),
-      '"\\u0022\\u2028" is longer than maxLength, 1 UTF-8 bytes',
+      '"\\u0022\\u2028" is longer than maxLength, 1 code points',
     ],
     [
       'a mailbox shorter than is read',
       () => mailboxParser({ allowDotAtomDomain: true, minLength: 9 }).parse('\n@b'),
-      '"\\u000A@b" is shorter than minLength, 9 UTF-8 bytes',
+      '"\\u000A@b" is shorter than minLength, 9 code points',
     ],
     [
       'a reference an option refuses',
