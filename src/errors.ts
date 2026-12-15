@@ -58,6 +58,8 @@ function familyLabel(family: AddressFamily): string {
  *   six groups before it and no `::`.
  * - `SECOND_COMPRESSION`: a second `::` in an IPv6 address, which may hold one; the index is its
  *   second colon.
+ *
+ * A minor version may add a reason; a caller that matches every reason keeps a default case.
  */
 export type InternetAddressSyntaxReason =
   | 'UNEXPECTED_CHARACTER'
@@ -124,6 +126,9 @@ export class InternetAddressSyntaxError extends SyntaxError {
  *
  * - `WITHIN`: the address lies inside none of the `within` networks, where that list is given.
  * - `EXCLUDING`: the address lies inside one of the `excluding` networks.
+ *
+ * A minor version may add a constraint;
+ * a caller that matches every constraint keeps a default case.
  */
 export type InternetAddressConstraint = 'WITHIN' | 'EXCLUDING';
 
@@ -185,6 +190,8 @@ export class InternetAddressConstraintError extends RangeError {
  *   128; the index is its first digit, so the prefix length is the text from there to the end.
  * - `ADDRESS`: what precedes the `/` is not an address of the family; the index is the address's
  *   own, and the `cause` is the {@link InternetAddressSyntaxError} saying why.
+ *
+ * A minor version may add a reason; a caller that matches every reason keeps a default case.
  */
 export type CidrSyntaxReason = 'SLASH' | 'PREFIX_LENGTH' | 'PREFIX_ABOVE_WIDTH' | 'ADDRESS';
 
@@ -261,6 +268,9 @@ export class CidrSyntaxError extends SyntaxError {
  * - `WITHIN`: the network is a subnet of none of the `within` networks, where that list is given.
  * - `EXCLUDING`: the network overlaps one of the `excluding` networks: lies inside it, or holds
  *   it.
+ *
+ * A minor version may add a constraint;
+ * a caller that matches every constraint keeps a default case.
  */
 export type CidrConstraint =
   'ZERO_HOST_BITS' | 'MIN_PREFIX' | 'MAX_PREFIX' | 'WITHIN' | 'EXCLUDING';
@@ -318,6 +328,8 @@ export class CidrConstraintError extends RangeError {
  * - `LENGTH`: every character up to the form's length is as the form requires, and there are
  *   fewer or more; the index is the text's length where it is shorter, and the form's length,
  *   which is the first character past it, where it is longer.
+ *
+ * A minor version may add a reason; a caller that matches every reason keeps a default case.
  */
 export type MacAddressSyntaxReason = 'DIGIT' | 'SEPARATOR' | 'LENGTH';
 
@@ -380,6 +392,8 @@ export class MacAddressSyntaxError extends SyntaxError {
  *   the integer's first digit.
  * - `CODE_POINT`: the code point an integer gives is past U+10FFFF or a surrogate, which no text
  *   holds. The index is the integer's first digit.
+ *
+ * A minor version may add a reason; a caller that matches every reason keeps a default case.
  */
 export type PunycodeSyntaxReason =
   'TOO_LONG' | 'NOT_BASIC' | 'DIGIT' | 'TRUNCATED' | 'OVERFLOW' | 'CODE_POINT';
@@ -481,6 +495,8 @@ export class PunycodeSyntaxError extends SyntaxError {
  *   length where no `]` closes it.
  * - `NOT_IPV4`: a host of digits and dots alone is not an IPv4 address; the index is where RFC
  *   3986's `IPv4address` refuses it.
+ *
+ * A minor version may add a reason; a caller that matches every reason keeps a default case.
  */
 export type HostSyntaxReason =
   | 'EMPTY'
@@ -588,6 +604,9 @@ export class HostSyntaxError extends SyntaxError {
  * The option that refused a host name:
  *
  * - `ALLOW_IDN`: the name holds an internationalized label, and `allowIdn` is false.
+ *
+ * A minor version may add a constraint;
+ * a caller that matches every constraint keeps a default case.
  */
 export type HostNameConstraint = 'ALLOW_IDN';
 
@@ -661,6 +680,8 @@ export type IriGrammar = 'URI' | 'IRI';
  * - `COLON_IN_FIRST_SEGMENT`: a reference with neither scheme nor authority whose first path
  *   segment holds a `:`, which RFC 3986 section 4.2 refuses so that it cannot read as a scheme;
  *   the index is the `:`.
+ *
+ * A minor version may add a reason; a caller that matches every reason keeps a default case.
  */
 export type IriSyntaxReason =
   | 'NON_ASCII'
@@ -745,6 +766,9 @@ export class IriSyntaxError extends SyntaxError {
  * - `SCHEMES`: the reference has no scheme, or one outside `schemes`, where that list is given.
  * - `ALLOW_FRAGMENT`: the reference has a fragment, an empty one included, and `allowFragment`
  *   is false.
+ *
+ * A minor version may add a constraint;
+ * a caller that matches every constraint keeps a default case.
  */
 export type IriConstraint = LengthConstraint | 'ALLOW_RELATIVE' | 'SCHEMES' | 'ALLOW_FRAGMENT';
 
@@ -846,6 +870,8 @@ function isLengthConstraint(constraint: string): constraint is LengthConstraint 
  * - `DOMAIN_TOO_LONG`: the domain is a host name of more than 253 octets in its A-label form,
  *   beyond RFC 5321 section 4.5.3.1.2's 255 with the root; it names no place, and the refusal
  *   has no index.
+ *
+ * A minor version may add a reason; a caller that matches every reason keeps a default case.
  */
 export type MailboxSyntaxReason =
   | 'MISSING_AT'
@@ -936,6 +962,9 @@ export class MailboxSyntaxError extends SyntaxError {
  *
  * - `MIN_LENGTH`: the text is shorter than `minLength`, whatever it holds.
  * - `MAX_LENGTH`: the text is longer than `maxLength`, whatever it holds.
+ *
+ * A minor version may add a constraint;
+ * a caller that matches every constraint keeps a default case.
  */
 export type MailboxConstraint = LengthConstraint;
 
@@ -986,6 +1015,8 @@ export class MailboxConstraintError extends RangeError {
  *   names no place, and the refusal has no index. The `cause` is the host's `NAME_TOO_LONG`.
  * - `PORT`: the port holds a character other than an ASCII digit; the index is that character.
  * - `PORT_RANGE`: the port is digits alone and above 65535; the index is its first digit.
+ *
+ * A minor version may add a reason; a caller that matches every reason keeps a default case.
  */
 export type HostPortSyntaxReason =
   | 'UNCLOSED_IP_LITERAL'
@@ -1070,6 +1101,9 @@ export class HostPortSyntaxError extends SyntaxError {
  * - `ALLOW_NO_PORT`: there is no port, `host` and `host:` alike, and `allowNoPort` is false.
  * - `MIN_PORT`: the port is below `minPort`.
  * - `MAX_PORT`: the port is above `maxPort`.
+ *
+ * A minor version may add a constraint;
+ * a caller that matches every constraint keeps a default case.
  */
 export type HostPortConstraint = 'ALLOW_IDN' | 'ALLOW_NO_PORT' | 'MIN_PORT' | 'MAX_PORT';
 
@@ -1135,6 +1169,8 @@ export class HostPortConstraintError extends RangeError {
  * - `MODIFIER`: a prefix's `max-length` is not 1 to 9999 written without a leading zero (section
  *   2.4.1), or a modifier is followed by anything but `,` or `}`, a second modifier included;
  *   the index is the first character out of place.
+ *
+ * A minor version may add a reason; a caller that matches every reason keeps a default case.
  */
 export type UriTemplateSyntaxReason =
   | 'LITERAL'
@@ -1180,6 +1216,9 @@ export class UriTemplateSyntaxError extends SyntaxError {
  * - `MIN_LENGTH`: the text is shorter than `minLength`, whatever it holds.
  * - `MAX_LENGTH`: the text is longer than `maxLength`, whatever it holds.
  * - `MAX_LEVEL`: the template's level (RFC 6570 section 1.2) is above `maxLevel`.
+ *
+ * A minor version may add a constraint;
+ * a caller that matches every constraint keeps a default case.
  */
 export type UriTemplateConstraint = LengthConstraint | 'MAX_LEVEL';
 
@@ -1243,6 +1282,8 @@ export class UriTemplateConstraintError extends RangeError {
  *   array, which RFC 6570 section 2.4.1 says it is not applicable to.
  * - `NOT_UNICODE`: a value, a list's member, or an associative array's name or value holds a
  *   surrogate standing alone, which no UTF-8 encodes.
+ *
+ * A minor version may add a reason; a caller that matches every reason keeps a default case.
  */
 export type UriTemplateExpansionReason = 'PREFIX_OF_COMPOSITE' | 'NOT_UNICODE';
 

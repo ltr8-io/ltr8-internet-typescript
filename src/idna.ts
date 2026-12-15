@@ -28,6 +28,8 @@ import { codePointName, requireString } from './text.js';
  * - `CHARACTER_OUT_OF_CONTEXT`: a `CONTEXTJ` or `CONTEXTO` character stands where RFC 5892
  *   Appendix A's rule for it fails.
  * - `BIDI_RULE_1` to `BIDI_RULE_6`: the condition of that number in RFC 5893 section 2.
+ *
+ * A minor version may add a reason; a caller that matches every reason keeps a default case.
  */
 export type IdnaRule =
   | 'DISALLOWED_CHARACTER'
