@@ -425,7 +425,7 @@ function syntaxRefusal(text: string, grammar: IriGrammar): IriSyntaxRefusal | un
 
 /**
  * Reads an IRI reference: text that RFC 3987 section 2.2's `IRI-reference` admits, absolute or
- * relative, of at most 8,192 bytes of UTF-8, which a parser made with {@link iriParser} may raise.
+ * relative, of at most 8,192 code points, which a parser made with {@link iriParser} may raise.
  * Nothing is rewritten.
  *
  * @returns the reference, which is the text as given
@@ -467,7 +467,7 @@ export function iriRefusal(text: string): IriRefusal | undefined {
  * @returns the reference, which is the text as given
  * @throws IriSyntaxError if the grammar does not admit the text, `NON_ASCII` said first where it
  *   holds a character beyond US-ASCII
- * @throws IriConstraintError if the text is more than 8,192 bytes of UTF-8, whatever it holds
+ * @throws IriConstraintError if the text is more than 8,192 code points, whatever it holds
  * @throws TypeError if `text` is not a string
  */
 export function parseUri(text: string): Uri {
@@ -536,14 +536,14 @@ function schemeOf(iri: string): string | undefined {
  */
 export interface IriParserOptions {
   /**
-   * The least length of a text admitted, in UTF-8 bytes of the text as it is written: an integer of
-   * 0 or more and no more than {@link maxLength}. Unset, any.
+   * The least length of a text admitted, in code points of the text as it is written: an integer
+   * of 0 or more and no more than {@link maxLength}. Unset, any.
    */
   readonly minLength?: number;
   /**
-   * The greatest length of a text admitted, in UTF-8 bytes of the text as it is written: an integer
-   * of 0 to 65,536. Default 8,192. Both figures are the library's own and no standard's. A lone
-   * surrogate, which has no UTF-8, counts three.
+   * The greatest length of a text admitted, in code points of the text as it is written: an
+   * integer of 0 to 65,536. Default 8,192. Both figures are the library's own and no standard's.
+   * A lone surrogate counts one, as a surrogate pair does.
    */
   readonly maxLength?: number;
   /** The schemes a reference must have one of; unset, every reference is admitted. */

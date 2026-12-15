@@ -62,14 +62,14 @@ export type Mailbox = string & { readonly [mailboxBrand]: true };
  */
 export interface MailboxParserOptions {
   /**
-   * The least length of a text admitted, in UTF-8 bytes of the text as it is written: an integer of
-   * 0 or more and no more than {@link maxLength}. Unset, any.
+   * The least length of a text admitted, in code points of the text as it is written: an integer
+   * of 0 or more and no more than {@link maxLength}. Unset, any.
    */
   readonly minLength?: number;
   /**
-   * The greatest length of a text admitted, in UTF-8 bytes of the text as it is written: an integer
-   * of 1 to 8,192. Default 1,024. Both figures are the library's own and no standard's. A lone
-   * surrogate, which has no UTF-8, counts three.
+   * The greatest length of a text admitted, in code points of the text as it is written: an
+   * integer of 1 to 8,192. Default 1,024. Both figures are the library's own and no standard's.
+   * A lone surrogate counts one, as a surrogate pair does.
    */
   readonly maxLength?: number;
   /**

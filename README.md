@@ -99,11 +99,12 @@ refused by every network parser.
 
 | What is read                                      | Default | At most | Counted in                                     |
 | ------------------------------------------------- | ------- | ------- | ---------------------------------------------- |
-| A URI reference, an IRI reference, a URI Template | 8,192   | 65,536  | UTF-8 bytes of the text as it is written       |
-| A mailbox read with `allowDotAtomDomain`          | 1,024   | 8,192   | UTF-8 bytes of the text as it is written       |
+| A URI reference, an IRI reference, a URI Template | 8,192   | 65,536  | code points of the text as it is written       |
+| A mailbox read with `allowDotAtomDomain`          | 1,024   | 8,192   | code points of the text as it is written       |
 | Punycode, read or written                         | 256     | 256     | code points of the Punycode, never of its text |
 
-The limits are this library's and no standard's. A parser takes a longer text:
+The limits are this library's and no standard's. A surrogate pair is one code point, and so is a
+surrogate standing alone. A parser takes a longer text:
 
 ```ts
 import { iriRefusal, uriParser } from '@ltr8/internet';
@@ -118,7 +119,7 @@ A text longer than the greatest limit is for a reader of one's own.
 A text past the limit is refused before any of it is read, so it may be of the format or not. It is
 refused for the constraint `MAX_LENGTH`: an `IriConstraintError`, a `UriTemplateConstraintError` or
 a `MailboxConstraintError` with no value, whose message says
-`is longer than maxLength, 8192 UTF-8 bytes`. A refusal tells it from a malformed text:
+`is longer than maxLength, 8192 code points`. A refusal tells it from a malformed text:
 `'constraint' in refusal`. `minLength` is optional, and refuses a shorter text as `MIN_LENGTH`.
 
 No option changes Punycode's limit, so a longer text is refused as a malformed one is, with the

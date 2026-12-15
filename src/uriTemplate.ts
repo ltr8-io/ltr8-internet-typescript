@@ -14,7 +14,7 @@
  * regular expressions suit it better.
  */
 
-import { isLongerThanUtf8Bytes, nextCodePointIndex } from '@ltr8/unicode-units';
+import { isLongerThanCodePoints, nextCodePointIndex } from '@ltr8/unicode-units';
 import { isIprivate, isUcschar, type Iri, type IriParser } from './iri.js';
 import type { OptionViolation } from './addressParser.js';
 import {
@@ -317,7 +317,7 @@ function templateOf(text: string, read: Read): UriTemplate {
 
 /**
  * Reads a URI Template from its text, by RFC 6570 section 2's grammar at Level 4, of at most 8,192
- * bytes of UTF-8, which a parser made with {@link uriTemplateParser} may raise.
+ * code points, which a parser made with {@link uriTemplateParser} may raise.
  *
  * @returns the template, its level and the names of its variables
  * @throws UriTemplateSyntaxError if the text is not a URI Template
@@ -358,7 +358,7 @@ function partsOf(template: UriTemplate): readonly Part[] {
   const known = PARTS.get(template);
   if (known !== undefined) return known;
   requireString(template.text, 'template.text');
-  if (isLongerThanUtf8Bytes(template.text, REFERENCE_LENGTHS.most)) {
+  if (isLongerThanCodePoints(template.text, REFERENCE_LENGTHS.most)) {
     throw new UriTemplateConstraintError('MAX_LENGTH', template.text, REFERENCE_LENGTHS.most);
   }
   const read = readTemplate(template.text);
@@ -588,7 +588,7 @@ function expand(parts: readonly Part[], variables: UriTemplateVariables): string
  * @throws UriTemplateExpansionError if a prefix applies to a list or an associative array, or a
  *   value holds a surrogate standing alone; no part of the expansion is returned
  * @throws UriTemplateSyntaxError or UriTemplateConstraintError, where this module did not read
- *   `template`, if its text is not one or is of more than 65,536 bytes of UTF-8
+ *   `template`, if its text is not one or is of more than 65,536 code points
  * @throws TypeError if a value is not a string, an array of strings or a `Map` of strings
  * @throws IriSyntaxError or IriConstraintError, where a parser is given, as its `parse` throws
  */
@@ -610,14 +610,14 @@ export function expandUriTemplate<R extends Iri>(
 /** The options of a template parser, each at its default until given. */
 export interface UriTemplateParserOptions {
   /**
-   * The least length of a text admitted, in UTF-8 bytes of the text as it is written: an integer of
-   * 0 or more and no more than {@link maxLength}. Unset, any.
+   * The least length of a text admitted, in code points of the text as it is written: an integer
+   * of 0 or more and no more than {@link maxLength}. Unset, any.
    */
   readonly minLength?: number;
   /**
-   * The greatest length of a text admitted, in UTF-8 bytes of the text as it is written: an integer
-   * of 0 to 65,536. Default 8,192. Both figures are the library's own and no standard's. A lone
-   * surrogate, which has no UTF-8, counts three.
+   * The greatest length of a text admitted, in code points of the text as it is written: an
+   * integer of 0 to 65,536. Default 8,192. Both figures are the library's own and no standard's.
+   * A lone surrogate counts one, as a surrogate pair does.
    */
   readonly maxLength?: number;
   /** The highest level of section 1.2 admitted, 1 to 4; unset, 4, every template. */

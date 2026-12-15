@@ -239,9 +239,9 @@ Each is easy to break silently; the test that holds it is named.
   UTF-16 units (`reservedHyphens.test.ts`).
 - **A text of a length the options refuse is refused before any of it is read**, as a constraint and
   with no value: a reference, a URI Template, and a mailbox with `allowDotAtomDomain`. A length
-  counts UTF-8 bytes, so that every port refuses the same texts, and by default is at most 8,192,
-  and 1,024 of a mailbox. Punycode is held to 256 code points, read and written, for the reason
-  `TOO_LONG` (`length.test.ts`, `idna.test.ts`).
+  counts code points, a lone surrogate one, so that every port refuses the same texts, and by
+  default is at most 8,192, and 1,024 of a mailbox. Punycode is held to 256 code points, read and
+  written, for the reason `TOO_LONG` (`length.test.ts`, `idna.test.ts`).
 - **Every other option is judged after the text, in one order**, and options that admit nothing make
   no parser (`parsers.test.ts`, `hostPort.test.ts`).
 - **A configured network parser always judges host bits, and a plain read never does**

@@ -305,6 +305,12 @@ describe('a URI Template expanded (RFC 6570 section 3.2)', () => {
     expect(() => expandUriTemplate({ ...longest, text: `${longest.text}a` }, VARIABLES)).toThrow(
       UriTemplateConstraintError,
     );
+    // The greatest counts code points, of which a surrogate pair is one.
+    const widest: UriTemplate = { text: '\u{1F600}'.repeat(65_536), level: 1, variables: [] };
+    expect(expandUriTemplate(widest, VARIABLES)).toHaveLength(65_536 * 12);
+    expect(() => expandUriTemplate({ ...widest, text: `${widest.text}\ud800` }, VARIABLES)).toThrow(
+      UriTemplateConstraintError,
+    );
   });
 });
 
