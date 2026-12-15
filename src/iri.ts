@@ -42,6 +42,7 @@ import {
   REFERENCE_LENGTHS,
   settledLengths,
 } from './length.js';
+import { meetsSpan, passwordSpans, type Span } from './password.js';
 import { requireString } from './text.js';
 
 declare const iriBrand: unique symbol;
@@ -370,12 +371,24 @@ function read(text: string, iri: boolean): IriComponents | IriFault {
   });
 }
 
-/** The refusal's sentence, every part of which the text and the index recover. */
+/** What a detail says of a character or an IP literal that meets a password the message masks. */
+const UNSHOWN = "after the first ':' of the userinfo, which is not shown (RFC 3986 §3.2.1)";
+
+/**
+ * The refusal's sentence, every part of which the text and the index recover. A character or an IP
+ * literal that meets a password the message masks is named by its index alone, as not shown, so
+ * that the sentence holds nothing of the password either.
+ */
 function detail(text: string, iri: boolean, refused: IriFault): string {
   const i = refused.index;
+  const passwords = passwordSpans(text);
   const codePoint = text.codePointAt(i) ?? 0;
-  const has = `has ${quote(String.fromCodePoint(codePoint))} at index ${String(i)}`;
-  const named = `has ${codePointName(codePoint)} at index ${String(i)}`;
+  const hidden = meetsSpan(passwords, i, i + 1);
+  const unshown = `has a character at index ${String(i)} ${UNSHOWN}`;
+  const has = hidden
+    ? unshown
+    : `has ${quote(String.fromCodePoint(codePoint))} at index ${String(i)}`;
+  const named = hidden ? unshown : `has ${codePointName(codePoint)} at index ${String(i)}`;
   switch (refused.reason) {
     case 'NON_ASCII':
       return `${named}, beyond the US-ASCII of a URI (RFC 3986 §2)`;
@@ -391,11 +404,10 @@ function detail(text: string, iri: boolean, refused: IriFault): string {
       return `has an IP literal opened at index ${String(i)} and never closed`;
     case 'AFTER_IP_LITERAL':
       return `${has}, where only a port may follow an IP literal`;
-    // An IP literal is refused at its first character, and runs to the first `]` after its `[`.
     case 'IPV6_ADDRESS':
-      return `has '[${text.slice(i, text.indexOf(']', i))}]', which is not an IPv6 address (RFC 3986 §3.2.2)`;
+      return `${literal(text, i, passwords)}, which is not an IPv6 address (RFC 3986 §3.2.2)`;
     case 'IP_FUTURE':
-      return `has '[${text.slice(i, text.indexOf(']', i))}]', which is not an IPvFuture literal (RFC 3986 §3.2.2)`;
+      return `${literal(text, i, passwords)}, which is not an IPvFuture literal (RFC 3986 §3.2.2)`;
     case 'PORT':
       return `${has} in the port, which is digits only`;
     case 'COLON_IN_FIRST_SEGMENT':
@@ -404,6 +416,17 @@ function detail(text: string, iri: boolean, refused: IriFault): string {
         'hold (RFC 3986 §4.2) and a scheme may not precede'
       );
   }
+}
+
+/**
+ * An IP literal refused at its first character, `from`, which runs to the first `]` after its `[`:
+ * shown with its brackets, or by its index where it meets a password.
+ */
+function literal(text: string, from: number, passwords: readonly Span[]): string {
+  const close = text.indexOf(']', from);
+  return meetsSpan(passwords, from - 1, close + 1)
+    ? `has an IP literal at index ${String(from)} ${UNSHOWN}`
+    : `has '[${text.slice(from, close)}]'`;
 }
 
 /**

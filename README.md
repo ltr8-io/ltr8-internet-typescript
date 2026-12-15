@@ -204,6 +204,13 @@ a supported runtime, whatever they are given.
 
 Every message quotes the text by `@ltr8/unicode-units`' quotation: at most its first 40 characters,
 with those that could break or forge a line of a log, or not be seen in one, written as escapes.
+A URI or IRI reference is quoted with the password of each userinfo written `***`, as RFC 3986
+§3.2.1 deprecates `user:password`: wherever `//` is followed by an `@` before the next `/`, `?` or
+`#`, what follows the first `:` up to the last such `@` is masked, so that
+`https://user:secret@host/` is quoted `"https://user:***@host/"`, whether or not the text is a
+reference. The `detail` of an `IriSyntaxError` names a character of the password by its index
+alone, and every index counts in the text as given. The error's `text`, and the refusal's, is the
+text as given, password and all.
 
 ## Requirements
 

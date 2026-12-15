@@ -11,4 +11,5 @@ hosts with a port, mailboxes and URI Templates. Its declarations need TypeScript
 depends on `@ltr8/unicode-identifier` and `@ltr8/unicode-units`, and a refusal quotes the text by
 the units library's quotation. The lengths a reference, a URI Template and a mailbox with
 `allowDotAtomDomain` are held to, the library's own, count code points, and Punycode is read and
-written to 256 code points.
+written to 256 code points. A refused URI or IRI reference is quoted with each userinfo's password
+written `***`.

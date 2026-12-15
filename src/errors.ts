@@ -8,7 +8,9 @@
  * quotation, as every `ltr8-*` library does: its first 40 code points, escaping each control,
  * separator and invisible character, a lone surrogate, `"` and `\` by a frozen set, so that no
  * text can break or forge a line of a log. Nothing else of the text is in a message but a
- * character's `U+XXXX` name.
+ * character's `U+XXXX` name. A URI or IRI reference is quoted with each password of a userinfo
+ * written `***`, by the lexical rule of `passwordSpans`, and its indexes still count in the text
+ * as given.
  *
  * Beside each error is the same refusal as data, a `...SyntaxRefusal` or a
  * `...ConstraintRefusal`: what a `...Refusal` function and a parser's `refusal` answer, frozen,
@@ -24,6 +26,7 @@ import type { HostPort } from './hostPort.js';
 import type { IdnaViolation } from './idna.js';
 import type { Iri } from './iri.js';
 import { brokenLengthText, type LengthConstraint } from './length.js';
+import { maskPasswords } from './password.js';
 import type { UriTemplate, UriTemplateLevel } from './uriTemplate.js';
 
 /** `LEADING_ZERO` as `leading zero`: a reason's name in the words of a message. */
@@ -690,14 +693,14 @@ export interface IriSyntaxRefusal {
   readonly text: string;
   /**
    * What is wrong, for a person, as a predicate on the text. Its words may change, and it holds
-   * parts of the text as they were given.
+   * parts of the text as they were given, but nothing of a password the message masks.
    */
   readonly detail: string;
 }
 
 /**
  * Thrown when text is not a URI reference (RFC 3986) or an IRI reference (RFC 3987) under the
- * grammar asked for.
+ * grammar asked for. Its message quotes the text with each password of a userinfo written `***`.
  */
 export class IriSyntaxError extends SyntaxError {
   override readonly name = 'IriSyntaxError';
@@ -715,7 +718,8 @@ export class IriSyntaxError extends SyntaxError {
    * What is wrong, for a person, as a predicate on the text, so that a caller can lead with its
    * own subject: `has '^' at index 8, which a URI may not hold in the host`. Its words may
    * change; it is not the contract and not a format to parse. It holds parts of the text as they
-   * were given, so unlike the message it is not safe to write to a log as it stands.
+   * were given, so unlike the message it is not safe to write to a log as it stands, but no
+   * character of a password the message masks: a fault there is named by its index alone.
    */
   readonly detail: string;
 
@@ -728,7 +732,7 @@ export class IriSyntaxError extends SyntaxError {
   ) {
     super(
       `not ${grammar === 'URI' ? 'a URI' : 'an IRI'} reference: ${words(reason)} at index ` +
-        `${String(index)} in ${quote(text)}`,
+        `${String(index)} in ${quote(maskPasswords(text))}`,
     );
     this.reason = reason;
     this.index = index;
@@ -769,7 +773,7 @@ export type IriRefusal = IriSyntaxRefusal | IriConstraintRefusal;
 
 /**
  * Thrown when an option refuses a text's length, by default a length above 8,192, or the reference
- * the text is.
+ * the text is. Its message quotes the text with each password of a userinfo written `***`.
  */
 export class IriConstraintError extends RangeError {
   override readonly name = 'IriConstraintError';
@@ -789,7 +793,7 @@ export class IriConstraintError extends RangeError {
    *   value
    */
   constructor(constraint: IriConstraint, text: string, about?: boolean | number) {
-    super(`${quote(text)} ${iriConstraintText(constraint, about)}`);
+    super(`${quote(maskPasswords(text))} ${iriConstraintText(constraint, about)}`);
     this.constraint = constraint;
     if (!isLengthConstraint(constraint)) {
       this.iri = text as Iri;
