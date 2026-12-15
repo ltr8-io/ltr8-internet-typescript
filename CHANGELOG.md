@@ -9,4 +9,4 @@ The first release. It reads the text forms of network identifiers, each to its s
 references, IPv4 and IPv6 addresses, CIDR networks, EUI-48 and EUI-64 addresses, host names, hosts,
 hosts with a port, mailboxes and URI Templates. Its declarations need TypeScript 5.7 or later. It
 depends on `@ltr8/unicode-identifier` and `@ltr8/unicode-units`, and a refusal quotes the text by
-the units library's quotation.
+the units library's quotation. Punycode is read and written to 256 code points.

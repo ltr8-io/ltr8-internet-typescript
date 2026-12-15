@@ -81,8 +81,9 @@ describe('Punycode (RFC 3492)', () => {
       ['99999999999999', 'OVERFLOW', 0],
       ['a-qo7g', 'CODE_POINT', 2],
       ['a'.repeat(257), 'TOO_LONG', 0],
-      // 129 characters of 258 bytes: a length is of bytes, judged before any character.
-      ['é'.repeat(129), 'TOO_LONG', 0],
+      // A length is of code points, whatever their UTF-8, judged before any character.
+      ['é'.repeat(257), 'TOO_LONG', 0],
+      ['\u{1F600}'.repeat(257), 'TOO_LONG', 0],
     ];
     for (const [text, reason, index] of cases) {
       const refusal = punycodeRefusal(text);
@@ -102,18 +103,18 @@ describe('Punycode (RFC 3492)', () => {
     expect(parsePunycode('bcher-kva')).toBe('bücher');
   });
 
-  it('reads and writes 256 octets, and no more', () => {
+  it('reads and writes 256 code points, and no more', () => {
     const read = `${'a'.repeat(255)}-`;
     expect(parsePunycode(read)).toBe('a'.repeat(255));
     expect(encodePunycode('a'.repeat(255))).toBe(read);
-    // The hyphen after the basic code points is one of the octets.
+    // The hyphen after the basic code points is one of the code points.
     expect(encodePunycode('a'.repeat(256))).toBeUndefined();
     expect(encodePunycode('é'.repeat(256))).toBeUndefined();
     // As long as one may be written: an `é`, and the digits of it, after every other character.
     const longest = `${'a'.repeat(252)}é`;
     expect(encodePunycode(longest)).toHaveLength(256);
     expect(encodePunycode(`a${longest}`)).toBeUndefined();
-    // 200 characters are 400 units, and no more octets for it.
+    // 200 characters are 400 units, and still 200 code points.
     const pairs = '\u{20BB7}'.repeat(200);
     expect(decodePunycode(encodePunycode(pairs) ?? '')).toBe(pairs);
     expect(decodePunycode(encodePunycode(longest) ?? '')).toBe(longest);

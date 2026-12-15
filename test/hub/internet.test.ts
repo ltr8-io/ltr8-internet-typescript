@@ -143,6 +143,7 @@ import {
   codePointIndex,
   type Counts,
   type Declarations,
+  type Differences,
   describeHubSuite,
   describeThrown,
   type Format,
@@ -1292,7 +1293,21 @@ const LACKS: Declarations = {
   octets: 'every read takes a string, and none takes octets',
 };
 
+/**
+ * The cases the hub's pinned commit states that this port answers otherwise, each of which must
+ * differ. Punycode counts its 256 in code points (the owner's decision 2 of the ltr8-unicode-units
+ * plan), so a text of fewer code points than that and more UTF-8 bytes is read, and refused for a
+ * character it holds. The hub's cases move in ltr8-internet's `cases/maximal-subparts` pull request
+ * (ltr8-io/ltr8-internet#43), and the list empties when the pin does.
+ */
+const DIFFERENCES: Differences = {
+  'punycode.length.11': 'Punycode counts code points: 129 of them are read, then DIGIT',
+  'punycode.length.13': 'Punycode counts code points: 87 of them are read, then DIGIT',
+  'punycode.length.15': 'Punycode counts code points: 65 of them are read, then DIGIT',
+  'punycode.length.17': 'Punycode counts code points: 87 of them are read, then DIGIT',
+};
+
 /** What the suite comes to at the pinned commit. It changes with the pin. */
 const COUNTS: Counts = { run: 7086, skipped: { octets: 1511 } };
 
-describeHubSuite('ltr8-internet', FORMATS, judge, COUNTS, {}, LACKS, OWN);
+describeHubSuite('ltr8-internet', FORMATS, judge, COUNTS, DIFFERENCES, LACKS, OWN);

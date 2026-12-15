@@ -371,7 +371,7 @@ export class MacAddressSyntaxError extends SyntaxError {
  * first, and then, read from the left, the basic code points before the last `-` and each integer's
  * digits.
  *
- * - `TOO_LONG`: the text is more than 256 bytes of UTF-8. The limit is the library's own, and no
+ * - `TOO_LONG`: the text is more than 256 code points. The limit is the library's own, and no
  *   option changes it. The index is 0.
  * - `NOT_BASIC`: a character beyond ASCII before the last `-`. The index is that character.
  * - `DIGIT`: after the last `-`, or anywhere in a text with none, a character that is no base-36
@@ -398,7 +398,7 @@ export interface PunycodeSyntaxRefusal {
 }
 
 const PUNYCODE_MESSAGES: Readonly<Record<PunycodeSyntaxReason, string>> = Object.freeze({
-  TOO_LONG: 'more than 256 UTF-8 bytes',
+  TOO_LONG: 'more than 256 code points',
   NOT_BASIC: 'a character beyond ASCII before the last hyphen',
   DIGIT: 'a character that is no base-36 digit',
   TRUNCATED: 'the text ends inside an integer',

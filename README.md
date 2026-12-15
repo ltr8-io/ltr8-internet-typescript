@@ -101,7 +101,7 @@ refused by every network parser.
 | ------------------------------------------------- | ------- | ------- | ---------------------------------------------- |
 | A URI reference, an IRI reference, a URI Template | 8,192   | 65,536  | UTF-8 bytes of the text as it is written       |
 | A mailbox read with `allowDotAtomDomain`          | 1,024   | 8,192   | UTF-8 bytes of the text as it is written       |
-| Punycode, read or written                         | 256     | 256     | UTF-8 bytes of the Punycode, never of its text |
+| Punycode, read or written                         | 256     | 256     | code points of the Punycode, never of its text |
 
 The limits are this library's and no standard's. A parser takes a longer text:
 
