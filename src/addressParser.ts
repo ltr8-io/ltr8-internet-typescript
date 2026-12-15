@@ -48,6 +48,8 @@ import { requireString } from './text.js';
  *   family's, a network of the other family, or a text's length outside what the format takes.
  * - `CONFLICT`: the option and {@link OptionViolation.other} admit no value between them:
  *   `minPrefix` above `maxPrefix`, or `minLength` above `maxLength`, given or by default.
+ *
+ * A minor version may add a reason; a caller that matches every reason keeps a default case.
  */
 export type OptionRule = 'EMPTY' | 'OUT_OF_RANGE' | 'CONFLICT';
 

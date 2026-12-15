@@ -197,9 +197,10 @@ A text not of a format is a `SyntaxError` of the library's: `InternetAddressSynt
 `PunycodeSyntaxError`. It has a `reason` and, where the reason names a position, an `index` in
 UTF-16 units, as `String.prototype.at` takes it. A value that a parser's options refuse is a
 `RangeError` of the library's, `IriConstraintError` and its like, with the `constraint` and the
-value; a text of a length they refuse is one too, with the `constraint` alone. The refusal functions
-answer the same as frozen data and make no error, and a `tryParse` and an `isValid` throw nothing on
-a supported runtime, whatever they are given.
+value; a text of a length they refuse is one too, with the `constraint` alone. A minor version may
+add a reason or a constraint; a caller that matches every one keeps a default case. The refusal
+functions answer the same as frozen data and make no error, and a `tryParse` and an `isValid` throw
+nothing on a supported runtime, whatever they are given.
 
 Every message quotes at most the first 40 characters of the text, and writes as escapes those that
 could break or forge a line of a log.
