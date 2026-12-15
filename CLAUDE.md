@@ -7,10 +7,7 @@ the ltr8 family alone: it may depend on another ltr8 library, and on nothing out
 has two: `@ltr8/unicode-identifier`, for Normalization Form C, the joining type and virama class,
 and the runtime's Unicode version; and `@ltr8/unicode-units`, which counts a text in code points
 and UTF-8 bytes, steps over its code points, names a code point and quotes a refused text.
-`scripts/smoke.sh` checks that the archive installs those and nothing else. Until the units library
-is published, `package.json` takes it by commit,
-`github:ltr8-io/ltr8-unicode-units-typescript#<sha>`, which a release replaces with the published
-version.
+`scripts/smoke.sh` checks that the archive installs those and nothing else.
 
 `README.md` is the account a consumer reads.
 
