@@ -12,4 +12,4 @@ depends on `@ltr8/unicode-identifier` and `@ltr8/unicode-units`, and a refusal q
 the units library's quotation. The lengths a reference, a URI Template and a mailbox with
 `allowDotAtomDomain` are held to, the library's own, count code points, and Punycode is read and
 written to 256 code points. A refused URI or IRI reference is quoted with each userinfo's password
-written `***`.
+written `***`, and an error's or a refusal's `text` or `iri` holds it so masked.

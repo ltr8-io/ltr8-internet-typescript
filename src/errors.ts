@@ -687,9 +687,13 @@ export type IriSyntaxReason =
 export interface IriSyntaxRefusal {
   /** Why the text was refused. */
   readonly reason: IriSyntaxReason;
-  /** The index, from 0, the {@link reason} names, counted in UTF-16 units into {@link text}. */
+  /** The index, from 0, the {@link reason} names, counted in UTF-16 units of the text given. */
   readonly index: number;
-  /** The text that was refused, as given. */
+  /**
+   * The text that was refused, with each password of a userinfo written `***`, as the message
+   * quotes it (RFC 3986 section 3.2.1): nothing a refusal carries holds a password. The index
+   * counts in the text as given, so past a password that is not `***` it is no index into this.
+   */
   readonly text: string;
   /**
    * What is wrong, for a person, as a predicate on the text. Its words may change, and it holds
@@ -708,10 +712,14 @@ export class IriSyntaxError extends SyntaxError {
   /** Why the text was refused. */
   readonly reason: IriSyntaxReason;
 
-  /** The index, from 0, the {@link reason} names, counted in UTF-16 units into {@link text}. */
+  /** The index, from 0, the {@link reason} names, counted in UTF-16 units of the text given. */
   readonly index: number;
 
-  /** The text that was refused, as given. */
+  /**
+   * The text that was refused, with each password of a userinfo written `***`, as the message
+   * quotes it (RFC 3986 section 3.2.1): nothing a refusal carries holds a password. The index
+   * counts in the text as given, so past a password that is not `***` it is no index into this.
+   */
   readonly text: string;
 
   /**
@@ -736,7 +744,7 @@ export class IriSyntaxError extends SyntaxError {
     );
     this.reason = reason;
     this.index = index;
-    this.text = text;
+    this.text = maskPasswords(text);
     this.detail = detail;
   }
 }
@@ -761,7 +769,10 @@ export type IriConstraint = LengthConstraint | 'ALLOW_RELATIVE' | 'SCHEMES' | 'A
 export interface IriConstraintRefusal {
   /** The option that refused it. */
   readonly constraint: IriConstraint;
-  /** The reference refused; absent for a length, for which no text is read. */
+  /**
+   * The reference refused, with each password of a userinfo written `***`, which is a reference
+   * still; absent for a length, for which no text is read.
+   */
   readonly iri?: Iri;
 }
 
@@ -782,8 +793,9 @@ export class IriConstraintError extends RangeError {
   readonly constraint: IriConstraint;
 
   /**
-   * The reference refused. Absent for a length, for which no text is read, and the error then has
-   * no such property.
+   * The reference refused, with each password of a userinfo written `***`, which is a reference
+   * still. Absent for a length, for which no text is read, and the error then has no such
+   * property.
    */
   declare readonly iri?: Iri;
 
@@ -796,7 +808,7 @@ export class IriConstraintError extends RangeError {
     super(`${quote(maskPasswords(text))} ${iriConstraintText(constraint, about)}`);
     this.constraint = constraint;
     if (!isLengthConstraint(constraint)) {
-      this.iri = text as Iri;
+      this.iri = maskPasswords(text) as Iri;
     }
   }
 }

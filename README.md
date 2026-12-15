@@ -209,8 +209,10 @@ A URI or IRI reference is quoted with the password of each userinfo written `***
 `#`, what follows the first `:` up to the last such `@` is masked, so that
 `https://user:secret@host/` is quoted `"https://user:***@host/"`, whether or not the text is a
 reference. The `detail` of an `IriSyntaxError` names a character of the password by its index
-alone, and every index counts in the text as given. The error's `text`, and the refusal's, is the
-text as given, password and all.
+alone, and every index counts in the text as given. Nothing a refusal carries holds the password:
+the `text` of an `IriSyntaxError` and of its refusal, and the `iri` of an `IriConstraintError` and of
+its refusal, are the text with each password written `***`, which is a reference still where the
+text was one. Past a password other than `***`, an index is no index into that `text`.
 
 ## Requirements
 

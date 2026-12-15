@@ -142,13 +142,13 @@ describe('a refused reference with a password', () => {
     },
   );
 
-  it('answers the refusal as data with the same index and detail, the text as given', () => {
+  it('answers the refusal as data with the same index and detail, the text masked', () => {
     const text = 'https://user:Zq7^Wv3Kx@example.com/';
     expect(text.indexOf('^')).toBe(16);
     expect(uriRefusal(text)).toStrictEqual({
       reason: 'CHARACTER',
       index: 16,
-      text,
+      text: 'https://user:***@example.com/',
       detail:
         "has a character at index 16 after the first ':' of the userinfo, which is not shown (RFC 3986 §3.2.1), which a URI may not hold in the userinfo",
     });
@@ -194,9 +194,40 @@ describe('a refused reference with a password', () => {
     expect(error.message).toBe(message);
   });
 
+  it.each(constraint)('an option refuses for %s and holds the text masked', (_name, parse) => {
+    const error = refusalOf(parse);
+    expect(error).toBeInstanceOf(IriConstraintError);
+    if (!(error instanceof IriConstraintError)) return;
+    if (error.iri !== undefined) holdsNoSecret(error.iri);
+    for (const value of Object.values(error)) holdsNoSecret(String(value));
+  });
+
+  it('holds the reference masked, a reference still, in an option refusal as data', () => {
+    const text = `http://u:${SECRET}@h/#f`;
+    const refusal = uriParser({ allowFragment: false }).refusal(text);
+    expect(refusal).toStrictEqual({ constraint: 'ALLOW_FRAGMENT', iri: 'http://u:***@h/#f' });
+    expect(parseUri('http://u:***@h/#f')).toBe('http://u:***@h/#f');
+    expect(parseIri('http://u:***@h/#f')).toBe('http://u:***@h/#f');
+  });
+
+  it('holds the text masked in a syntax error, its index counting in the text as given', () => {
+    const text = `https://u:${SECRET}@exa^mple.com/`;
+    const error = refusalOf(() => parseUri(text));
+    expect(error).toBeInstanceOf(IriSyntaxError);
+    if (!(error instanceof IriSyntaxError)) return;
+    expect(error.text).toBe('https://u:***@exa^mple.com/');
+    expect(error.index).toBe(text.indexOf('^'));
+    for (const value of Object.values(error)) holdsNoSecret(String(value));
+    expect(uriRefusal(text)).toMatchObject({ text: error.text });
+    expect(iriRefusal(text)).toMatchObject({ text: error.text });
+  });
+
   it('is masked where a caller makes the error', () => {
     const error = new IriConstraintError('ALLOW_FRAGMENT', `http://u:${SECRET}@h/#f`);
     expect(error.message).toBe('"http://u:***@h/#f" has a fragment, which is refused');
+    expect(error.iri).toBe('http://u:***@h/#f');
+    const syntax = new IriSyntaxError('URI', 'CHARACTER', 9, 'has it', `http://u:${SECRET}@h/`);
+    expect(syntax.text).toBe('http://u:***@h/');
   });
 });
 

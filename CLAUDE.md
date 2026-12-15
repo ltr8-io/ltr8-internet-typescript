@@ -256,11 +256,12 @@ Each is easy to break silently; the test that holds it is named.
 - **What a message quotes of a refused text is ltr8-unicode-units' quotation**, safe to log: at
   most 40 code points, escaped by its frozen set, and nothing of the text beyond its quotations but
   a character's `U+XXXX` name (`quoting.test.ts`, `refusal-message.test.ts`).
-- **A URI or IRI reference's message holds nothing of a userinfo's password**: it quotes the text
+- **A URI or IRI reference's refusal holds nothing of a userinfo's password**: it quotes the text
   with each password written `***`, found by the one lexical rule of `passwordSpans`
   (`src/password.ts`), so that a text refused before its authority, or no reference at all, is
   masked too; the detail names a character or an IP literal that meets a password by its index
-  alone; and every index still counts in the text as given. RFC 3986 section 3.2.1 deprecates the
+  alone; the `text` and `iri` an error or a refusal carries are masked by the same rule; and every
+  index still counts in the text as given. RFC 3986 section 3.2.1 deprecates the
   password, and a refusal is logged. Every other format quotes its text as it is
   (`password.test.ts`).
 - **Every case of the hub's suite runs and passes, but those of octets that are no UTF-8**, which

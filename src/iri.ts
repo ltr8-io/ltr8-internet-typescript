@@ -42,7 +42,7 @@ import {
   REFERENCE_LENGTHS,
   settledLengths,
 } from './length.js';
-import { meetsSpan, passwordSpans, type Span } from './password.js';
+import { maskPasswords, meetsSpan, passwordSpans, type Span } from './password.js';
 import { requireString } from './text.js';
 
 declare const iriBrand: unique symbol;
@@ -440,7 +440,7 @@ function syntaxRefusal(text: string, grammar: IriGrammar): IriSyntaxRefusal | un
     ? Object.freeze({
         reason: components.reason,
         index: components.index,
-        text,
+        text: maskPasswords(text),
         detail: detail(text, iri, components),
       })
     : undefined;
@@ -753,7 +753,7 @@ function referenceParser(grammar: IriGrammar, options: IriParserOptions): IriPar
       const broken = judge(text);
       return broken === undefined
         ? undefined
-        : Object.freeze({ constraint: broken, iri: text as Iri });
+        : Object.freeze({ constraint: broken, iri: maskPasswords(text) as Iri });
     },
     violation(iri: Iri): IriConstraint | undefined {
       requireString(iri, 'iri');
