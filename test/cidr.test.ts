@@ -25,6 +25,7 @@ import {
   type CidrNetwork,
   type CidrSyntaxReason,
 } from '../src/index.js';
+import { addressOctets } from '../src/address.js';
 
 function refusal(parse: () => unknown): CidrSyntaxError {
   try {
@@ -133,6 +134,15 @@ describe('a CIDR network', () => {
         expect(networkContains(network, low), `${network} holds ${low}`).toBe(true);
         expect(networkContains(network, high), `${network} holds ${high}`).toBe(true);
         expect(networkOverlaps(low, high), `${low} and ${high}`).toBe(false);
+        // The lower first: one bit longer, that bit clear in the lower and set in the upper.
+        expect(networkPrefixLength(low)).toBe(length + 1);
+        expect(networkPrefixLength(high)).toBe(length + 1);
+        const family = width === 32 ? 'IPV4' : 'IPV6';
+        const lowOctets = addressOctets(family, networkPrefix(low));
+        const bit = 0x80 >> (length & 7);
+        expect((lowOctets[length >> 3] ?? 0) & bit, String(low)).toBe(0);
+        lowOctets[length >> 3] = (lowOctets[length >> 3] ?? 0) | bit;
+        expect(addressOctets(family, networkPrefix(high)), String(high)).toEqual(lowOctets);
       }
     }
   });

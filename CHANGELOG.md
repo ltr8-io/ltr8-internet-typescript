@@ -6,7 +6,7 @@ port; its patch is this port's own.
 ## Unreleased
 
 **`networkHalves` halves the network's block** (ltr8-io/ltr8-internet#48): a prefix's host bits are
-cleared before it is split, as the Go and the Rust do, so `10.1.2.3/8` halves to `10.0.0.0/9` and
+cleared before it is split, as the Go, the Rust and the Python do, so `10.1.2.3/8` halves to `10.0.0.0/9` and
 `10.128.0.0/9`. It copied the prefix as written, so that `10.128.0.0/8` gave `10.128.0.0/9` twice. A
 network with no host bit halves as before.
 
