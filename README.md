@@ -103,28 +103,30 @@ refused by every network parser.
 | A mailbox read with `allowDotAtomDomain`          | 1,024   | 8,192   | code points of the text as it is written       |
 | Punycode, read or written                         | 256     | 256     | code points of the Punycode, never of its text |
 
-The limits are this library's and no standard's. A surrogate pair is one code point, and so is a
+The bounds are this library's and no standard's. A surrogate pair is one code point, and so is a
 surrogate standing alone. A parser takes a longer text:
 
 ```ts
 import { iriRefusal, uriParser } from '@ltr8/internet';
 
 const long = `https://example.com/?q=${'a'.repeat(10_000)}`;
-iriRefusal(long); // { constraint: 'MAX_LENGTH' }
+iriRefusal(long); // { constraint: 'MAX_LENGTH', bound: 8192 }
 uriParser({ maxLength: 16_384 }).isValid(long); // true
 ```
 
-A text longer than the greatest limit is for a reader of one's own.
+A text longer than the greatest bound is for a reader of one's own.
 
-A text past the limit is refused before any of it is read, so it may be of the format or not. It is
+A text past the bound is refused before any of it is read, so it may be of the format or not. It is
 refused for the constraint `MAX_LENGTH`: an `IriConstraintError`, a `UriTemplateConstraintError` or
-a `MailboxConstraintError`, whose message says
+a `MailboxConstraintError`, whose `bound` is the `maxLength` it was held to and whose message says
 `the text is longer than maxLength, 8192 code points`. A refusal tells it from a malformed text:
-`'constraint' in refusal`. `minLength` is optional, and refuses a shorter text as `MIN_LENGTH`.
+`'constraint' in refusal`. `minLength` is optional, and refuses a shorter text as `MIN_LENGTH`, its
+`bound` the `minLength`. No other constraint has a `bound`.
 
-No option changes Punycode's limit, so a longer text is refused as a malformed one is, with the
-reason `TOO_LONG`, and `encodePunycode` answers `undefined` for a text whose Punycode would be
-longer.
+No option moves Punycode's bound, so a longer text passes a limit, and is refused by a
+`PunycodeLimitError`, a `RangeError`, with the `limit` `TOO_LONG`, the `bound` 256 and the `index`
+0: `{ limit: 'TOO_LONG', bound: 256, index: 0 }` as data. `encodePunycode` answers `undefined` for
+a text whose Punycode would be longer.
 
 Every other format has the length its standard gives it and no option: a host name 63 octets a label
 and 253 in all, a mailbox without `allowDotAtomDomain` 64 octets before the `@` and a host name
@@ -192,21 +194,43 @@ expansion refused is a `UriTemplateExpansionError`, and no part of it is returne
 
 ## What it refuses
 
-A text not of a format is a `SyntaxError` of the library's: `InternetAddressSyntaxError`,
-`CidrSyntaxError`, `MacAddressSyntaxError`, `HostSyntaxError` for a host name and a host,
-`HostPortSyntaxError`, `IriSyntaxError`, `MailboxSyntaxError`, `UriTemplateSyntaxError` or
-`PunycodeSyntaxError`. It has a `reason` and, where the reason names a position, an `index` in
-UTF-16 units, as `String.prototype.at` takes it. A value that a parser's options refuse is a
-`RangeError` of the library's, `IriConstraintError` and its like, with the `constraint`; a text of
-a length they refuse is one too. A minor version may add a reason or a constraint; a caller that
-matches every one keeps a default case. The refusal functions answer the same as frozen data and
-make no error, and a `tryParse` and an `isValid` throw nothing on a supported runtime, whatever they
-are given.
+A refusal is of one of three kinds, by what its receiver must do:
+
+- **Syntax**, the text must change. A text not of a format is a `SyntaxError` of the library's:
+  `InternetAddressSyntaxError`, `CidrSyntaxError`, `MacAddressSyntaxError`, `HostSyntaxError` for a
+  host name and a host, `HostPortSyntaxError`, `IriSyntaxError`, `MailboxSyntaxError`,
+  `UriTemplateSyntaxError` or `PunycodeSyntaxError`. It has a `reason` and, where the reason names a
+  position, an `index` in UTF-16 units, as `String.prototype.at` takes it.
+- **A constraint**, an option moves it. A value that a parser's options refuse is a `RangeError` of
+  the library's, `IriConstraintError` and its like, with the `constraint`; a text of a length they
+  refuse is one too, and has the `bound` it was held to.
+- **A limit**, no option moves it, and the text is stored another way or read by another reader.
+  Punycode past 256 code points is a `PunycodeLimitError`, a `RangeError`, with the `limit`, its
+  `bound` and the `index`.
+
+Each family's kinds are one union, with a guard that stands for catching them all:
+
+| Union                        | Its kinds                                                      | Guard                          |
+| ---------------------------- | -------------------------------------------------------------- | ------------------------------ |
+| `InternetAddressParserError` | `InternetAddressSyntaxError`, `InternetAddressConstraintError` | `isInternetAddressParserError` |
+| `CidrNetworkParserError`     | `CidrSyntaxError`, `CidrConstraintError`                       | `isCidrNetworkParserError`     |
+| `HostParserError`            | `HostSyntaxError`, `HostNameConstraintError`                   | `isHostParserError`            |
+| `HostPortParserError`        | `HostPortSyntaxError`, `HostPortConstraintError`               | `isHostPortParserError`        |
+| `IriReferenceParserError`    | `IriSyntaxError`, `IriConstraintError`                         | `isIriReferenceParserError`    |
+| `MailboxParserError`         | `MailboxSyntaxError`, `MailboxConstraintError`                 | `isMailboxParserError`         |
+| `PunycodeParserError`        | `PunycodeSyntaxError`, `PunycodeLimitError`                    | `isPunycodeParserError`        |
+| `UriTemplateParserError`     | `UriTemplateSyntaxError`, `UriTemplateConstraintError`         | `isUriTemplateParserError`     |
+
+`instanceof` narrows over a union. An EUI has one kind, `MacAddressSyntaxError`, and no union, and a
+`UriTemplateExpansionError` refuses an expansion, not a text, and is in none. A minor version may add
+a reason, a constraint, a limit or a kind of refusal; a caller that matches every one keeps a default
+case. The refusal functions answer the same as frozen data and make no error, and a `tryParse` and
+an `isValid` throw nothing on a supported runtime, whatever they are given.
 
 A refusal holds nothing of the text, so it is safe to log whatever the text holds, a URI's userinfo
-and its password among it. Its message states the reason, the index and a limit; no message, field
+and its password among it. Its message states the reason, the index and a bound; no message, field
 or cause holds a character of the text, quoted, named `U+XXXX` or otherwise, nor the value read
-from it, and a constraint refusal holds the constraint alone. The `detail` of a `HostSyntaxError`
+from it, and a constraint refusal holds the constraint alone, and the bound of a length. The `detail` of a `HostSyntaxError`
 and of an `IriSyntaxError` and the `message` of an IDNA violation name a place by its index. A
 caller that shows the text quotes it itself, with `@ltr8/unicode-units`' `quote`, and masks what it
 must, as a password:
