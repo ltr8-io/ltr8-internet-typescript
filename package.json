@@ -22,7 +22,7 @@
     "uri-template",
     "rfc6570"
   ],
-  "homepage": "https://github.com/ltr8-io/ltr8-internet-typescript#readme",
+  "homepage": "https://ltr8.io/internet/typescript/",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/ltr8-io/ltr8-internet-typescript.git"

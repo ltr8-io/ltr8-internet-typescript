@@ -140,9 +140,9 @@ ASCII, a label not in Normalization Form C, a trailing dot and a last label that
 are refused. An ASCII letter is folded to lower case, and an A-label is read as the U-label it
 names, so a name has one value however it is written.
 
-A name beyond ASCII is judged by the runtime's version of Unicode. Each version adds characters, so a
-name that holds a new one is read by a runtime whose version has it and refused by an older one, as
-`CHARACTER_NOT_PERMITTED` where nothing else is wrong with it. `idnaUnicodeVersion()` answers the
+A name beyond ASCII is judged by the runtime's version of Unicode. Each version adds characters, so
+a name that holds a new one is read by a runtime whose version has it and refused by an older one,
+as `CHARACTER_NOT_PERMITTED` where nothing else is wrong with it. `idnaUnicodeVersion()` answers the
 version, as `17.0`, or the newest that the installed `@ltr8/unicode-identifier` knows where the
 runtime's is newer.
 
@@ -222,18 +222,18 @@ Each family's kinds are one union, with a guard that stands for catching them al
 | `UriTemplateParserError`     | `UriTemplateSyntaxError`, `UriTemplateConstraintError`         | `isUriTemplateParserError`     |
 
 `instanceof` narrows over a union. An EUI has one kind, `MacAddressSyntaxError`, and no union, and a
-`UriTemplateExpansionError` refuses an expansion, not a text, and is in none. A minor version may add
-a reason, a constraint, a limit or a kind of refusal; a caller that matches every one keeps a default
-case. The refusal functions answer the same as frozen data and make no error, and a `tryParse` and
-an `isValid` throw nothing on a supported runtime, whatever they are given.
+`UriTemplateExpansionError` refuses an expansion, not a text, and is in none. A minor version may
+add a reason, a constraint, a limit or a kind of refusal; a caller that matches every one keeps a
+default case. The refusal functions answer the same as frozen data and make no error, and a
+`tryParse` and an `isValid` throw nothing on a supported runtime, whatever they are given.
 
 A refusal holds nothing of the text, so it is safe to log whatever the text holds, a URI's userinfo
 and its password among it. Its message states the reason, the index and a bound; no message, field
 or cause holds a character of the text, quoted, named `U+XXXX` or otherwise, nor the value read
-from it, and a constraint refusal holds the constraint alone, and the bound of a length. The `detail` of a `HostSyntaxError`
-and of an `IriSyntaxError` and the `message` of an IDNA violation name a place by its index. A
-caller that shows the text quotes it itself, with `@ltr8/unicode-units`' `quote`, and masks what it
-must, as a password:
+from it, and a constraint refusal holds the constraint alone, and the bound of a length. The
+`detail` of a `HostSyntaxError` and of an `IriSyntaxError` and the `message` of an IDNA violation
+name a place by its index. A caller that shows the text quotes it itself, with
+`@ltr8/unicode-units`' `quote`, and masks what it must, as a password:
 
 ```ts
 import { quote } from '@ltr8/unicode-units';
