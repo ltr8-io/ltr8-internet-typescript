@@ -243,8 +243,18 @@ Each is easy to break silently; the test that holds it is named.
 - **A text of a length the options refuse is refused before any of it is read**, as a constraint and
   with no value: a reference, a URI Template, and a mailbox with `allowDotAtomDomain`. A length
   counts code points, a lone surrogate one, so that every port refuses the same texts, and by
-  default is at most 8,192, and 1,024 of a mailbox. Punycode is held to 256 code points, read and
-  written, for the reason `TOO_LONG` (`length.test.ts`, `idna.test.ts`).
+  default is at most 8,192, and 1,024 of a mailbox. The constraint carries the figure the length
+  was held to as its `bound`, and no other constraint has one. Punycode is held to 256 code points,
+  read and written, a limit no option moves: a read past it throws a `PunycodeLimitError` of
+  `limit` `TOO_LONG`, `bound` 256 and `index` 0, and `encodePunycode` answers `undefined`
+  (`length.test.ts`, `idna.test.ts`, `kinds.test.ts`).
+- **A refusal is of three kinds, by what its receiver must do**: a syntax error, the text must
+  change; a constraint, an option moves it; a limit, nothing moves it. Each family that shares a
+  syntax error is one union, `...ParserError`, whose guard, `is...ParserError`, is true of each of
+  its kinds and of nothing else; the EUIs have one kind and no union, and
+  `UriTemplateExpansionError` is in none (`kinds.test.ts`). The hub test maps the README's list of
+  limits onto the limit kind, so a case refused with a reason the list names must be answered by
+  it (`test/hub/internet.test.ts`).
 - **Every other option is judged after the text, in one order**, and options that admit nothing make
   no parser (`parsers.test.ts`, `hostPort.test.ts`).
 - **A configured network parser always judges host bits, and a plain read never does**

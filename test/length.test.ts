@@ -138,18 +138,21 @@ describe.each(FORMATS)('the length of $name', (format) => {
   const ofLength = (length: number): string =>
     around[0] + 'a'.repeat(length - around[0].length - around[1].length) + around[1];
 
-  /** Holds each read to refusing `text` for `constraint`, with no value and no index. */
-  function expectRefused(reads: Reads, text: string, constraint: string): void {
+  /**
+   * Holds each read to refusing `text` for `constraint`, with no value and no index, and the
+   * figure the length was held to as its `bound`.
+   */
+  function expectRefused(reads: Reads, text: string, constraint: string, bound: number): void {
     const answered = reads.refusal(text);
-    expect(answered).toStrictEqual({ constraint });
+    expect(answered).toStrictEqual({ constraint, bound });
     expect(Object.isFrozen(answered)).toBe(true);
     expect(reads.tryParse(text)).toBeUndefined();
     expect(reads.isValid(text)).toBe(false);
     const error = thrownBy(() => reads.parse(text));
     expect(error).toBeInstanceOf(format.constraint);
     expect(error).toBeInstanceOf(RangeError);
-    expect(error).toMatchObject({ name: format.constraint.name, constraint });
-    expect(Object.keys(error as object).sort()).toEqual(['constraint', 'name']);
+    expect(error).toMatchObject({ name: format.constraint.name, constraint, bound });
+    expect(Object.keys(error as object).sort()).toEqual(['bound', 'constraint', 'name']);
   }
 
   it('is at most the usual where no other is given', () => {
@@ -161,7 +164,7 @@ describe.each(FORMATS)('the length of $name', (format) => {
       expect(reads.isValid(ofLength(usual))).toBe(true);
       expect(reads.tryParse(ofLength(usual))).toBeDefined();
       for (const text of [ofLength(usual + 1), malformed.repeat(usual + 1), ofLength(1 << 20)]) {
-        expectRefused(reads, text, 'MAX_LENGTH');
+        expectRefused(reads, text, 'MAX_LENGTH', usual);
       }
       expect(thrownBy(() => reads.parse(malformed.repeat(usual)))).toBeInstanceOf(format.syntax);
     }
@@ -172,18 +175,18 @@ describe.each(FORMATS)('the length of $name', (format) => {
   it('is raised to the greatest, and no further', () => {
     const parser = format.parser({ maxLength: most });
     expect(parser.isValid(ofLength(most))).toBe(true);
-    expectRefused(parser, ofLength(most + 1), 'MAX_LENGTH');
+    expectRefused(parser, ofLength(most + 1), 'MAX_LENGTH', most);
   });
 
   it('is at least the least given, judged first', () => {
     const parser = format.parser({ minLength: 4, maxLength: 5 });
     expect(parser.options).toMatchObject({ minLength: 4, maxLength: 5 });
     for (const text of ['', ofLength(3), malformed]) {
-      expectRefused(parser, text, 'MIN_LENGTH');
+      expectRefused(parser, text, 'MIN_LENGTH', 4);
     }
     expect(parser.isValid(ofLength(4))).toBe(true);
     expect(parser.isValid(ofLength(5))).toBe(true);
-    expectRefused(parser, ofLength(6), 'MAX_LENGTH');
+    expectRefused(parser, ofLength(6), 'MAX_LENGTH', 5);
     expect(parser.refusal(malformed.repeat(4))).toHaveProperty('reason');
   });
 
@@ -211,9 +214,9 @@ describe.each(FORMATS)('the length of $name', (format) => {
       const at = format.parser({ minLength: length, maxLength: length }).refusal(text);
       expect(at ?? { reason: 'none' }, said).toHaveProperty('reason');
       if (length > least) {
-        expectRefused(format.parser({ maxLength: length - 1 }), text, 'MAX_LENGTH');
+        expectRefused(format.parser({ maxLength: length - 1 }), text, 'MAX_LENGTH', length - 1);
       }
-      expectRefused(format.parser({ minLength: length + 1 }), text, 'MIN_LENGTH');
+      expectRefused(format.parser({ minLength: length + 1 }), text, 'MIN_LENGTH', length + 1);
     }
   });
 
@@ -225,8 +228,8 @@ describe.each(FORMATS)('the length of $name', (format) => {
         'reason',
       );
     }
-    expectRefused(format.parser({ maxLength: 4 }), wide, 'MAX_LENGTH');
-    expectRefused(format.parser({ minLength: 6 }), wide, 'MIN_LENGTH');
+    expectRefused(format.parser({ maxLength: 4 }), wide, 'MAX_LENGTH', 4);
+    expectRefused(format.parser({ minLength: 6 }), wide, 'MIN_LENGTH', 6);
   });
 
   it('makes no parser where it is no integer of its range', () => {
@@ -276,12 +279,12 @@ describe.each(FORMATS)('the length of $name', (format) => {
 describe('a length beside the other options', () => {
   it('is judged before them, and no value is judged by it', () => {
     const references = iriParser({ maxLength: 8, allowRelative: false, allowFragment: false });
-    expect(references.refusal('a/b#cdefg')).toStrictEqual({ constraint: 'MAX_LENGTH' });
+    expect(references.refusal('a/b#cdefg')).toStrictEqual({ constraint: 'MAX_LENGTH', bound: 8 });
     expect(references.refusal('a/b#cdef')).toStrictEqual({ constraint: 'ALLOW_RELATIVE' });
     expect(references.violation(parseIri('https://example.com/a'))).toBeUndefined();
 
     const templates = uriTemplateParser({ maxLength: 4, maxLevel: 1 });
-    expect(templates.refusal('{+ab}')).toStrictEqual({ constraint: 'MAX_LENGTH' });
+    expect(templates.refusal('{+ab}')).toStrictEqual({ constraint: 'MAX_LENGTH', bound: 4 });
     expect(templates.refusal('{+a}')).toStrictEqual({ constraint: 'MAX_LEVEL' });
     expect(templates.violation(parseUriTemplate('/{abcdef}'))).toBeUndefined();
   });
@@ -303,12 +306,15 @@ describe('a length beside the other options', () => {
   it('may be 0 of a reference and of a template, of which the empty text is one', () => {
     expect(uriParser({ maxLength: 0 }).parse('')).toBe('');
     expect(uriTemplateParser({ maxLength: 0 }).isValid('')).toBe(true);
-    expect(uriParser({ maxLength: 0 }).refusal('a')).toStrictEqual({ constraint: 'MAX_LENGTH' });
+    expect(uriParser({ maxLength: 0 }).refusal('a')).toStrictEqual({
+      constraint: 'MAX_LENGTH',
+      bound: 0,
+    });
   });
 });
 
 describe('a text of more UTF-8 bytes than code points', () => {
-  it('is read to the limit in code points, and refused past it', () => {
+  it('is read to the bound in code points, and refused past it', () => {
     const astral = '\u{1F600}';
     for (const [plain, refusal, text] of [
       [parseIri, iriRefusal, 'é'.repeat(8192)],
@@ -316,13 +322,14 @@ describe('a text of more UTF-8 bytes than code points', () => {
       [(t: string) => parseUriTemplate(t).text, uriTemplateRefusal, astral.repeat(8192)],
     ] as const) {
       expect(plain(text)).toBe(text);
-      expect(refusal(`${text}a`)).toStrictEqual({ constraint: 'MAX_LENGTH' });
+      expect(refusal(`${text}a`)).toStrictEqual({ constraint: 'MAX_LENGTH', bound: 8192 });
     }
     expect(iriParser({ maxLength: 65_536 }).parse(astral.repeat(65_536))).toHaveLength(131_072);
     const mailboxes = mailboxParser({ allowDotAtomDomain: true, allowInternationalized: true });
     expect(mailboxes.parse(`${'é'.repeat(1020)}@b.c`)).toHaveLength(1024);
     expect(mailboxes.refusal(`${'é'.repeat(1021)}@b.c`)).toStrictEqual({
       constraint: 'MAX_LENGTH',
+      bound: 1024,
     });
   });
 });

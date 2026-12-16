@@ -5,6 +5,28 @@ port; its patch is this port's own.
 
 ## Unreleased
 
+**A limit is a kind of refusal of its own**, beside syntax and a constraint (ltr8-io-standards
+`docs/limits.md`): syntax, the text must change; a constraint, an option moves it; a limit, no
+option moves it. What a caller sees:
+
+- Punycode past 256 code points is refused by a new `PunycodeLimitError`, a `RangeError`, with
+  `limit` `'TOO_LONG'`, `bound` 256 and `index` 0, and `punycodeRefusal` answers
+  `PunycodeLimitRefusal`, `{ limit, bound, index }`, a member of the new `PunycodeRefusal`. It was
+  a `PunycodeSyntaxError` of the reason `TOO_LONG`, which is no longer a `PunycodeSyntaxReason`. A
+  host name never reaches it: a label past 63 octets is `LABEL_TOO_LONG` first. `encodePunycode`
+  answers `undefined` past it, as before.
+- A constraint on a length, `MIN_LENGTH` or `MAX_LENGTH`, carries the figure the text was held to
+  as `bound`: on `IriConstraintError`, `MailboxConstraintError` and `UriTemplateConstraintError`,
+  and on their refusals as data, `{ constraint: 'MAX_LENGTH', bound: 8192 }`. Every other
+  constraint has no `bound` property. The constructors of the three take the bound.
+- Each family that shares a syntax error is a union with a guard, which stands for catching every
+  refusal of its parse: `InternetAddressParserError`, `CidrNetworkParserError`, `HostParserError`,
+  `HostPortParserError`, `IriReferenceParserError`, `MailboxParserError`, `PunycodeParserError`
+  and `UriTemplateParserError`, with `isInternetAddressParserError` and the like. The EUIs have one
+  kind and no union, and `UriTemplateExpansionError` is in none.
+- A minor version may add a kind of refusal, as it may add a reason or a constraint: a caller that
+  matches every kind keeps a default case.
+
 **A refusal holds nothing of the input** (ltr8-io/ltr8-internet#49), so that it is safe to log. What
 breaks, beside the builds before it:
 
