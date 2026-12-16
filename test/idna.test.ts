@@ -14,7 +14,9 @@ import {
   idnaProperty,
   idnaUnicodeVersion,
   parsePunycode,
+  isPunycodeParserError,
   punycodeRefusal,
+  PunycodeLimitError,
   PunycodeSyntaxError,
   type IdnaProperty,
   type IdnaRule,
@@ -80,10 +82,6 @@ describe('Punycode (RFC 3492)', () => {
       ['bcher-kv', 'TRUNCATED', 8],
       ['99999999999999', 'OVERFLOW', 0],
       ['a-qo7g', 'CODE_POINT', 2],
-      ['a'.repeat(257), 'TOO_LONG', 0],
-      // A length is of code points, whatever their UTF-8, judged before any character.
-      ['é'.repeat(257), 'TOO_LONG', 0],
-      ['\u{1F600}'.repeat(257), 'TOO_LONG', 0],
     ];
     for (const [text, reason, index] of cases) {
       const refusal = punycodeRefusal(text);
@@ -98,9 +96,63 @@ describe('Punycode (RFC 3492)', () => {
       }
       expect(thrown).toBeInstanceOf(PunycodeSyntaxError);
       expect(thrown).toMatchObject({ reason, index });
+      expect(isPunycodeParserError(thrown)).toBe(true);
     }
     expect(punycodeRefusal('bcher-kva')).toBeUndefined();
     expect(parsePunycode('bcher-kva')).toBe('bücher');
+  });
+
+  it('refuses a text past 256 code points as a limit, before any of it is read', () => {
+    // A length is of code points, whatever their UTF-8, judged before any character: a text
+    // that is no Punycode at all is refused for its length.
+    for (const text of [
+      'a'.repeat(257),
+      'é'.repeat(257),
+      '\u{1F600}'.repeat(257),
+      '!'.repeat(300),
+    ]) {
+      const refusal = punycodeRefusal(text);
+      expect(refusal).toStrictEqual({ limit: 'TOO_LONG', bound: 256, index: 0 });
+      expect(Object.isFrozen(refusal)).toBe(true);
+      expect(decodePunycode(text)).toBeUndefined();
+      let thrown: unknown;
+      try {
+        parsePunycode(text);
+      } catch (error) {
+        thrown = error;
+      }
+      expect(thrown).toBeInstanceOf(PunycodeLimitError);
+      expect(thrown).toBeInstanceOf(RangeError);
+      expect(thrown).not.toBeInstanceOf(SyntaxError);
+      expect(thrown).toMatchObject({
+        name: 'PunycodeLimitError',
+        limit: 'TOO_LONG',
+        bound: 256,
+        index: 0,
+      });
+      expect(isPunycodeParserError(thrown)).toBe(true);
+      expect((thrown as Error).message).toBe(
+        'Punycode past its limit: more than 256 code points at index 0',
+      );
+    }
+    // 256 code points are within it, as two units each.
+    expect(punycodeRefusal('\u{1F600}'.repeat(256))).not.toHaveProperty('limit');
+  });
+
+  it('has one guard for both kinds, and for nothing else', () => {
+    expect(isPunycodeParserError(new PunycodeSyntaxError('DIGIT', 0))).toBe(true);
+    expect(isPunycodeParserError(new PunycodeLimitError('TOO_LONG', 256, 0))).toBe(true);
+    for (const other of [
+      new Error('x'),
+      new RangeError('x'),
+      new SyntaxError('x'),
+      undefined,
+      null,
+      'PunycodeSyntaxError',
+      { limit: 'TOO_LONG', bound: 256, index: 0 },
+    ]) {
+      expect(isPunycodeParserError(other)).toBe(false);
+    }
   });
 
   it('reads and writes 256 code points, and no more', () => {

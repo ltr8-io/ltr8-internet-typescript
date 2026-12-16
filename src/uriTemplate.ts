@@ -26,13 +26,7 @@ import {
   type UriTemplateSyntaxReason,
   type UriTemplateSyntaxRefusal,
 } from './errors.js';
-import {
-  brokenLength,
-  lengthLimit,
-  lengthViolations,
-  REFERENCE_LENGTHS,
-  settledLengths,
-} from './length.js';
+import { lengthRefusal, lengthViolations, REFERENCE_LENGTHS, settledLengths } from './length.js';
 import { requireString } from './text.js';
 
 /** A level of RFC 6570 section 1.2: what a template's expressions need of a processor. */
@@ -722,7 +716,7 @@ export function uriTemplateParser(options: UriTemplateParserOptions = {}): UriTe
 
   /** The template `text` is, or `undefined` for any refusal of it. */
   function admitted(text: string): Read | undefined {
-    if (typeof text !== 'string' || brokenLength(text, lengths) !== undefined) return undefined;
+    if (typeof text !== 'string' || lengthRefusal(text, lengths) !== undefined) return undefined;
     const read = readTemplate(text);
     return isFault(read) || judge(read.level) !== undefined ? undefined : read;
   }
@@ -730,9 +724,9 @@ export function uriTemplateParser(options: UriTemplateParserOptions = {}): UriTe
   return Object.freeze({
     parse(text: string): UriTemplate {
       requireString(text);
-      const length = brokenLength(text, lengths);
+      const length = lengthRefusal(text, lengths);
       if (length !== undefined) {
-        throw new UriTemplateConstraintError(length, lengthLimit(length, lengths));
+        throw new UriTemplateConstraintError(length.constraint, length.bound);
       }
       const read = readTemplate(text);
       if (isFault(read)) {
@@ -753,8 +747,8 @@ export function uriTemplateParser(options: UriTemplateParserOptions = {}): UriTe
     },
     refusal(text: string): UriTemplateRefusal | undefined {
       requireString(text);
-      const length = brokenLength(text, lengths);
-      if (length !== undefined) return Object.freeze({ constraint: length });
+      const length = lengthRefusal(text, lengths);
+      if (length !== undefined) return length;
       const read = readTemplate(text);
       if (isFault(read)) return syntaxRefusal(read);
       const broken = judge(read.level);

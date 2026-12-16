@@ -147,6 +147,16 @@ describe('the surface of the library', () => {
         'MailboxConstraintError',
         'MailboxSyntaxError',
         'PunycodeSyntaxError',
+        'PunycodeLimitError',
+        // Each family's refusals, of every kind.
+        'isInternetAddressParserError',
+        'isCidrNetworkParserError',
+        'isHostParserError',
+        'isHostPortParserError',
+        'isIriReferenceParserError',
+        'isMailboxParserError',
+        'isPunycodeParserError',
+        'isUriTemplateParserError',
       ].sort(),
     );
   });

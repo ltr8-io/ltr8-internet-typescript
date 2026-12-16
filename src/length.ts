@@ -93,23 +93,31 @@ export function settledLengths(
     : { minLength: minLength + 0, maxLength: most };
 }
 
-/** The first length `text` is not of, or `undefined`. */
-export function brokenLength(
-  text: string,
-  { minLength, maxLength }: Lengths,
-): LengthConstraint | undefined {
-  if (minLength !== undefined && isShorterThanCodePoints(text, minLength)) return 'MIN_LENGTH';
-  return isLongerThanCodePoints(text, maxLength) ? 'MAX_LENGTH' : undefined;
+/**
+ * A text's length refused, as data: the constraint, and the figure the text was held to, in code
+ * points.
+ */
+export interface LengthRefusal {
+  readonly constraint: LengthConstraint;
+  readonly bound: number;
 }
 
-/** The limit a constraint on a length is of. */
-export function lengthLimit(constraint: LengthConstraint, lengths: Lengths): number | undefined {
-  return constraint === 'MIN_LENGTH' ? lengths.minLength : lengths.maxLength;
+/** The first length `text` is not of, frozen, or `undefined`. */
+export function lengthRefusal(
+  text: string,
+  { minLength, maxLength }: Lengths,
+): LengthRefusal | undefined {
+  if (minLength !== undefined && isShorterThanCodePoints(text, minLength)) {
+    return Object.freeze({ constraint: 'MIN_LENGTH', bound: minLength });
+  }
+  return isLongerThanCodePoints(text, maxLength)
+    ? Object.freeze({ constraint: 'MAX_LENGTH', bound: maxLength })
+    : undefined;
 }
 
 /** What a text refused for a length is, in words, after the text itself. */
-export function brokenLengthText(constraint: LengthConstraint, limit: number | undefined): string {
+export function brokenLengthText(constraint: LengthConstraint, bound: number | undefined): string {
   const said =
     constraint === 'MIN_LENGTH' ? 'is shorter than minLength' : 'is longer than maxLength';
-  return limit === undefined ? said : `${said}, ${String(limit)} code points`;
+  return bound === undefined ? said : `${said}, ${String(bound)} code points`;
 }

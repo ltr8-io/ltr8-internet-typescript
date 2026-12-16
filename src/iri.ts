@@ -35,8 +35,8 @@ import {
 import type { OptionViolation } from './addressParser.js';
 import { charCount } from './idna.js';
 import {
-  brokenLength,
-  lengthLimit,
+  type LengthConstraint,
+  lengthRefusal,
   lengthViolations,
   REFERENCE_LENGTHS,
   settledLengths,
@@ -668,7 +668,7 @@ function referenceParser(grammar: IriGrammar, options: IriParserOptions): IriPar
   const allowRelative = flag(options.allowRelative, 'allowRelative');
   const allowFragment = flag(options.allowFragment, 'allowFragment');
 
-  function judge(iri: string): IriConstraint | undefined {
+  function judge(iri: string): Exclude<IriConstraint, LengthConstraint> | undefined {
     // No scheme is looked for where no option asks for one, as of the functions with no options.
     if (!allowRelative || folded !== undefined) {
       const scheme = schemeOf(iri);
@@ -686,7 +686,7 @@ function referenceParser(grammar: IriGrammar, options: IriParserOptions): IriPar
   function isValid(text: string): boolean {
     return (
       typeof text === 'string' &&
-      brokenLength(text, lengths) === undefined &&
+      lengthRefusal(text, lengths) === undefined &&
       !isIriFault(read(text, grammar === 'IRI')) &&
       judge(text) === undefined
     );
@@ -695,9 +695,9 @@ function referenceParser(grammar: IriGrammar, options: IriParserOptions): IriPar
   return Object.freeze({
     parse(text: string): Iri {
       requireString(text);
-      const length = brokenLength(text, lengths);
+      const length = lengthRefusal(text, lengths);
       if (length !== undefined) {
-        throw new IriConstraintError(length, lengthLimit(length, lengths));
+        throw new IriConstraintError(length.constraint, length.bound);
       }
       const refused = syntaxRefusal(text, grammar);
       if (refused !== undefined) {
@@ -716,9 +716,9 @@ function referenceParser(grammar: IriGrammar, options: IriParserOptions): IriPar
     isValid,
     refusal(text: string): IriRefusal | undefined {
       requireString(text);
-      const length = brokenLength(text, lengths);
+      const length = lengthRefusal(text, lengths);
       if (length !== undefined) {
-        return Object.freeze({ constraint: length });
+        return length;
       }
       const syntax = syntaxRefusal(text, grammar);
       if (syntax !== undefined) {

@@ -51,6 +51,7 @@ import {
   parseUri,
   parseUriTemplate,
   punycodeRefusal,
+  PunycodeLimitError,
   PunycodeSyntaxError,
   UriTemplateConstraintError,
   UriTemplateExpansionError,
@@ -64,7 +65,7 @@ import {
 /**
  * A refusal holds nothing of the input: no character of it, quoted, named `U+XXXX` or otherwise,
  * no field of the text or of a value read from it, and no host's error as its cause. What it says
- * is its reason, its index and a limit, and a caller that would show the input has it.
+ * is its reason, its index and a bound, and a caller that would show the input has it.
  */
 
 /** Letters and digits together, which no word of a message holds three of in a row. */
@@ -87,6 +88,7 @@ const LIBRARY = [
   MacAddressSyntaxError,
   MailboxConstraintError,
   MailboxSyntaxError,
+  PunycodeLimitError,
   PunycodeSyntaxError,
   UriTemplateConstraintError,
   UriTemplateExpansionError,
@@ -154,9 +156,16 @@ function expectErrorHoldsNothing(error: Error, text: string): void {
   }
 }
 
-/** The keys a refusal as data has: its reason, its index where it names one, and what else it holds. */
+/**
+ * The keys a refusal as data has: its reason, its index where it names one, and what else it holds;
+ * a constraint and, of a length alone, its bound; or a limit, its bound and its index.
+ */
 function expectedKeys(refusal: object, also: readonly string[]): string[] {
-  if ('constraint' in refusal) return ['constraint'];
+  if ('constraint' in refusal) {
+    const length = refusal.constraint === 'MIN_LENGTH' || refusal.constraint === 'MAX_LENGTH';
+    return length ? ['bound', 'constraint'] : ['constraint'];
+  }
+  if ('limit' in refusal) return ['bound', 'index', 'limit'];
   return [
     'reason',
     ...('index' in refusal ? ['index'] : []),
@@ -556,7 +565,13 @@ describe('a refusal holds nothing of the input', () => {
       ).toBe(true);
       expectErrorHoldsNothing(error, text);
       refusedFor.add(
-        String('constraint' in error ? error.constraint : Reflect.get(error, 'reason')),
+        String(
+          'constraint' in error
+            ? error.constraint
+            : 'limit' in error
+              ? error.limit
+              : Reflect.get(error, 'reason'),
+        ),
       );
 
       const data = read.refusal?.(text);

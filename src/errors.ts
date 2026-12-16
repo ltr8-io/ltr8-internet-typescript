@@ -1,20 +1,32 @@
 /**
- * The refusals of every format: a `...SyntaxError` for text that is not of the form, carrying a
- * `reason` and an `index` that are the same in every port of this library, and a
- * `...ConstraintError` for a value of the form that a configured parser's options refuse, carrying
- * the `constraint`: the option's name in upper snake case (`ALLOW_IDN` for `allowIdn`), or the
- * rule's where the parser holds every value to one no option sets. A message is for reading and
- * may change.
+ * The refusals of every format, of three kinds, each by what its receiver must do:
+ *
+ * - a `...SyntaxError`, a `SyntaxError`, for text that is not of the form, which must change. It
+ *   carries a `reason` and an `index` that are the same in every port of this library.
+ * - a `...ConstraintError`, a `RangeError`, for a text or a value of the form that a configured
+ *   parser's options refuse, which an option moves. It carries the `constraint`: the option's name
+ *   in upper snake case (`ALLOW_IDN` for `allowIdn`), or the rule's where the parser holds every
+ *   value to one no option sets; and, for a length, the `bound` the text was held to.
+ * - a `...LimitError`, a `RangeError`, for a text past a bound of the library's own that no option
+ *   moves, which is stored another way or read by another reader. It carries the `limit`, its
+ *   `bound` and its `index`. Punycode alone has one.
+ *
+ * Each family of refusals that shares a syntax error is a union, `...ParserError`, with a guard,
+ * `is...ParserError`, which stands for catching every refusal of its parse: `instanceof` narrows
+ * over the union, and a minor version may add a kind of refusal, as it may add a reason, so a
+ * caller that matches every kind keeps a default case. The EUIs have one kind, and no union.
+ * `UriTemplateExpansionError` refuses an expansion, not a text, and is in none. A message is for
+ * reading and may change.
  *
  * **A refusal holds nothing of the input**, as every `ltr8-*` library's does, so that it is safe
- * to log: its message states the reason, the index and a limit, and no message, field or cause
+ * to log: its message states the reason, the index and a bound, and no message, field or cause
  * holds a character of the text, in any form, nor a value read from it. A caller that shows its
  * text quotes it itself, with ltr8-unicode-units' `quote`.
  *
- * Beside each error is the same refusal as data, a `...SyntaxRefusal` or a
- * `...ConstraintRefusal`: what a `...Refusal` function and a parser's `refusal` answer, frozen,
- * holding every field its error states and no message. `'reason' in refusal` tells the two
- * apart.
+ * Beside each error is the same refusal as data, a `...SyntaxRefusal`, a `...ConstraintRefusal`
+ * or a `...LimitRefusal`: what a `...Refusal` function and a parser's `refusal` answer, frozen,
+ * holding every field its error states and no message. `'reason' in refusal`, `'constraint' in
+ * refusal` and `'limit' in refusal` tell them apart.
  */
 
 import type { IdnaViolation } from './idna.js';
@@ -155,6 +167,21 @@ export class InternetAddressConstraintError extends RangeError {
 }
 
 /**
+ * Every refusal of an address read: an {@link InternetAddressSyntaxError} or an
+ * {@link InternetAddressConstraintError}. A minor version may add a kind; a caller that matches
+ * every kind keeps a default case.
+ */
+export type InternetAddressParserError =
+  InternetAddressSyntaxError | InternetAddressConstraintError;
+
+/** Whether `error` is a refusal of an address read, of any kind: what catching them all is. */
+export function isInternetAddressParserError(error: unknown): error is InternetAddressParserError {
+  return (
+    error instanceof InternetAddressSyntaxError || error instanceof InternetAddressConstraintError
+  );
+}
+
+/**
  * What was wrong with a text refused as a CIDR network, in the order the parts are judged: the
  * `/`, the prefix length after it, then the address before it. So a prefix length longer than the
  * family's address is reported as that whatever the address holds.
@@ -285,6 +312,17 @@ export class CidrConstraintError extends RangeError {
 }
 
 /**
+ * Every refusal of a network read: a {@link CidrSyntaxError} or a {@link CidrConstraintError}. A
+ * minor version may add a kind; a caller that matches every kind keeps a default case.
+ */
+export type CidrNetworkParserError = CidrSyntaxError | CidrConstraintError;
+
+/** Whether `error` is a refusal of a network read, of any kind: what catching them all is. */
+export function isCidrNetworkParserError(error: unknown): error is CidrNetworkParserError {
+  return error instanceof CidrSyntaxError || error instanceof CidrConstraintError;
+}
+
+/**
  * What was wrong with a text refused as an EUI-48 or EUI-64 address. Each character up to the
  * form's length, 17 for EUI-48 and 23 for EUI-64, is judged from the left before the length, so a
  * refusal is the first character out of place, or the length where every one up to the form's
@@ -344,12 +382,10 @@ export class MacAddressSyntaxError extends SyntaxError {
 }
 
 /**
- * What was wrong with a text refused as Punycode (RFC 3492, with IDNA's parameters): its length
- * first, and then, read from the left, the basic code points before the last `-` and each integer's
- * digits.
+ * What was wrong with a text refused as Punycode (RFC 3492, with IDNA's parameters), read from the
+ * left: the basic code points before the last `-`, then each integer's digits. A text past the
+ * library's limit is refused before any of it is read, by a {@link PunycodeLimitError}.
  *
- * - `TOO_LONG`: the text is more than 256 code points. The limit is the library's own, and no
- *   option changes it. The index is 0.
  * - `NOT_BASIC`: a character beyond ASCII before the last `-`. The index is that character.
  * - `DIGIT`: after the last `-`, or anywhere in a text with none, a character that is no base-36
  *   digit. A text whose only `-` is its first reads it as a digit. The index is that character.
@@ -362,8 +398,7 @@ export class MacAddressSyntaxError extends SyntaxError {
  *
  * A minor version may add a reason; a caller that matches every reason keeps a default case.
  */
-export type PunycodeSyntaxReason =
-  'TOO_LONG' | 'NOT_BASIC' | 'DIGIT' | 'TRUNCATED' | 'OVERFLOW' | 'CODE_POINT';
+export type PunycodeSyntaxReason = 'NOT_BASIC' | 'DIGIT' | 'TRUNCATED' | 'OVERFLOW' | 'CODE_POINT';
 
 /**
  * Why and where a text is not Punycode, as data: what `punycodeRefusal` answers and a
@@ -377,7 +412,6 @@ export interface PunycodeSyntaxRefusal {
 }
 
 const PUNYCODE_MESSAGES: Readonly<Record<PunycodeSyntaxReason, string>> = Object.freeze({
-  TOO_LONG: 'more than 256 code points',
   NOT_BASIC: 'a character beyond ASCII before the last hyphen',
   DIGIT: 'a character that is no base-36 digit',
   TRUNCATED: 'the text ends inside an integer',
@@ -400,6 +434,77 @@ export class PunycodeSyntaxError extends SyntaxError {
     this.reason = reason;
     this.index = index;
   }
+}
+
+/**
+ * The limit a text of Punycode passed, which no option moves:
+ *
+ * - `TOO_LONG`: Punycode read, or written, has at most 256 code points, the library's own bound,
+ *   where RFC 3492 sets none. A text past it is refused before any of it is read, and
+ *   `encodePunycode` answers `undefined` for a text whose Punycode would pass it.
+ *
+ * A minor version may add a limit; a caller that matches every limit keeps a default case.
+ */
+export type PunycodeLimit = 'TOO_LONG';
+
+/**
+ * Which limit a text read as Punycode passed, its bound and where, as data: what `punycodeRefusal`
+ * answers and a {@link PunycodeLimitError} states.
+ */
+export interface PunycodeLimitRefusal {
+  /** The limit the text passed. */
+  readonly limit: PunycodeLimit;
+  /** The limit's figure: for `TOO_LONG`, 256, in code points. */
+  readonly bound: number;
+  /**
+   * The index, in UTF-16 units from 0, where the read passes the limit: 0, since a text past it
+   * is refused before any of it is read.
+   */
+  readonly index: number;
+}
+
+/**
+ * Thrown when a text read as Punycode passes a limit of the library's own, which no option moves:
+ * it is stored another way, or read by another reader.
+ */
+export class PunycodeLimitError extends RangeError {
+  override readonly name = 'PunycodeLimitError';
+
+  /** The limit the text passed. */
+  readonly limit: PunycodeLimit;
+
+  /** The limit's figure: for `TOO_LONG`, 256, in code points. */
+  readonly bound: number;
+
+  /**
+   * The index, in UTF-16 units from 0, where the read passes the limit: 0, since a text past it
+   * is refused before any of it is read.
+   */
+  readonly index: number;
+
+  constructor(limit: PunycodeLimit, bound: number, index: number) {
+    super(`Punycode past its limit: more than ${String(bound)} code points${at(index)}`);
+    this.limit = limit;
+    this.bound = bound;
+    this.index = index;
+  }
+}
+
+/**
+ * Why a text was refused as Punycode, as data: `'reason' in refusal` where it is not Punycode,
+ * `'limit' in refusal` where it passes a limit.
+ */
+export type PunycodeRefusal = PunycodeSyntaxRefusal | PunycodeLimitRefusal;
+
+/**
+ * Every refusal of a Punycode read: a {@link PunycodeSyntaxError} or a {@link PunycodeLimitError}.
+ * A minor version may add a kind; a caller that matches every kind keeps a default case.
+ */
+export type PunycodeParserError = PunycodeSyntaxError | PunycodeLimitError;
+
+/** Whether `error` is a refusal of a Punycode read, of any kind: what catching them all is. */
+export function isPunycodeParserError(error: unknown): error is PunycodeParserError {
+  return error instanceof PunycodeSyntaxError || error instanceof PunycodeLimitError;
 }
 
 /**
@@ -595,6 +700,18 @@ export class HostNameConstraintError extends RangeError {
   }
 }
 
+/**
+ * Every refusal of a host name or a host read: a {@link HostSyntaxError} or a
+ * {@link HostNameConstraintError}. A minor version may add a kind; a caller that matches every kind
+ * keeps a default case.
+ */
+export type HostParserError = HostSyntaxError | HostNameConstraintError;
+
+/** Whether `error` is a refusal of a host name or a host read, of any kind. */
+export function isHostParserError(error: unknown): error is HostParserError {
+  return error instanceof HostSyntaxError || error instanceof HostNameConstraintError;
+}
+
 /** Which RFC's grammar a reference is read under: RFC 3986's, or RFC 3987's. */
 export type IriGrammar = 'URI' | 'IRI';
 
@@ -718,6 +835,11 @@ export type IriConstraint = LengthConstraint | 'ALLOW_RELATIVE' | 'SCHEMES' | 'A
 export interface IriConstraintRefusal {
   /** The option that refused it. */
   readonly constraint: IriConstraint;
+  /**
+   * The figure the text's length was held to, in code points, for `MIN_LENGTH` and `MAX_LENGTH`:
+   * the parser's `minLength` or `maxLength`. Absent for every other constraint.
+   */
+  readonly bound?: number;
 }
 
 /**
@@ -737,12 +859,22 @@ export class IriConstraintError extends RangeError {
   readonly constraint: IriConstraint;
 
   /**
-   * @param about for `SCHEMES`, whether the reference has no scheme; for a length, the option's
-   *   value
+   * The figure the text's length was held to, in code points, for `MIN_LENGTH` and `MAX_LENGTH`:
+   * the parser's `minLength` or `maxLength`. Absent for every other constraint, and then the error
+   * has no such property, so `'bound' in error` is false.
    */
+  declare readonly bound?: number;
+
+  /** @param bound the figure the length was held to */
+  constructor(constraint: LengthConstraint, bound: number);
+  /** @param noScheme for `SCHEMES`, whether the reference has no scheme */
+  constructor(constraint: Exclude<IriConstraint, LengthConstraint>, noScheme?: boolean);
   constructor(constraint: IriConstraint, about?: boolean | number) {
     super(iriConstraintText(constraint, about));
     this.constraint = constraint;
+    if (typeof about === 'number') {
+      this.bound = about;
+    }
   }
 }
 
@@ -760,6 +892,18 @@ function iriConstraintText(constraint: IriConstraint, about: boolean | number | 
     case 'ALLOW_FRAGMENT':
       return 'the reference has a fragment, which is refused';
   }
+}
+
+/**
+ * Every refusal of a URI or IRI reference read: an {@link IriSyntaxError} or an
+ * {@link IriConstraintError}. A minor version may add a kind; a caller that matches every kind
+ * keeps a default case.
+ */
+export type IriReferenceParserError = IriSyntaxError | IriConstraintError;
+
+/** Whether `error` is a refusal of a reference read, of any kind: what catching them all is. */
+export function isIriReferenceParserError(error: unknown): error is IriReferenceParserError {
+  return error instanceof IriSyntaxError || error instanceof IriConstraintError;
 }
 
 /**
@@ -889,6 +1033,11 @@ export type MailboxConstraint = LengthConstraint;
 export interface MailboxConstraintRefusal {
   /** The option that refused it. */
   readonly constraint: MailboxConstraint;
+  /**
+   * The figure the text's length was held to, in code points, for `MIN_LENGTH` and `MAX_LENGTH`:
+   * the parser's `minLength` or `maxLength`. Absent for any other constraint a minor version adds.
+   */
+  readonly bound?: number;
 }
 
 /**
@@ -907,11 +1056,31 @@ export class MailboxConstraintError extends RangeError {
   /** The option that refused the text. */
   readonly constraint: MailboxConstraint;
 
-  /** @param limit the option's value */
-  constructor(constraint: MailboxConstraint, limit?: number) {
-    super(`the text ${brokenLengthText(constraint, limit)}`);
+  /**
+   * The figure the text's length was held to, in code points, for `MIN_LENGTH` and `MAX_LENGTH`:
+   * the parser's `minLength` or `maxLength`. Absent for any other constraint a minor version adds,
+   * and then the error has no such property, so `'bound' in error` is false.
+   */
+  declare readonly bound?: number;
+
+  /** @param bound the figure the length was held to */
+  constructor(constraint: MailboxConstraint, bound: number) {
+    super(`the text ${brokenLengthText(constraint, bound)}`);
     this.constraint = constraint;
+    this.bound = bound;
   }
+}
+
+/**
+ * Every refusal of a mailbox read: a {@link MailboxSyntaxError} or a
+ * {@link MailboxConstraintError}. A minor version may add a kind; a caller that matches every kind
+ * keeps a default case.
+ */
+export type MailboxParserError = MailboxSyntaxError | MailboxConstraintError;
+
+/** Whether `error` is a refusal of a mailbox read, of any kind: what catching them all is. */
+export function isMailboxParserError(error: unknown): error is MailboxParserError {
+  return error instanceof MailboxSyntaxError || error instanceof MailboxConstraintError;
 }
 
 /**
@@ -1055,6 +1224,18 @@ export class HostPortConstraintError extends RangeError {
 }
 
 /**
+ * Every refusal of a host and port read: a {@link HostPortSyntaxError} or a
+ * {@link HostPortConstraintError}. A minor version may add a kind; a caller that matches every
+ * kind keeps a default case.
+ */
+export type HostPortParserError = HostPortSyntaxError | HostPortConstraintError;
+
+/** Whether `error` is a refusal of a host and port read, of any kind: what catching them all is. */
+export function isHostPortParserError(error: unknown): error is HostPortParserError {
+  return error instanceof HostPortSyntaxError || error instanceof HostPortConstraintError;
+}
+
+/**
  * What was wrong with a text refused as a URI Template (RFC 6570 section 2), judged from the
  * left, each expression wholly before what follows it.
  *
@@ -1135,6 +1316,12 @@ export type UriTemplateConstraint = LengthConstraint | 'MAX_LEVEL';
 export interface UriTemplateConstraintRefusal {
   /** The option that refused it. */
   readonly constraint: UriTemplateConstraint;
+  /**
+   * The figure the text's length was held to, in code points, for `MIN_LENGTH` and `MAX_LENGTH`:
+   * the parser's `minLength` or `maxLength`. Absent for every other constraint, `MAX_LEVEL`
+   * included.
+   */
+  readonly bound?: number;
 }
 
 /**
@@ -1154,20 +1341,44 @@ export class UriTemplateConstraintError extends RangeError {
   readonly constraint: UriTemplateConstraint;
 
   /**
-   * @param level the template's level, for `MAX_LEVEL`
-   * @param limit the option's value
+   * The figure the text's length was held to, in code points, for `MIN_LENGTH` and `MAX_LENGTH`:
+   * the parser's `minLength` or `maxLength`. Absent for every other constraint, `MAX_LEVEL`
+   * included, and then the error has no such property, so `'bound' in error` is false.
    */
-  constructor(constraint: 'MAX_LEVEL', level: UriTemplateLevel, limit: UriTemplateLevel);
-  constructor(constraint: LengthConstraint, limit?: number);
-  constructor(constraint: UriTemplateConstraint, levelOrLimit?: number, limit?: number) {
+  declare readonly bound?: number;
+
+  /**
+   * @param level the template's level
+   * @param maxLevel the option's value
+   */
+  constructor(constraint: 'MAX_LEVEL', level: UriTemplateLevel, maxLevel: UriTemplateLevel);
+  /** @param bound the figure the length was held to */
+  constructor(constraint: LengthConstraint, bound: number);
+  constructor(constraint: UriTemplateConstraint, levelOrBound: number, maxLevel?: number) {
     super(
       constraint === 'MAX_LEVEL'
-        ? `the template is of level ${String(levelOrLimit)}, above the maximum, level ` +
-            String(limit)
-        : `the text ${brokenLengthText(constraint, levelOrLimit)}`,
+        ? `the template is of level ${String(levelOrBound)}, above the maximum, level ` +
+            String(maxLevel)
+        : `the text ${brokenLengthText(constraint, levelOrBound)}`,
     );
     this.constraint = constraint;
+    if (constraint !== 'MAX_LEVEL') {
+      this.bound = levelOrBound;
+    }
   }
+}
+
+/**
+ * Every refusal of a URI Template read: a {@link UriTemplateSyntaxError} or a
+ * {@link UriTemplateConstraintError}. A refusal of an expansion, a
+ * {@link UriTemplateExpansionError}, is none of them. A minor version may add a kind; a caller that
+ * matches every kind keeps a default case.
+ */
+export type UriTemplateParserError = UriTemplateSyntaxError | UriTemplateConstraintError;
+
+/** Whether `error` is a refusal of a URI Template read, of any kind: what catching them all is. */
+export function isUriTemplateParserError(error: unknown): error is UriTemplateParserError {
+  return error instanceof UriTemplateSyntaxError || error instanceof UriTemplateConstraintError;
 }
 
 /**

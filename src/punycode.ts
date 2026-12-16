@@ -4,19 +4,26 @@
  * applies IDNA's rules -- `xn--`, validity, case -- which are a host name's. Basic code points
  * are copied as given, so a caller folds case before decoding.
  *
- * Punycode here has at most 256 code points, read and written: a limit of the library's own, above
- * the 59 that an A-label holds after its `xn--` and above every sample of section 7.1. Both directions
- * take time that grows with the square of the text, and so never see a longer one.
+ * Punycode here has at most 256 code points, read and written: a limit of the library's own, which
+ * no option moves, above the 59 that an A-label holds after its `xn--` and above every sample of
+ * section 7.1. Both directions take time that grows with the square of the text, and so never see
+ * a longer one.
  *
  * A text that is no Punycode is refused with a reason and an index, as every format of the
- * library is, and the encoder answers `undefined` for a text whose Punycode would be longer. The
+ * library is, and a longer one as a limit, `TOO_LONG`, with its bound. The encoder answers
+ * `undefined` for a text whose Punycode would be longer. The
  * arithmetic (section 6.4) is held to 2^31 - 1, the integer a port with a signed 32-bit `int`
  * computes in, so that the same texts overflow in every port, and a code point decoded past
  * U+10FFFF, or a surrogate, is refused, no text holding one.
  */
 
 import { isLongerThanCodePoints } from '@ltr8/unicode-units';
-import { PunycodeSyntaxError, type PunycodeSyntaxRefusal } from './errors.js';
+import {
+  PunycodeLimitError,
+  PunycodeSyntaxError,
+  type PunycodeParserError,
+  type PunycodeRefusal,
+} from './errors.js';
 import { requireString } from './text.js';
 
 const BASE = 36;
@@ -28,7 +35,7 @@ const INITIAL_BIAS = 72;
 const INITIAL_N = 128;
 const MAX_INT = 0x7fffffff;
 const MAX_CODE_POINT = 0x10ffff;
-/** The most octets of Punycode read or written. */
+/** The most code points of Punycode read or written: the bound of the limit `TOO_LONG`. */
 const MAX_CODE_POINTS = 256;
 
 /** RFC 3492 §6.1's bias adaptation. */
@@ -61,9 +68,10 @@ function threshold(k: number, bias: number): number {
 
 /**
  * `text`'s Punycode (RFC 3492, with section 5's parameters), or `undefined` where `text` or its
- * Punycode would have more than 256 code points: given a U-label, the part of its A-label after the `xn--` prefix,
- * which the caller adds. Basic code points are copied as given, in whatever case, and `text` is
- * encoded whole, so an `xn--` in it is encoded as four more basic code points.
+ * Punycode would pass the limit `TOO_LONG`, 256 code points: given a U-label, the part of its
+ * A-label after the `xn--` prefix, which the caller adds. Basic code points are copied as given, in
+ * whatever case, and `text` is encoded whole, so an `xn--` in it is encoded as four more basic code
+ * points.
  *
  * Text all ASCII encodes to itself and the delimiter, `abc` to `abc-`, as RFC 3492 section 6.3
  * has it. That is no A-label's rest: an A-label is the form of a U-label, which holds a character
@@ -118,7 +126,7 @@ export function encodePunycode(text: string): string | undefined {
 }
 
 /** What a decoding answers: the code points decoded, or why and where the text is refused. */
-type Decoded = { readonly codePoints: readonly number[] } | PunycodeSyntaxRefusal;
+type Decoded = { readonly codePoints: readonly number[] } | PunycodeRefusal;
 
 /**
  * RFC 3492 section 6.2's decoding, of a text no longer than it may be, read from the left: the
@@ -126,7 +134,9 @@ type Decoded = { readonly codePoints: readonly number[] } | PunycodeSyntaxRefusa
  * digits. Every index is in UTF-16 units.
  */
 function scan(encoded: string): Decoded {
-  if (isLongerThanCodePoints(encoded, MAX_CODE_POINTS)) return { reason: 'TOO_LONG', index: 0 };
+  if (isLongerThanCodePoints(encoded, MAX_CODE_POINTS)) {
+    return { limit: 'TOO_LONG', bound: MAX_CODE_POINTS, index: 0 };
+  }
   const delimiter = encoded.lastIndexOf('-');
   const result: number[] = [];
   for (let i = 0; i < Math.max(delimiter, 0); i++) {
@@ -167,6 +177,18 @@ function scan(encoded: string): Decoded {
   return { codePoints: result };
 }
 
+/** Whether a decoding is a refusal. */
+function isRefusal(decoded: Decoded): decoded is PunycodeRefusal {
+  return !('codePoints' in decoded);
+}
+
+/** The error a refusal is, which the raising read throws. */
+function errorOf(refusal: PunycodeRefusal): PunycodeParserError {
+  return 'limit' in refusal
+    ? new PunycodeLimitError(refusal.limit, refusal.bound, refusal.index)
+    : new PunycodeSyntaxError(refusal.reason, refusal.index);
+}
+
 /** Of at most {@link MAX_CODE_POINTS} code points, each of which took one to read. */
 function textOf(codePoints: readonly number[]): string {
   return String.fromCodePoint(...codePoints);
@@ -181,14 +203,15 @@ function textOf(codePoints: readonly number[]): string {
  * reads it as a digit. Nothing of IDNA2008 is judged of the text read, which is a host name's.
  *
  * @returns the text decoded
- * @throws PunycodeSyntaxError if `encoded` is not Punycode, or is more than 256 code points
+ * @throws PunycodeSyntaxError if `encoded` is not Punycode
+ * @throws PunycodeLimitError if `encoded` is more than 256 code points, whatever it holds
  * @throws TypeError if `encoded` is not a string
  */
 export function parsePunycode(encoded: string): string {
   requireString(encoded, 'encoded');
   const decoded = scan(encoded);
-  if ('reason' in decoded) {
-    throw new PunycodeSyntaxError(decoded.reason, decoded.index);
+  if (isRefusal(decoded)) {
+    throw errorOf(decoded);
   }
   return textOf(decoded.codePoints);
 }
@@ -202,18 +225,19 @@ export function parsePunycode(encoded: string): string {
 export function decodePunycode(encoded: string): string | undefined {
   requireString(encoded, 'encoded');
   const decoded = scan(encoded);
-  return 'reason' in decoded ? undefined : textOf(decoded.codePoints);
+  return isRefusal(decoded) ? undefined : textOf(decoded.codePoints);
 }
 
 /**
  * Why and where {@link parsePunycode} would refuse `encoded`, as data and without an error made,
- * or `undefined` where it would return the text. The answer is frozen, and is what the
- * `PunycodeSyntaxError` of {@link parsePunycode} states: the same reason and index.
+ * or `undefined` where it would return the text. The answer is frozen, and is what the error of
+ * {@link parsePunycode} states: the reason and index of a `PunycodeSyntaxError`, or the limit,
+ * bound and index of a `PunycodeLimitError`.
  *
  * @throws TypeError if `encoded` is not a string
  */
-export function punycodeRefusal(encoded: string): PunycodeSyntaxRefusal | undefined {
+export function punycodeRefusal(encoded: string): PunycodeRefusal | undefined {
   requireString(encoded, 'encoded');
   const decoded = scan(encoded);
-  return 'reason' in decoded ? Object.freeze(decoded) : undefined;
+  return isRefusal(decoded) ? Object.freeze(decoded) : undefined;
 }

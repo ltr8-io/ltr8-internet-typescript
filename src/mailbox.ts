@@ -34,12 +34,11 @@ import {
   type HostFault,
 } from './hostName.js';
 import {
-  brokenLength,
-  lengthLimit,
+  lengthRefusal,
   lengthViolations,
   MAILBOX_LENGTHS,
   settledLengths,
-  type LengthConstraint,
+  type LengthRefusal,
   type Lengths,
 } from './length.js';
 import { requireString } from './text.js';
@@ -275,8 +274,8 @@ export function mailboxParser(options: MailboxParserOptions = {}): MailboxParser
 
   const lengths = lengthsOf(options, allowDotAtomDomain);
 
-  function broken(text: string): LengthConstraint | undefined {
-    return lengths === undefined ? undefined : brokenLength(text, lengths);
+  function broken(text: string): LengthRefusal | undefined {
+    return lengths === undefined ? undefined : lengthRefusal(text, lengths);
   }
 
   function isValid(text: string): boolean {
@@ -292,10 +291,7 @@ export function mailboxParser(options: MailboxParserOptions = {}): MailboxParser
       requireString(text);
       const length = broken(text);
       if (length !== undefined) {
-        throw new MailboxConstraintError(
-          length,
-          lengths === undefined ? undefined : lengthLimit(length, lengths),
-        );
+        throw new MailboxConstraintError(length.constraint, length.bound);
       }
       const scanned = scan(text, allowDotAtomDomain, allowInternationalized);
       if (typeof scanned !== 'number') {
@@ -310,7 +306,7 @@ export function mailboxParser(options: MailboxParserOptions = {}): MailboxParser
     refusal(text: string): MailboxRefusal | undefined {
       requireString(text);
       const length = broken(text);
-      if (length !== undefined) return Object.freeze({ constraint: length });
+      if (length !== undefined) return length;
       const scanned = scan(text, allowDotAtomDomain, allowInternationalized);
       return typeof scanned === 'number' ? undefined : syntaxRefusal(scanned);
     },

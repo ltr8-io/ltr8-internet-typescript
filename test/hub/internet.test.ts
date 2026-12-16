@@ -1,3 +1,4 @@
+import { describe, expect, it } from 'vitest';
 import {
   CidrConstraintError,
   CidrSyntaxError,
@@ -72,6 +73,7 @@ import {
   parsePunycode,
   parseUri,
   punycodeRefusal,
+  PunycodeLimitError,
   PunycodeSyntaxError,
   tryParseEui48,
   tryParseEui64,
@@ -132,7 +134,7 @@ import {
   type Mailbox,
   type MailboxParserOptions,
   type MailboxRefusal,
-  type PunycodeSyntaxRefusal,
+  type PunycodeRefusal,
   type UriTemplate,
   type UriTemplateRefusal,
   type UriTemplateValue,
@@ -145,17 +147,21 @@ import {
   type Declarations,
   describeHubSuite,
   describeThrown,
+  type Fault,
   type Format,
+  hubCases,
   type HubCase,
   type Json,
   jsonDiffers,
   judgeRead,
   judgeWrite,
+  type ListedLimit,
   namesConstraint,
   octetsOf,
   outcomeOf,
   type OwnCapabilities,
   type Question,
+  suiteLimits,
   type SyntaxRefusal,
 } from './suite.js';
 
@@ -297,6 +303,8 @@ const FORMATS: Readonly<Record<string, Format>> = {
   'iri-reference': REFERENCE,
   punycode: {
     options: [],
+    // `TOO_LONG` is a case's reason, and the README lists it as a limit, which this port refuses
+    // by its limit kind (`limitAs`).
     reasons: reasons(['TOO_LONG', 'NOT_BASIC', 'DIGIT', 'TRUNCATED', 'OVERFLOW', 'CODE_POINT']),
     constraints: [],
     writes: true,
@@ -456,14 +464,102 @@ function referenceOptions(c: HubCase): IriParserOptions {
   };
 }
 
+// ── the limits, as the hub's README lists them ──────────────────────────────────────────────
+
+/**
+ * The README's list of limits, read by the shared reader, or `undefined` where the hub is not
+ * found, whose cases are then not judged. A fault of the README leaves the list empty here, and
+ * fails the test of the list below.
+ */
+const README_LIMITS = ((): readonly ListedLimit[] | Fault | undefined => {
+  const where = hubCases('ltr8-internet');
+  return 'missing' in where ? undefined : suiteLimits(where.directory);
+})();
+const LIMITS: readonly ListedLimit[] = Array.isArray(README_LIMITS) ? README_LIMITS : [];
+
+/**
+ * The figure of each limit of this port, by the refusal a case states it with. The README states
+ * it in words, `256 code points`, which its shared reader does not read, so it is restated here and
+ * the limit kind is held to it.
+ */
+const BOUNDS: Readonly<Record<string, number>> = { TOO_LONG: 256 };
+
+/** Whether the README lists a refusal for `name` of a case of `format` as a limit. */
+function isListedLimit(format: string, name: string): boolean {
+  return LIMITS.some((limit) => limit.refusal === name && limit.reads.includes(format));
+}
+
+/**
+ * A limit refusal of the library as a case states one: its limit as the reason, where the README
+ * lists it for the format and its bound is this port's figure, and otherwise a reason no case
+ * states.
+ */
+function limitAs(
+  c: HubCase,
+  text: string,
+  limit: string,
+  bound: number,
+  index: number,
+): SyntaxRefusal {
+  return {
+    reason:
+      isListedLimit(c.format, limit) && BOUNDS[limit] === bound
+        ? limit
+        : `the limit ${limit} of bound ${String(bound)}, which the README does not list so`,
+    index: codePointIndex(text, placed(index, text)),
+  };
+}
+
+/**
+ * A syntax refusal of the library as a case states one, but where the README lists its reason as
+ * a limit of the format, which the library refuses by its limit kind.
+ */
+function reasonAs(
+  c: HubCase,
+  text: string,
+  reason: string,
+  index: number | undefined,
+): SyntaxRefusal {
+  return {
+    reason: isListedLimit(c.format, reason)
+      ? `${reason} as syntax, which the README lists as a limit`
+      : reason,
+    index: index === undefined ? undefined : codePointIndex(text, placed(index, text)),
+  };
+}
+
+/** `index`, held to name a place in `text`: one outside it is never read as naming none. */
+function placed(index: number, text: string): number {
+  if (!Number.isInteger(index) || index < 0 || index > text.length) {
+    throw new RangeError(`the index ${String(index)} is outside the text`);
+  }
+  return index;
+}
+
+describe.runIf(README_LIMITS !== undefined)("ltr8-internet's limits", () => {
+  it("are this port's limit kinds, as the README lists them", () => {
+    expect(README_LIMITS).toEqual([{ refusal: 'TOO_LONG', reads: ['punycode'] }]);
+    expect(Object.keys(BOUNDS)).toEqual(LIMITS.map((limit) => limit.refusal));
+    const thrown = outcomeOf(() => parsePunycode('a'.repeat(257)));
+    expect('thrown' in thrown && thrown.thrown).toBeInstanceOf(PunycodeLimitError);
+    expect(punycodeRefusal('a'.repeat(257))).toEqual({ limit: 'TOO_LONG', bound: 256, index: 0 });
+  });
+});
+
 // ── a refusal, as a case states one ─────────────────────────────────────────────────────────
 
 /** What a writer that answers `undefined` for a value it refuses throws, for the reader. */
 class WriterRefused extends Error {}
 
-/** The library's syntax refusal in what was thrown, its index restated in code points. */
-function syntaxOf(text: string): (thrown: unknown) => SyntaxRefusal | undefined {
+/**
+ * The library's syntax or limit refusal in what was thrown, as `c` states one, its index restated
+ * in code points.
+ */
+function syntaxOf(c: HubCase, text: string): (thrown: unknown) => SyntaxRefusal | undefined {
   return (thrown) => {
+    if (thrown instanceof PunycodeLimitError) {
+      return limitAs(c, text, thrown.limit, thrown.bound, thrown.index);
+    }
     if (
       thrown instanceof InternetAddressSyntaxError ||
       thrown instanceof CidrSyntaxError ||
@@ -475,15 +571,7 @@ function syntaxOf(text: string): (thrown: unknown) => SyntaxRefusal | undefined 
       thrown instanceof HostPortSyntaxError ||
       thrown instanceof UriTemplateSyntaxError
     ) {
-      const index: number | undefined = thrown.index;
-      // An index outside the text is never read as a refusal that names no place.
-      if (index !== undefined && (!Number.isInteger(index) || index < 0 || index > text.length)) {
-        throw new RangeError(`the index ${String(index)} is outside the text`);
-      }
-      return {
-        reason: thrown.reason,
-        index: index === undefined ? undefined : codePointIndex(text, index),
-      };
+      return reasonAs(c, text, thrown.reason, thrown.index);
     }
     return undefined;
   };
@@ -515,13 +603,13 @@ type Answered =
   | HostNameRefusal
   | IriRefusal
   | MailboxRefusal
-  | PunycodeSyntaxRefusal
+  | PunycodeRefusal
   | HostPortRefusal
   | UriTemplateRefusal;
 
 /**
  * A refusal answered as data, as a case states one: the constraint by the suite's name of it,
- * or the reason and the index restated in code points.
+ * or the reason, or the limit, and the index restated in code points.
  */
 function refusedAs(c: HubCase, text: string): (answer: Answered) => CaseRefusal | undefined {
   return (answer) => {
@@ -529,15 +617,10 @@ function refusedAs(c: HubCase, text: string): (answer: Answered) => CaseRefusal 
       const constraint = stated(c.format, answer.constraint);
       return constraint === undefined ? undefined : { constraint };
     }
-    const index: number | undefined = answer.index;
-    // An index outside the text is never read as a refusal that names no place.
-    if (index !== undefined && (!Number.isInteger(index) || index < 0 || index > text.length)) {
-      throw new RangeError(`the index ${String(index)} is outside the text`);
+    if ('limit' in answer) {
+      return limitAs(c, text, answer.limit, answer.bound, answer.index);
     }
-    return {
-      reason: answer.reason,
-      index: index === undefined ? undefined : codePointIndex(text, index),
-    };
+    return reasonAs(c, text, answer.reason, answer.index);
   };
 }
 
@@ -585,7 +668,7 @@ function judgeText<V>(
       ...(own ? { [names.isValid]: () => plain.isValid(text) } : {}),
       'parser.isValid': () => parser.isValid(text),
     },
-    syntax: syntaxOf(text),
+    syntax: syntaxOf(c, text),
     constraint: constraintOf(c),
     differs,
     ...(write === undefined ? {} : { write }),
@@ -827,7 +910,7 @@ function judgeNetwork<A extends InternetAddress, N extends CidrNetwork>(
       raising: { [`parse${family.name}Network`]: () => family.network.parse(text) },
       optional: { [`tryParse${family.name}Network`]: () => family.network.tryParse(text) },
       boolean: { [`isValid${family.name}Network`]: () => family.network.isValid(text) },
-      syntax: syntaxOf(text),
+      syntax: syntaxOf(c, text),
       differs,
       write: (value) => value,
       refusal: {
@@ -889,7 +972,7 @@ function judgeEui(c: HubCase, octets: 6 | 8): string[] {
     raising: { [`parseEui${width}`]: () => parse(text) },
     optional: { [`tryParseEui${width}`]: () => tryParse(text) },
     boolean: { [`isValidEui${width}`]: () => isValid(text) },
-    syntax: syntaxOf(text),
+    syntax: syntaxOf(c, text),
     differs: octetsDiffer,
     write,
     refusal: { [`eui${width}Refusal`]: () => refusal(text) },
@@ -919,7 +1002,7 @@ function judgePunycode(c: HubCase): string[] {
   return judgeRead<string, Answered>(c, {
     raising: { parsePunycode: () => parsePunycode(text) },
     optional: { decodePunycode: () => decodePunycode(text) },
-    syntax: syntaxOf(text),
+    syntax: syntaxOf(c, text),
     differs: (value, accepted) =>
       value === accepted
         ? undefined
@@ -979,7 +1062,7 @@ function judgeHost(c: HubCase): string[] {
     raising: { parseHost: () => parseHost(text) },
     optional: { tryParseHost: () => tryParseHost(text) },
     boolean: { isValidHost: () => isValidHost(text) },
-    syntax: syntaxOf(text),
+    syntax: syntaxOf(c, text),
     differs: (value, accepted) => jsonDiffers(hostValue(value), accepted),
     write: (value) => value,
     refusal: { hostRefusal: () => hostRefusal(text) },

@@ -16,7 +16,10 @@
  * not of a format is refused by a `...SyntaxError` carrying a `reason` and an `index`; a value a
  * configured parser's options refuse by a `...ConstraintError` naming the option, or the rule every
  * network parser holds a network to. A reference and a URI Template of more than 8,192 code points
- * is refused so too, before it is read, unless its parser is made with another `maxLength`.
+ * is refused so too, before it is read, unless its parser is made with another `maxLength`, and the
+ * error carries the figure, its `bound`. Punycode of more than 256 code points passes a limit no
+ * option moves, and is refused by a `PunycodeLimitError` carrying the `limit` and its `bound`. The
+ * kinds of a family are one union, `...ParserError`, with a guard, `is...ParserError`.
  * An option that is a list is the set it holds: an empty list that admits (`within`, `schemes`)
  * makes no parser, and an empty `excluding` excludes nothing. Beside each `parse...` a `...Refusal`
  * function answers the same refusal as frozen data and raises nothing, or `undefined` where the
@@ -234,7 +237,8 @@ export { idnaBidiViolation, idnaHasRightToLeft } from './bidi.js';
 export { decodePunycode, encodePunycode, parsePunycode, punycodeRefusal } from './punycode.js';
 export { idnaUnicodeVersion } from './hostUnicode.js';
 
-// Why and where a text was refused, and which option refused a value: thrown, and as data.
+// Why and where a text was refused, which option refused a value, and which limit a text passed:
+// thrown, and as data; and each family's refusals as one union, with its guard.
 export {
   CidrConstraintError,
   CidrSyntaxError,
@@ -246,23 +250,35 @@ export {
   InternetAddressSyntaxError,
   IriConstraintError,
   IriSyntaxError,
+  isCidrNetworkParserError,
+  isHostParserError,
+  isHostPortParserError,
+  isInternetAddressParserError,
+  isIriReferenceParserError,
+  isMailboxParserError,
+  isPunycodeParserError,
+  isUriTemplateParserError,
   MacAddressSyntaxError,
   MailboxConstraintError,
   MailboxSyntaxError,
+  PunycodeLimitError,
   PunycodeSyntaxError,
   UriTemplateConstraintError,
   UriTemplateExpansionError,
   UriTemplateSyntaxError,
   type CidrConstraint,
   type CidrConstraintRefusal,
+  type CidrNetworkParserError,
   type CidrRefusal,
   type CidrSyntaxReason,
   type CidrSyntaxRefusal,
   type HostNameConstraint,
   type HostNameConstraintRefusal,
   type HostNameRefusal,
+  type HostParserError,
   type HostPortConstraint,
   type HostPortConstraintRefusal,
+  type HostPortParserError,
   type HostPortRefusal,
   type HostPortSyntaxReason,
   type HostPortSyntaxRefusal,
@@ -270,12 +286,14 @@ export {
   type HostSyntaxRefusal,
   type InternetAddressConstraint,
   type InternetAddressConstraintRefusal,
+  type InternetAddressParserError,
   type InternetAddressRefusal,
   type InternetAddressSyntaxReason,
   type InternetAddressSyntaxRefusal,
   type IriConstraint,
   type IriConstraintRefusal,
   type IriGrammar,
+  type IriReferenceParserError,
   type IriRefusal,
   type IriSyntaxReason,
   type IriSyntaxRefusal,
@@ -283,14 +301,20 @@ export {
   type MacAddressSyntaxRefusal,
   type MailboxConstraint,
   type MailboxConstraintRefusal,
+  type MailboxParserError,
   type MailboxRefusal,
   type MailboxSyntaxReason,
   type MailboxSyntaxRefusal,
+  type PunycodeLimit,
+  type PunycodeLimitRefusal,
+  type PunycodeParserError,
+  type PunycodeRefusal,
   type PunycodeSyntaxReason,
   type PunycodeSyntaxRefusal,
   type UriTemplateConstraint,
   type UriTemplateConstraintRefusal,
   type UriTemplateExpansionReason,
+  type UriTemplateParserError,
   type UriTemplateRefusal,
   type UriTemplateSyntaxReason,
   type UriTemplateSyntaxRefusal,
