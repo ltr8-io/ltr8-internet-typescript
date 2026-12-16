@@ -22,8 +22,10 @@ import {
   parseIpv6Network,
   tryParseIpv4Network,
   tryParseIpv6Network,
+  type CidrNetwork,
   type CidrSyntaxReason,
 } from '../src/index.js';
+import { addressOctets } from '../src/address.js';
 
 function refusal(parse: () => unknown): CidrSyntaxError {
   try {
@@ -91,6 +93,58 @@ describe('a CIDR network', () => {
     expect(networkHalves(ALL_IPV6_NETWORK)).toEqual(['::/1', '8000::/1']);
     expect(Object.isFrozen(networkHalves(ALL_IPV4_NETWORK))).toBe(true);
     expect(() => networkHalves(parseIpv4Network('203.0.113.5/32'))).toThrow(RangeError);
+  });
+
+  // ltr8-io/ltr8-internet#48: a prefix's host bits are cleared before it is halved.
+  it.each([
+    ['255.255.255.255/0', '0.0.0.0/1', '128.0.0.0/1'],
+    ['10.128.0.0/8', '10.0.0.0/9', '10.128.0.0/9'],
+    ['10.1.2.3/8', '10.0.0.0/9', '10.128.0.0/9'],
+    ['10.255.255.255/15', '10.254.0.0/16', '10.255.0.0/16'],
+    ['192.0.2.7/30', '192.0.2.4/31', '192.0.2.6/31'],
+    ['2001:db8::1/32', '2001:db8::/33', '2001:db8:8000::/33'],
+    ['::1/127', '::/128', '::1/128'],
+    [
+      'ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff/64',
+      'ffff:ffff:ffff:ffff::/65',
+      'ffff:ffff:ffff:ffff:8000::/65',
+    ],
+  ])('halves %s, host bits cleared, to %s and %s', (text, low, high) => {
+    const network = text.includes(':') ? parseIpv6Network(text) : parseIpv4Network(text);
+    expect(networkHalves(network)).toEqual([low, high]);
+  });
+
+  // Over every length short of the full width, of addresses with every bit set and with alternate
+  // bits set: each half is a block with no host bit, the two differ, and the network's block holds
+  // both and is their parent.
+  it('halves every network into two blocks with no host bit, the lower first', () => {
+    const cases: [string, (text: string) => CidrNetwork, number][] = [
+      ['255.255.255.255', parseIpv4Network, 32],
+      ['170.170.170.170', parseIpv4Network, 32],
+      ['ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff', parseIpv6Network, 128],
+      ['aaaa:aaaa:aaaa:aaaa:aaaa:aaaa:aaaa:aaaa', parseIpv6Network, 128],
+    ];
+    for (const [address, parse, width] of cases) {
+      for (let length = 0; length < width; length++) {
+        const network = parse(`${address}/${String(length)}`);
+        const [low, high] = networkHalves(network);
+        expect(networkHostBitsAreZero(low), `${network} low`).toBe(true);
+        expect(networkHostBitsAreZero(high), `${network} high`).toBe(true);
+        expect(low, String(network)).not.toBe(high);
+        expect(networkContains(network, low), `${network} holds ${low}`).toBe(true);
+        expect(networkContains(network, high), `${network} holds ${high}`).toBe(true);
+        expect(networkOverlaps(low, high), `${low} and ${high}`).toBe(false);
+        // The lower first: one bit longer, that bit clear in the lower and set in the upper.
+        expect(networkPrefixLength(low)).toBe(length + 1);
+        expect(networkPrefixLength(high)).toBe(length + 1);
+        const family = width === 32 ? 'IPV4' : 'IPV6';
+        const lowOctets = addressOctets(family, networkPrefix(low));
+        const bit = 0x80 >> (length & 7);
+        expect((lowOctets[length >> 3] ?? 0) & bit, String(low)).toBe(0);
+        lowOctets[length >> 3] = (lowOctets[length >> 3] ?? 0) | bit;
+        expect(addressOctets(family, networkPrefix(high)), String(high)).toEqual(lowOctets);
+      }
+    }
   });
 
   it.each(['10.0.0.0/8', '0.0.0.0/0', '203.0.113.5/32', '192.0.2.128/25', '10.1.0.0/8'])(

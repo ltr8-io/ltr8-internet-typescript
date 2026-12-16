@@ -338,6 +338,8 @@ export function networkOverlaps(a: CidrNetwork, b: CidrNetwork): boolean {
  * The network's two children in the prefix tree: the same addresses, split at one more bit, the
  * lower half first. It is RFC 4632's subnetting, and the step a walk that subtracts networks
  * descends by: an exclusion strictly inside this network lies wholly in one half or the other.
+ * The halves are of the network's block: a prefix's host bits are cleared before it is split, so
+ * that `10.1.2.3/8` halves to `10.0.0.0/9` and `10.128.0.0/9`, each with no host bit.
  *
  * @throws RangeError if the network is a single address, which has no halves
  */
@@ -351,11 +353,14 @@ export function networkHalves(network: CidrNetwork): readonly [CidrNetwork, Cidr
       `a /${String(prefixLength)} network is a single address and has no halves`,
     );
   }
-  const upper = prefix.slice();
+  const lower = prefix.slice();
   const at = prefixLength >> 3;
+  lower[at] = (lower[at] ?? 0) & ((0xff << (8 - (prefixLength & 7))) & 0xff);
+  lower.fill(0, at + 1);
+  const upper = lower.slice();
   upper[at] = (upper[at] ?? 0) | (0x80 >> (prefixLength & 7));
   return Object.freeze([
-    networkText(family, prefix, prefixLength + 1),
+    networkText(family, lower, prefixLength + 1),
     networkText(family, upper, prefixLength + 1),
   ] as const);
 }
