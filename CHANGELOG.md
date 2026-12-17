@@ -3,11 +3,11 @@
 What each version of `@ltr8/internet` changed. Its `MAJOR.MINOR` is the project's, the same in every
 port; its patch is this port's own.
 
-## Unreleased
+## 1.0.1 - 2026-12-17
 
 - Depends on `@ltr8/unicode-identifier` 1.1.0 or later, where it took 1.0.1. 1.1.0 carries data
-  from Unicode 15.0, so a host name beyond ASCII is read on an engine of Unicode 15.0, where 1.0.1
-  read it from 16.0 alone. 1.0.0 is tested against both.
+  from Unicode 15.0, so a host name beyond ASCII is read on an engine of Unicode 15.0 or 15.1,
+  where 1.0.1 read it from 16.0 alone. The code is 1.0.0's, and its tests pass with either.
 
 ## 1.0.0 - 2026-12-17
 
