@@ -20,7 +20,7 @@ It is the TypeScript port of the ltr8-internet project, one library in several l
 is [ltr8-io/ltr8-internet](https://github.com/ltr8-io/ltr8-internet). The documentation of the ltr8
 libraries is published at https://ltr8.io.
 
-The current release is 1.0.0, on npm:
+The current release is 1.0.1, on npm:
 
 ```sh
 npm install @ltr8/internet
