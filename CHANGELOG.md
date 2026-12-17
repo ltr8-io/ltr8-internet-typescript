@@ -3,6 +3,8 @@
 What each version of `@ltr8/internet` changed. Its `MAJOR.MINOR` is the project's, the same in every
 port; its patch is this port's own.
 
+## Unreleased
+
 ## 1.0.1 - 2026-12-17
 
 - Depends on `@ltr8/unicode-identifier` 1.1.0 or later, where it took 1.0.1. 1.1.0 carries data
