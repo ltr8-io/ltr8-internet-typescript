@@ -73,7 +73,7 @@
     "smoke": "./scripts/smoke.sh"
   },
   "dependencies": {
-    "@ltr8/unicode-identifier": "^1.0.1",
+    "@ltr8/unicode-identifier": "^1.1.0",
     "@ltr8/unicode-units": "^1.0.0"
   },
   "devDependencies": {

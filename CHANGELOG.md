@@ -5,6 +5,10 @@ port; its patch is this port's own.
 
 ## Unreleased
 
+- Depends on `@ltr8/unicode-identifier` 1.1.0 or later, where it took 1.0.1. 1.1.0 carries data
+  from Unicode 15.0, so a host name beyond ASCII is read on an engine of Unicode 15.0, where 1.0.1
+  read it from 16.0 alone. 1.0.0 is tested against both.
+
 ## 1.0.0 - 2026-12-17
 
 The first release. It reads the text forms of network identifiers, each to its standard: URI and IRI

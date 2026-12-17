@@ -253,8 +253,8 @@ try {
 
 - Node 24 or later, or a browser. The library uses no Node built-in and no DOM API.
 - A JavaScript engine that carries Unicode 15.0 or later, of a version that the installed
-  `@ltr8/unicode-identifier` has data for: 1.0.1 has it from 16.0, which Node 24, Chrome or Edge
-  143, Firefox 134, and Safari on macOS 15.4 or iOS 18.4 carry. On an older engine, reading a host
+  `@ltr8/unicode-identifier` has data for: 1.1.0 has it from 15.0, which Node 24, Chrome or Edge
+  110, Firefox 110, and Safari 17 on macOS 14 or iOS 17 carry. On an older engine, reading a host
   name beyond ASCII throws an `Error` saying so, and what else the library answers there is not
   promised.
 - A runtime may have the character properties of one version and the `normalize` of an older one:
