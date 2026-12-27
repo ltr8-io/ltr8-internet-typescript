@@ -139,17 +139,17 @@ export {
 
 // EUI-48 and EUI-64 addresses: their format, of either width.
 export {
-  MAC_ADDRESS_READ_REFUSAL,
-  MAC_ADDRESS_WRITE_REFUSAL,
-  macAddressFormat,
-  STANDARD_MAC_ADDRESS_FORMAT,
-  type MacAddressFormat,
-  type MacAddressFormatOptions,
-  type MacAddressReadRefusal,
-  type MacAddressValue,
-  type MacAddressWidth,
-  type MacAddressWriteRefusal,
-  type ResolvedMacAddressFormatOptions,
+  EUI_READ_REFUSAL,
+  EUI_WRITE_REFUSAL,
+  euiFormat,
+  STANDARD_EUI_FORMAT,
+  type EuiFormat,
+  type EuiFormatOptions,
+  type EuiReadRefusal,
+  type EuiValue,
+  type EuiWidth,
+  type EuiWriteRefusal,
+  type ResolvedEuiFormatOptions,
 } from './mac.js';
 
 // Host names: the value, its A-label form, and its format.

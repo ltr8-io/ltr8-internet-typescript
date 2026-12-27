@@ -7,7 +7,7 @@ import {
   ipv4NetworkFormat,
   ipv6AddressFormat,
   iriFormat,
-  macAddressFormat,
+  euiFormat,
   mailboxFormat,
   parseIpv4Network,
   uriTemplateFormat,
@@ -101,7 +101,7 @@ describe('a caller that binds a field to a format', () => {
   });
 
   it('binds an EUI to its octets and to a number of its own', () => {
-    const format = macAddressFormat({ width: 'EUI_64' });
+    const format = euiFormat({ width: 'EUI_64' });
     holds(
       { read: format.read, ranged: format.read, write: format.write },
       '02-00-5e-10-00-00-00-01',

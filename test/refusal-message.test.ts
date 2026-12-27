@@ -9,7 +9,7 @@ import {
   STANDARD_IPV4_ADDRESS_FORMAT,
   STANDARD_IPV6_ADDRESS_FORMAT,
   STANDARD_IRI_FORMAT,
-  STANDARD_MAC_ADDRESS_FORMAT,
+  STANDARD_EUI_FORMAT,
   STANDARD_MAILBOX_FORMAT,
   STANDARD_URI_FORMAT,
   STANDARD_URI_TEMPLATE_FORMAT,
@@ -65,7 +65,7 @@ describe('the message of a refusal', () => {
     ],
     [
       'an EUI-48 address',
-      () => STANDARD_MAC_ADDRESS_FORMAT.read('\u202E0-1B-63-84-45-E6'),
+      () => STANDARD_EUI_FORMAT.read('\u202E0-1B-63-84-45-E6'),
       'not an EUI-48 address: expected a hexadecimal digit at index 0',
     ],
     [
@@ -213,7 +213,7 @@ describe('the message of a refusal', () => {
     ['STANDARD_IPV6_ADDRESS_FORMAT.read', STANDARD_IPV6_ADDRESS_FORMAT.read],
     ['parseIpv4Network', parseIpv4Network],
     ['parseIpv6Network', parseIpv6Network],
-    ['STANDARD_MAC_ADDRESS_FORMAT.read', STANDARD_MAC_ADDRESS_FORMAT.read],
+    ['STANDARD_EUI_FORMAT.read', STANDARD_EUI_FORMAT.read],
     ['EUI_64_FORMAT.read', EUI_64_FORMAT.read],
     ['STANDARD_HOST_NAME_FORMAT.read', STANDARD_HOST_NAME_FORMAT.read],
     ['STANDARD_HOST_FORMAT.read', STANDARD_HOST_FORMAT.read],

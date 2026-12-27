@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   STANDARD_IPV4_ADDRESS_FORMAT,
   STANDARD_IPV6_ADDRESS_FORMAT,
-  STANDARD_MAC_ADDRESS_FORMAT,
+  STANDARD_EUI_FORMAT,
   ipv4AddressToBytes,
   ipv6AddressToBytes,
 } from '../src/index.js';
@@ -15,10 +15,10 @@ describe('the octets returned', () => {
       octets.buffer instanceof ArrayBuffer && octets.buffer.byteLength === octets.length;
     expect(own(ipv4AddressToBytes(STANDARD_IPV4_ADDRESS_FORMAT.read('192.0.2.1')))).toBe(true);
     expect(own(ipv6AddressToBytes(STANDARD_IPV6_ADDRESS_FORMAT.read('2001:db8::1')))).toBe(true);
-    expect(own(STANDARD_MAC_ADDRESS_FORMAT.read('00-1B-63-84-45-E6'))).toBe(true);
+    expect(own(STANDARD_EUI_FORMAT.read('00-1B-63-84-45-E6'))).toBe(true);
     expect(own(EUI_64_FORMAT.read('00-1B-63-FF-FE-84-45-E6'))).toBe(true);
     const tried = [
-      STANDARD_MAC_ADDRESS_FORMAT.tryRead('00-1B-63-84-45-E6'),
+      STANDARD_EUI_FORMAT.tryRead('00-1B-63-84-45-E6'),
       EUI_64_FORMAT.tryRead('00-1B-63-FF-FE-84-45-E6'),
     ];
     for (const octets of tried) {

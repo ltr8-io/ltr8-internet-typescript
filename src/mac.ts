@@ -81,24 +81,24 @@ function text(octets: Uint8Array): string {
 }
 
 /** The width of an EUI a format reads and writes: EUI-48, six octets, or EUI-64, eight. */
-export type MacAddressWidth = 'EUI_48' | 'EUI_64';
+export type EuiWidth = 'EUI_48' | 'EUI_64';
 
 /**
  * Makes the value of an EUI a read admits, from its octets as a number, the first the most
  * significant, as `00-00-5E-00-53-01` is `0x00005E005301n`. Given at the read, it is called once,
  * after the text is judged, and never for a text refused. What it answers is the read's, and it
- * must not answer `null` or `undefined`. It is handed what {@link MacAddressFormat.writeParts}
+ * must not answer `null` or `undefined`. It is handed what {@link EuiFormat.writeParts}
  * writes.
  */
-export type MacAddressValue<T> = (address: bigint) => T;
+export type EuiValue<T> = (address: bigint) => T;
 
 /**
- * What a read of a {@link MacAddressFormat} throws in place of a text it refuses. Each method is
+ * What a read of a {@link EuiFormat} throws in place of a text it refuses. Each method is
  * handed what was read, the very text the read was given and the range, then the format that
  * refused, and then why, and answers the error to throw. It is called only where a read refuses,
  * and never by a quiet read or a check.
  */
-export interface MacAddressReadRefusal {
+export interface EuiReadRefusal {
   /**
    * The error for `[from, to)` of `text`, which is not an EUI of the format's width, for `reason`
    * at `index`, an index into `text` counted from its start. The width is the format's.
@@ -107,45 +107,40 @@ export interface MacAddressReadRefusal {
     text: string,
     from: number,
     to: number,
-    format: MacAddressFormat,
+    format: EuiFormat,
     reason: MacAddressSyntaxReason,
     index: number,
   ): Error;
 }
 
 /**
- * What a write of a {@link MacAddressFormat} throws in place of what it refuses. No method has a
+ * What a write of a {@link EuiFormat} throws in place of what it refuses. No method has a
  * default: a caller that answers some kinds as the library does spreads
- * {@link MAC_ADDRESS_WRITE_REFUSAL}.
+ * {@link EUI_WRITE_REFUSAL}.
  */
-export interface MacAddressWriteRefusal {
+export interface EuiWriteRefusal {
   /**
    * The error for `text`, a text written as given, which the format's read refuses for `reason`
    * at `index`, counted from its start. A write of octets or of a number never reaches it.
    */
-  syntax(
-    text: string,
-    format: MacAddressFormat,
-    reason: MacAddressSyntaxReason,
-    index: number,
-  ): Error;
+  syntax(text: string, format: EuiFormat, reason: MacAddressSyntaxReason, index: number): Error;
   /**
    * The error for octets or a number the form cannot spell at the format's width: `EUI_WIDTH`.
    * Nothing of the value is handed.
    */
-  unwritable(format: MacAddressFormat, reason: InternetTextReason): Error;
+  unwritable(format: EuiFormat, reason: InternetTextReason): Error;
 }
 
 /**
  * The refusal a format reads with where it is given none: a {@link MacAddressSyntaxError} of the
  * format's width, holding nothing of the text.
  */
-export const MAC_ADDRESS_READ_REFUSAL: MacAddressReadRefusal = Object.freeze({
+export const EUI_READ_REFUSAL: EuiReadRefusal = Object.freeze({
   syntax: (
     _text: string,
     _from: number,
     _to: number,
-    format: MacAddressFormat,
+    format: EuiFormat,
     reason: MacAddressSyntaxReason,
     index: number,
   ) => new MacAddressSyntaxError(reason, index, octetsOfWidth(format.options.width)),
@@ -155,35 +150,30 @@ export const MAC_ADDRESS_READ_REFUSAL: MacAddressReadRefusal = Object.freeze({
  * The refusal a format writes with where it is given none: a {@link MacAddressSyntaxError}, or an
  * {@link InternetTextError} for a value the form cannot spell, holding nothing of the value.
  */
-export const MAC_ADDRESS_WRITE_REFUSAL: MacAddressWriteRefusal = Object.freeze({
-  syntax: (
-    _text: string,
-    format: MacAddressFormat,
-    reason: MacAddressSyntaxReason,
-    index: number,
-  ) => new MacAddressSyntaxError(reason, index, octetsOfWidth(format.options.width)),
-  unwritable: (_format: MacAddressFormat, reason: InternetTextReason) =>
-    new InternetTextError(reason),
+export const EUI_WRITE_REFUSAL: EuiWriteRefusal = Object.freeze({
+  syntax: (_text: string, format: EuiFormat, reason: MacAddressSyntaxReason, index: number) =>
+    new MacAddressSyntaxError(reason, index, octetsOfWidth(format.options.width)),
+  unwritable: (_format: EuiFormat, reason: InternetTextReason) => new InternetTextError(reason),
 });
 
 /** The options of a format of EUIs, each at its default where it is left out. */
-export interface MacAddressFormatOptions {
+export interface EuiFormatOptions {
   /** The width read and written: `EUI_48`, the default, or `EUI_64`. */
-  readonly width?: MacAddressWidth;
-  /** What a read throws in place of a text it refuses. Default {@link MAC_ADDRESS_READ_REFUSAL}. */
-  readonly readRefusal?: MacAddressReadRefusal;
-  /** What a write throws in place of what it refuses. Default {@link MAC_ADDRESS_WRITE_REFUSAL}. */
-  readonly writeRefusal?: MacAddressWriteRefusal;
+  readonly width?: EuiWidth;
+  /** What a read throws in place of a text it refuses. Default {@link EUI_READ_REFUSAL}. */
+  readonly readRefusal?: EuiReadRefusal;
+  /** What a write throws in place of what it refuses. Default {@link EUI_WRITE_REFUSAL}. */
+  readonly writeRefusal?: EuiWriteRefusal;
 }
 
 /** The options a format holds, frozen: its width in force. */
-export interface ResolvedMacAddressFormatOptions {
-  readonly width: MacAddressWidth;
+export interface ResolvedEuiFormatOptions {
+  readonly width: EuiWidth;
 }
 
 /**
  * Reads an EUI-48 or an EUI-64 address and writes it, of one width: made by
- * {@link macAddressFormat}. It is frozen, holds no state of a read, and its functions need no
+ * {@link euiFormat}. It is frozen, holds no state of a read, and its functions need no
  * `this`, so each may be passed on by itself.
  *
  * A read takes a whole text or a range `[from, to)` of one, in UTF-16 units; every index it hands
@@ -192,9 +182,9 @@ export interface ResolvedMacAddressFormatOptions {
  * case and hyphens, which the format reads back to the same octets; `readString` and
  * `writeString` keep a text as it was given.
  */
-export interface MacAddressFormat {
+export interface EuiFormat {
   /** The options the format holds. */
-  readonly options: ResolvedMacAddressFormatOptions;
+  readonly options: ResolvedEuiFormatOptions;
   /**
    * The octets the text over `[from, to)` spells, in a new array.
    *
@@ -210,11 +200,11 @@ export interface MacAddressFormat {
     to?: number,
   ) => Uint8Array<ArrayBuffer> | undefined;
   /** What `value` makes of the address the text over `[from, to)` spells, as a number. */
-  readonly readValue: <T>(text: string, value: MacAddressValue<T>, from?: number, to?: number) => T;
+  readonly readValue: <T>(text: string, value: EuiValue<T>, from?: number, to?: number) => T;
   /** What {@link readValue} answers, or `undefined` where it would refuse the text. */
   readonly tryReadValue: <T>(
     text: string,
-    value: MacAddressValue<T>,
+    value: EuiValue<T>,
     from?: number,
     to?: number,
   ) => T | undefined;
@@ -258,7 +248,7 @@ export interface MacAddressFormat {
   readonly isWritableString: (text: string) => boolean;
 }
 
-function octetsOfWidth(width: MacAddressWidth): 6 | 8 {
+function octetsOfWidth(width: EuiWidth): 6 | 8 {
   return width === 'EUI_48' ? 6 : 8;
 }
 
@@ -267,13 +257,13 @@ const WRITE_METHODS = ['syntax', 'unwritable'] as const;
 
 /**
  * A format of EUIs of one width. With no option it reads and writes EUI-48, as
- * {@link STANDARD_MAC_ADDRESS_FORMAT} does.
+ * {@link STANDARD_EUI_FORMAT} does.
  *
  * @throws RangeError if `width` is a string other than `EUI_48` and `EUI_64`
  * @throws TypeError if `options` is not an object, `width` is no string, or a refusal is not an
  *   object whose every method is a function
  */
-export function macAddressFormat(options: MacAddressFormatOptions = {}): MacAddressFormat {
+export function euiFormat(options: EuiFormatOptions = {}): EuiFormat {
   optionsOf(options);
   const width: unknown = options.width ?? 'EUI_48';
   if (width !== 'EUI_48' && width !== 'EUI_64') {
@@ -281,18 +271,18 @@ export function macAddressFormat(options: MacAddressFormatOptions = {}): MacAddr
     throw typeof width === 'string' ? new RangeError(message) : new TypeError(message);
   }
   const octets = octetsOfWidth(width);
-  const settled: ResolvedMacAddressFormatOptions = Object.freeze({ width });
+  const settled: ResolvedEuiFormatOptions = Object.freeze({ width });
   const readRefusal = refusalOption(
     'readRefusal',
     options.readRefusal,
     READ_METHODS,
-    MAC_ADDRESS_READ_REFUSAL,
+    EUI_READ_REFUSAL,
   );
   const writeRefusal = refusalOption(
     'writeRefusal',
     options.writeRefusal,
     WRITE_METHODS,
-    MAC_ADDRESS_WRITE_REFUSAL,
+    EUI_WRITE_REFUSAL,
   );
 
   /** The octets of the range, or the refusal thrown, or {@link REFUSED} where `mode` is quiet. */
@@ -341,7 +331,7 @@ export function macAddressFormat(options: MacAddressFormatOptions = {}): MacAddr
     return given;
   }
 
-  const format: MacAddressFormat = Object.freeze({
+  const format: EuiFormat = Object.freeze({
     options: settled,
     read(text: string, from = 0, to?: number): Uint8Array<ArrayBuffer> {
       const string = stringOf(text);
@@ -352,13 +342,13 @@ export function macAddressFormat(options: MacAddressFormatOptions = {}): MacAddr
       const read = judged(text, from, ranged(text, from, to), 'quiet');
       return read === REFUSED ? undefined : read;
     },
-    readValue<T>(text: string, value: MacAddressValue<T>, from = 0, to?: number): T {
+    readValue<T>(text: string, value: EuiValue<T>, from = 0, to?: number): T {
       const string = stringOf(text);
       const make = valueFunction(value);
       const read = judged(string, from, ranged(string, from, to), 'read') as Uint8Array;
       return made(make(valueOf(read)));
     },
-    tryReadValue<T>(text: string, value: MacAddressValue<T>, from = 0, to?: number): T | undefined {
+    tryReadValue<T>(text: string, value: EuiValue<T>, from = 0, to?: number): T | undefined {
       const make = valueFunction(value);
       if (typeof text !== 'string') return undefined;
       const read = judged(text, from, ranged(text, from, to), 'quiet');
@@ -416,4 +406,4 @@ export function macAddressFormat(options: MacAddressFormatOptions = {}): MacAddr
 }
 
 /** The format of EUI-48 addresses: no option set, and the library's refusals. */
-export const STANDARD_MAC_ADDRESS_FORMAT: MacAddressFormat = macAddressFormat();
+export const STANDARD_EUI_FORMAT: EuiFormat = euiFormat();

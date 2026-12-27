@@ -5,7 +5,7 @@ import {
   STANDARD_HOST_PORT_FORMAT,
   STANDARD_IPV4_ADDRESS_FORMAT,
   STANDARD_IRI_FORMAT,
-  STANDARD_MAC_ADDRESS_FORMAT,
+  STANDARD_EUI_FORMAT,
   STANDARD_MAILBOX_FORMAT,
   STANDARD_URI_FORMAT,
   STANDARD_URI_TEMPLATE_FORMAT,
@@ -94,7 +94,7 @@ const OTHERS: readonly unknown[] = [
   new RangeError('x'),
   new SyntaxError('x'),
   new TypeError('x'),
-  thrownBy(() => STANDARD_MAC_ADDRESS_FORMAT.read('x')),
+  thrownBy(() => STANDARD_EUI_FORMAT.read('x')),
   thrownBy(() =>
     expandUriTemplate(STANDARD_URI_TEMPLATE_FORMAT.read('{x:1}'), new Map([['x', ['a']]])),
   ),

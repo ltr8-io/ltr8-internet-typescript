@@ -11,7 +11,7 @@ import {
   ipv6NetworkFormat,
   iriFormat,
   IriConstraintError,
-  macAddressFormat,
+  euiFormat,
   MacAddressSyntaxError,
   mailboxFormat,
   parseIpv4Network,
@@ -23,7 +23,7 @@ import {
   STANDARD_IPV6_ADDRESS_FORMAT,
   STANDARD_IPV6_NETWORK_FORMAT,
   STANDARD_IRI_FORMAT,
-  STANDARD_MAC_ADDRESS_FORMAT,
+  STANDARD_EUI_FORMAT,
   STANDARD_MAILBOX_FORMAT,
   STANDARD_URI_FORMAT,
   STANDARD_URI_TEMPLATE_FORMAT,
@@ -59,8 +59,8 @@ const FORMATS: readonly (readonly [string, Reading, string, string])[] = [
   ['an IPv6 address', STANDARD_IPV6_ADDRESS_FORMAT, '2001:db8::1', '1::2::3'],
   ['an IPv4 network', STANDARD_IPV4_NETWORK_FORMAT, '10.0.0.0/8', '10.0.0.0/33'],
   ['an IPv6 network', STANDARD_IPV6_NETWORK_FORMAT, '2001:db8::/32', '2001:db8::/129'],
-  ['an EUI-48', STANDARD_MAC_ADDRESS_FORMAT, '00-1B-63-84-45-E6', '00-1B-63-84-45'],
-  ['an EUI-64', macAddressFormat({ width: 'EUI_64' }), '02-00-5E-10-00-00-00-01', '02-00'],
+  ['an EUI-48', STANDARD_EUI_FORMAT, '00-1B-63-84-45-E6', '00-1B-63-84-45'],
+  ['an EUI-64', euiFormat({ width: 'EUI_64' }), '02-00-5E-10-00-00-00-01', '02-00'],
   ['a host name', STANDARD_HOST_NAME_FORMAT, 'example.com', 'a..b'],
   ['a host', STANDARD_HOST_FORMAT, '[::1]', 'fe80::1%eth0'],
   ['a host and port', STANDARD_HOST_PORT_FORMAT, 'example.com:80', 'h:65536'],
@@ -174,7 +174,7 @@ const FORGED: readonly (readonly [string, Reading, readonly unknown[]])[] = [
   ['an IPv6 address', STANDARD_IPV6_ADDRESS_FORMAT, ['2001:DB8::1', '1.2.3.4']],
   ['an IPv4 network', STANDARD_IPV4_NETWORK_FORMAT, ['10.0.0.0/33', '10.0.0.0/08']],
   ['an IPv6 network', STANDARD_IPV6_NETWORK_FORMAT, ['2001:DB8::/32']],
-  ['an EUI-48', STANDARD_MAC_ADDRESS_FORMAT, [new Uint16Array(6), [0, 1, 2, 3, 4, 5]]],
+  ['an EUI-48', STANDARD_EUI_FORMAT, [new Uint16Array(6), [0, 1, 2, 3, 4, 5]]],
   ['a host name', STANDARD_HOST_NAME_FORMAT, ['A..B', 'Example.com']],
   ['a host', STANDARD_HOST_FORMAT, ['[::1]', 'Example.com']],
   ['a host and port', STANDARD_HOST_PORT_FORMAT, ['Example.com:80', 'h:080']],
@@ -234,8 +234,8 @@ describe('a check of parts', () => {
         TypeError,
       ],
       [
-        () => STANDARD_MAC_ADDRESS_FORMAT.isWritableParts(1 as never),
-        () => STANDARD_MAC_ADDRESS_FORMAT.writeParts(1 as never),
+        () => STANDARD_EUI_FORMAT.isWritableParts(1 as never),
+        () => STANDARD_EUI_FORMAT.writeParts(1 as never),
         TypeError,
       ],
       [
@@ -340,7 +340,7 @@ describe('a value function', () => {
     expect(
       STANDARD_IPV6_NETWORK_FORMAT.readValue('2001:db8::/32', (bits, prefix) => [bits, prefix]),
     ).toEqual([0x20010db8n << 96n, 32]);
-    expect(STANDARD_MAC_ADDRESS_FORMAT.readValue('00-1B-63-84-45-E6', (bits) => bits)).toBe(
+    expect(STANDARD_EUI_FORMAT.readValue('00-1B-63-84-45-E6', (bits) => bits)).toBe(
       0x001b638445e6n,
     );
     const text = 'x.b\u00fccher.example:8080';
@@ -519,14 +519,14 @@ describe("a caller's refusal", () => {
 
 describe('a value no text spells', () => {
   it('is refused as unwritable, with a reason of the library', () => {
-    const wrong = caught(() => STANDARD_MAC_ADDRESS_FORMAT.write(new Uint8Array(8)));
+    const wrong = caught(() => STANDARD_EUI_FORMAT.write(new Uint8Array(8)));
     expect(wrong).toBeInstanceOf(InternetTextError);
     expect(wrong).toBeInstanceOf(RangeError);
     expect(wrong).toMatchObject({ name: 'InternetTextError', reason: 'EUI_WIDTH' });
     expect(Object.keys(wrong as object).sort()).toEqual(['name', 'reason']);
-    expect(STANDARD_MAC_ADDRESS_FORMAT.isWritable(new Uint8Array(8))).toBe(false);
-    expect(STANDARD_MAC_ADDRESS_FORMAT.isWritableParts(1n << 48n)).toBe(false);
-    expect(caught(() => STANDARD_MAC_ADDRESS_FORMAT.writeParts(-1n))).toMatchObject({
+    expect(STANDARD_EUI_FORMAT.isWritable(new Uint8Array(8))).toBe(false);
+    expect(STANDARD_EUI_FORMAT.isWritableParts(1n << 48n)).toBe(false);
+    expect(caught(() => STANDARD_EUI_FORMAT.writeParts(-1n))).toMatchObject({
       reason: 'EUI_WIDTH',
     });
     expect(caught(() => STANDARD_IPV4_NETWORK_FORMAT.writeParts(0, 33))).toMatchObject({
@@ -581,8 +581,8 @@ describe('a write of a value the options refuse', () => {
 
 describe('the options a format is made of', () => {
   it('are checked when it is made', () => {
-    expect(() => macAddressFormat({ width: 'EUI_32' as never })).toThrow(RangeError);
-    expect(() => macAddressFormat(7 as never)).toThrow(TypeError);
+    expect(() => euiFormat({ width: 'EUI_32' as never })).toThrow(RangeError);
+    expect(() => euiFormat(7 as never)).toThrow(TypeError);
     expect(() => ipv6NetworkFormat({ minPrefix: 129 })).toThrow(RangeError);
     expect(() => ipv6AddressFormat({ within: [] })).toThrow(
       'within is empty, so the format would admit nothing',
@@ -593,7 +593,7 @@ describe('the options a format is made of', () => {
   });
 
   it('hold the value in force of each option with a default, and no restriction unset', () => {
-    expect(macAddressFormat().options).toEqual({ width: 'EUI_48' });
+    expect(euiFormat().options).toEqual({ width: 'EUI_48' });
     expect(STANDARD_IPV4_NETWORK_FORMAT.options).toEqual({});
     expect(ipv4AddressFormat({ excluding: [] }).options).toEqual({});
     expect(STANDARD_HOST_NAME_FORMAT.options).toEqual({ allowIdn: true });
@@ -604,9 +604,7 @@ describe('the options a format is made of', () => {
       allowRelative: true,
       allowFragment: true,
     });
-    expect(STANDARD_MAC_ADDRESS_FORMAT.read('00-1B-63-84-45-E6')).toBeInstanceOf(Uint8Array);
-    expect(caught(() => STANDARD_MAC_ADDRESS_FORMAT.read('00-1B'))).toBeInstanceOf(
-      MacAddressSyntaxError,
-    );
+    expect(STANDARD_EUI_FORMAT.read('00-1B-63-84-45-E6')).toBeInstanceOf(Uint8Array);
+    expect(caught(() => STANDARD_EUI_FORMAT.read('00-1B'))).toBeInstanceOf(MacAddressSyntaxError);
   });
 });

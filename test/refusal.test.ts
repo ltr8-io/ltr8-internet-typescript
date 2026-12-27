@@ -16,7 +16,7 @@ import {
   STANDARD_IPV4_ADDRESS_FORMAT,
   STANDARD_IPV6_ADDRESS_FORMAT,
   STANDARD_IRI_FORMAT,
-  STANDARD_MAC_ADDRESS_FORMAT,
+  STANDARD_EUI_FORMAT,
   STANDARD_MAILBOX_FORMAT,
   STANDARD_URI_FORMAT,
   hostNameFormat,
@@ -430,7 +430,7 @@ const FORMS: Readonly<Record<string, Form>> = {
   STANDARD_IPV6_ADDRESS_FORMAT,
   STANDARD_IPV4_NETWORK_FORMAT,
   STANDARD_IPV6_NETWORK_FORMAT,
-  STANDARD_MAC_ADDRESS_FORMAT,
+  STANDARD_EUI_FORMAT,
   EUI_64_FORMAT,
   STANDARD_HOST_NAME_FORMAT,
   STANDARD_HOST_FORMAT,
@@ -496,10 +496,10 @@ describe('a refusal answered as data, of a text read with no option', () => {
 
   it('of an EUI-48 and an EUI-64 answers what read throws', () => {
     const reasons = ['DIGIT', 'LENGTH', 'SEPARATOR'];
-    expect([...held(form('STANDARD_MAC_ADDRESS_FORMAT'), EUI48_TEXTS)].sort()).toEqual(reasons);
+    expect([...held(form('STANDARD_EUI_FORMAT'), EUI48_TEXTS)].sort()).toEqual(reasons);
     expect([...held(form('EUI_64_FORMAT'), EUI64_TEXTS)].sort()).toEqual(reasons);
     // A text of one width is refused as the other, by the other's function.
-    expect([...held(form('STANDARD_MAC_ADDRESS_FORMAT'), EUI64_TEXTS)].sort()).toEqual(reasons);
+    expect([...held(form('STANDARD_EUI_FORMAT'), EUI64_TEXTS)].sort()).toEqual(reasons);
   });
 
   it('of a host name answers what read throws, and nothing where it reads', () => {

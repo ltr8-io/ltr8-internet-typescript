@@ -24,7 +24,7 @@ import {
   STANDARD_IPV6_ADDRESS_FORMAT,
   STANDARD_IPV6_NETWORK_FORMAT,
   STANDARD_IRI_FORMAT,
-  STANDARD_MAC_ADDRESS_FORMAT,
+  STANDARD_EUI_FORMAT,
   STANDARD_MAILBOX_FORMAT,
   STANDARD_URI_FORMAT,
   STANDARD_URI_TEMPLATE_FORMAT,
@@ -409,7 +409,7 @@ const READS: Readonly<Record<string, Read>> = {
     texts: [`2001:db8:${HEX.slice(0, 4)}::/32`],
   },
   parseEui48: {
-    ...of(STANDARD_MAC_ADDRESS_FORMAT),
+    ...of(STANDARD_EUI_FORMAT),
     refusedFor: ['DIGIT', 'SEPARATOR', 'LENGTH'],
     texts: [S, `00-1B-${S}`, `00${S}`, `00-1B-63-84-45-E6${S}`],
   },

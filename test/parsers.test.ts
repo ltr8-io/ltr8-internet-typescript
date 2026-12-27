@@ -18,7 +18,7 @@ import {
   STANDARD_IPV4_ADDRESS_FORMAT,
   STANDARD_IPV6_ADDRESS_FORMAT,
   STANDARD_IRI_FORMAT,
-  STANDARD_MAC_ADDRESS_FORMAT,
+  STANDARD_EUI_FORMAT,
   STANDARD_MAILBOX_FORMAT,
   STANDARD_URI_FORMAT,
   hostNameFormat,
@@ -533,9 +533,9 @@ const ENTRY_POINTS: readonly EntryPoint[] = [
   },
   {
     name: 'EUI-48',
-    read: STANDARD_MAC_ADDRESS_FORMAT.read,
-    tryRead: STANDARD_MAC_ADDRESS_FORMAT.tryRead,
-    isValid: STANDARD_MAC_ADDRESS_FORMAT.isValid,
+    read: STANDARD_EUI_FORMAT.read,
+    tryRead: STANDARD_EUI_FORMAT.tryRead,
+    isValid: STANDARD_EUI_FORMAT.isValid,
   },
   {
     name: 'EUI-64',

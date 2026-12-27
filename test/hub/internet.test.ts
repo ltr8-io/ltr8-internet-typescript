@@ -46,7 +46,7 @@ import {
   isRelativeIri,
   isValidIpv4Network,
   isValidIpv6Network,
-  macAddressFormat,
+  euiFormat,
   MacAddressSyntaxError,
   MailboxConstraintError,
   mailboxDomain,
@@ -70,7 +70,7 @@ import {
   STANDARD_IPV6_ADDRESS_FORMAT,
   STANDARD_IPV6_NETWORK_FORMAT,
   STANDARD_IRI_FORMAT,
-  STANDARD_MAC_ADDRESS_FORMAT,
+  STANDARD_EUI_FORMAT,
   STANDARD_URI_FORMAT,
   STANDARD_URI_TEMPLATE_FORMAT,
   STANDARD_MAILBOX_FORMAT,
@@ -104,7 +104,7 @@ import {
   type IriFormat,
   type IriFormatOptions,
   type IriValue,
-  type MacAddressFormat,
+  type EuiFormat,
   type Mailbox,
   type MailboxFormat,
   type MailboxFormatOptions,
@@ -1329,8 +1329,8 @@ function judgeEui(c: HubCase, width: 'EUI_48' | 'EUI_64'): string[] {
   const octets = width === 'EUI_48' ? 6 : 8;
   const [standardName, standard] =
     width === 'EUI_48'
-      ? (['STANDARD_MAC_ADDRESS_FORMAT', STANDARD_MAC_ADDRESS_FORMAT] as const)
-      : ([`macAddressFormat({ width: 'EUI_64' })`, macAddressFormat({ width })] as const);
+      ? (['STANDARD_EUI_FORMAT', STANDARD_EUI_FORMAT] as const)
+      : ([`euiFormat({ width: 'EUI_64' })`, euiFormat({ width })] as const);
   if (c.value !== undefined) {
     const value = c.value;
     if (typeof value !== 'string') return ['the value is no string of base16 digits'];
@@ -1344,16 +1344,16 @@ function judgeEui(c: HubCase, width: 'EUI_48' | 'EUI_64'): string[] {
   }
   const text = c.input;
   if (text === undefined) return ['the case holds no input'];
-  const format = macAddressFormat({ width });
+  const format = euiFormat({ width });
   const rebuilt = (address: bigint): Uint8Array => bitsOctets(address, octets);
-  return judgeFormat<Uint8Array, MacAddressFormat>(c, text, [standardName, standard], format, {
+  return judgeFormat<Uint8Array, EuiFormat>(c, text, [standardName, standard], format, {
     readValue: (f, t, start, end) => f.readValue(t, rebuilt, start, end),
     tryReadValue: (f, t, start, end) => f.tryReadValue(t, rebuilt, start, end),
     handed: (f, t, start, end) =>
       f.readValue(t, (address) => base16(bitsOctets(address, octets)), start, end),
     differs: octetsDiffer,
     partsWritten: (f, value) => ({ writeParts: () => f.writeParts(octetsBits(value)) }),
-    recorded: macAddressFormat({ width, ...recording() }),
+    recorded: euiFormat({ width, ...recording() }),
   });
 }
 

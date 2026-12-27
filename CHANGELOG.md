@@ -10,14 +10,19 @@ The parsers are formats, which read and write under one set of options
 gives each removed name its replacement.
 
 - A format of each form, made by `ipv4AddressFormat`, `ipv6AddressFormat`, `ipv4NetworkFormat`,
-  `ipv6NetworkFormat`, `macAddressFormat`, `hostNameFormat`, `hostFormat`, `hostPortFormat`,
+  `ipv6NetworkFormat`, `euiFormat`, `hostNameFormat`, `hostFormat`, `hostPortFormat`,
   `mailboxFormat`, `iriFormat` and `uriTemplateFormat`, frozen, with `STANDARD_IPV4_ADDRESS_FORMAT`
   and the rest, each the format of no option, and `STANDARD_URI_FORMAT`, of the grammar `URI`. They
   replace every `parse...`, `tryParse...` and `isValid...` of a form, every `...Parser`, and
   `eui48Text` and `eui64Text`, which are gone. `parsePunycode`, and `parseIpv4Network` and
   `parseIpv6Network` with their `tryParse` and `isValid`, are kept. An EUI-64 is read by a
-  `macAddressFormat` of the `width` `EUI_64`, and a URI by an `iriFormat` of the `grammar` `URI`,
+  `euiFormat` of the `width` `EUI_64`, and a URI by an `iriFormat` of the `grammar` `URI`,
   which replaces `uriParser` and `uriOptionViolations`.
+- The EUI format is named after the hub's name for what it reads, an EUI, as in every port:
+  `euiFormat`, `EuiFormat`, `EuiFormatOptions`, `EuiWidth`, `EuiValue`, `EuiReadRefusal`,
+  `EuiWriteRefusal`, `EUI_READ_REFUSAL`, `EUI_WRITE_REFUSAL` and `STANDARD_EUI_FORMAT`, of an
+  EUI-48 unless its `width` is `EUI_64`. No `MacAddress...` name of a format is exported. 1.0's
+  `MacAddressSyntaxError`, `MacAddressSyntaxReason` and `MacAddressSyntaxRefusal` keep their names.
 - A format reads by `read`, `tryRead`, `readValue`, `tryReadValue`, `readString`, `tryReadString`
   and `isValid`, each of a whole text or of a range of one, every index into the text given; and
   writes by `write`, `writeParts` (`writeIpv4` and `writeIpv6` of a host and of a host and port) and

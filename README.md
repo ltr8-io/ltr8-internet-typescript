@@ -80,7 +80,7 @@ is its canonical text, a string under a type of its own, so two are the same exa
 | URI reference, IRI reference | `iriFormat`, its `grammar` `URI` or `IRI` | RFC 3986 Appendix A, RFC 3987 §2.2                                  |
 | IPv4, IPv6 address           | `ipv4AddressFormat`, `ipv6AddressFormat`  | RFC 3986's `IPv4address`; RFC 4291 §2.2, written in RFC 5952's form |
 | CIDR network                 | `ipv4NetworkFormat`, `ipv6NetworkFormat`  | RFC 4632, RFC 4291 §2.3                                             |
-| EUI-48, EUI-64 address       | `macAddressFormat`, its `width`           | RFC 9542, with `-` or `:` throughout                                |
+| EUI-48, EUI-64 address       | `euiFormat`, its `width`                  | RFC 9542, with `-` or `:` throughout                                |
 | Host name                    | `hostNameFormat`                          | RFC 1123 §2.1, IDNA2008                                             |
 | Host                         | `hostFormat`                              | a host name, an IPv4 address or an IPv6 address                     |
 | Host and port                | `hostPortFormat`                          | RFC 3986 §3.2.2 and §3.2.3, the host one as above                   |
@@ -169,32 +169,32 @@ const references = iriFormat({
 
 Each parser, and each parse function of a form a format reads, is gone:
 
-| 1.0                                                                       | Now                                                                                |
-| ------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| `parseIpv4Address`, `tryParseIpv4Address`, `isValidIpv4Address`           | `STANDARD_IPV4_ADDRESS_FORMAT.read`, `.tryRead`, `.isValid`                        |
-| `parseIpv6Address`, `tryParseIpv6Address`, `isValidIpv6Address`           | `STANDARD_IPV6_ADDRESS_FORMAT.read`, `.tryRead`, `.isValid`                        |
-| `ipv4AddressParser`, `ipv6AddressParser`                                  | `ipv4AddressFormat`, `ipv6AddressFormat`                                           |
-| `ipv4NetworkParser`, `ipv6NetworkParser`                                  | `ipv4NetworkFormat`, `ipv6NetworkFormat`                                           |
-| `parseEui48`, `tryParseEui48`, `isValidEui48`                             | `STANDARD_MAC_ADDRESS_FORMAT.read`, `.tryRead`, `.isValid`                         |
-| `parseEui64`, `tryParseEui64`, `isValidEui64`                             | `macAddressFormat({ width: 'EUI_64' })`'s `read`, `tryRead`, `isValid`             |
-| `eui48Text`, `eui64Text`                                                  | `STANDARD_MAC_ADDRESS_FORMAT.write`, `macAddressFormat({ width: 'EUI_64' }).write` |
-| `parseHostName`, `tryParseHostName`, `isValidHostName`                    | `STANDARD_HOST_NAME_FORMAT.read`, `.tryRead`, `.isValid`                           |
-| `hostNameParser`                                                          | `hostNameFormat`                                                                   |
-| `parseHost`, `tryParseHost`, `isValidHost`                                | `STANDARD_HOST_FORMAT.read`, `.tryRead`, `.isValid`                                |
-| `parseHostPort`, `tryParseHostPort`, `isValidHostPort`                    | `STANDARD_HOST_PORT_FORMAT.read`, `.tryRead`, `.isValid`                           |
-| `hostPortParser`                                                          | `hostPortFormat`                                                                   |
-| `parseMailbox`, `tryParseMailbox`, `isValidMailbox`                       | `STANDARD_MAILBOX_FORMAT.read`, `.tryRead`, `.isValid`                             |
-| `mailboxParser`                                                           | `mailboxFormat`                                                                    |
-| `parseIri`, `tryParseIri`, `isValidIri`                                   | `STANDARD_IRI_FORMAT.read`, `.tryRead`, `.isValid`                                 |
-| `parseUri`, `tryParseUri`, `isValidUri`                                   | `STANDARD_URI_FORMAT.read`, `.tryRead`, `.isValid`                                 |
-| `iriParser`, `uriParser`                                                  | `iriFormat`, `iriFormat({ grammar: 'URI' })`                                       |
-| `uriOptionViolations`                                                     | `iriOptionViolations({ grammar: 'URI', ... })`                                     |
-| `parseUriTemplate`, `tryParseUriTemplate`, `isValidUriTemplate`           | `STANDARD_URI_TEMPLATE_FORMAT.read`, `.tryRead`, `.isValid`                        |
-| `uriTemplateParser`                                                       | `uriTemplateFormat`                                                                |
-| `ipv4AddressRefusal` and each `...Refusal` function, a parser's `refusal` | the error a read throws, or what a `readRefusal` of the caller's makes             |
-| a parser's `violation(value)`                                             | `isWritable(value)`, and the error `write(value)` throws                           |
-| the types `...Parser`, `...ParserOptions`, `Resolved...ParserOptions`     | `...Format`, `...FormatOptions`, `Resolved...FormatOptions`                        |
-| the data types `...SyntaxRefusal`, `...ConstraintRefusal`, `...Refusal`   | gone, but Punycode's, which `punycodeRefusal` answers                              |
+| 1.0                                                                       | Now                                                                    |
+| ------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| `parseIpv4Address`, `tryParseIpv4Address`, `isValidIpv4Address`           | `STANDARD_IPV4_ADDRESS_FORMAT.read`, `.tryRead`, `.isValid`            |
+| `parseIpv6Address`, `tryParseIpv6Address`, `isValidIpv6Address`           | `STANDARD_IPV6_ADDRESS_FORMAT.read`, `.tryRead`, `.isValid`            |
+| `ipv4AddressParser`, `ipv6AddressParser`                                  | `ipv4AddressFormat`, `ipv6AddressFormat`                               |
+| `ipv4NetworkParser`, `ipv6NetworkParser`                                  | `ipv4NetworkFormat`, `ipv6NetworkFormat`                               |
+| `parseEui48`, `tryParseEui48`, `isValidEui48`                             | `STANDARD_EUI_FORMAT.read`, `.tryRead`, `.isValid`                     |
+| `parseEui64`, `tryParseEui64`, `isValidEui64`                             | `euiFormat({ width: 'EUI_64' })`'s `read`, `tryRead`, `isValid`        |
+| `eui48Text`, `eui64Text`                                                  | `STANDARD_EUI_FORMAT.write`, `euiFormat({ width: 'EUI_64' }).write`    |
+| `parseHostName`, `tryParseHostName`, `isValidHostName`                    | `STANDARD_HOST_NAME_FORMAT.read`, `.tryRead`, `.isValid`               |
+| `hostNameParser`                                                          | `hostNameFormat`                                                       |
+| `parseHost`, `tryParseHost`, `isValidHost`                                | `STANDARD_HOST_FORMAT.read`, `.tryRead`, `.isValid`                    |
+| `parseHostPort`, `tryParseHostPort`, `isValidHostPort`                    | `STANDARD_HOST_PORT_FORMAT.read`, `.tryRead`, `.isValid`               |
+| `hostPortParser`                                                          | `hostPortFormat`                                                       |
+| `parseMailbox`, `tryParseMailbox`, `isValidMailbox`                       | `STANDARD_MAILBOX_FORMAT.read`, `.tryRead`, `.isValid`                 |
+| `mailboxParser`                                                           | `mailboxFormat`                                                        |
+| `parseIri`, `tryParseIri`, `isValidIri`                                   | `STANDARD_IRI_FORMAT.read`, `.tryRead`, `.isValid`                     |
+| `parseUri`, `tryParseUri`, `isValidUri`                                   | `STANDARD_URI_FORMAT.read`, `.tryRead`, `.isValid`                     |
+| `iriParser`, `uriParser`                                                  | `iriFormat`, `iriFormat({ grammar: 'URI' })`                           |
+| `uriOptionViolations`                                                     | `iriOptionViolations({ grammar: 'URI', ... })`                         |
+| `parseUriTemplate`, `tryParseUriTemplate`, `isValidUriTemplate`           | `STANDARD_URI_TEMPLATE_FORMAT.read`, `.tryRead`, `.isValid`            |
+| `uriTemplateParser`                                                       | `uriTemplateFormat`                                                    |
+| `ipv4AddressRefusal` and each `...Refusal` function, a parser's `refusal` | the error a read throws, or what a `readRefusal` of the caller's makes |
+| a parser's `violation(value)`                                             | `isWritable(value)`, and the error `write(value)` throws               |
+| the types `...Parser`, `...ParserOptions`, `Resolved...ParserOptions`     | `...Format`, `...FormatOptions`, `Resolved...FormatOptions`            |
+| the data types `...SyntaxRefusal`, `...ConstraintRefusal`, `...Refusal`   | gone, but Punycode's, which `punycodeRefusal` answers                  |
 
 `parseIpv4Network`, `parseIpv6Network` and their `tryParse` and `isValid` are kept: they read a
 network with its host bits, which no format reads.

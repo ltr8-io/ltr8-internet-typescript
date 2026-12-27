@@ -5,15 +5,15 @@
  */
 import {
   iriFormat,
-  macAddressFormat,
+  euiFormat,
   type IriFormat,
   type IriFormatOptions,
-  type MacAddressFormat,
+  type EuiFormat,
   type Uri,
 } from '../src/index.js';
 
 /** The format of EUI-64 addresses. */
-export const EUI_64_FORMAT: MacAddressFormat = macAddressFormat({ width: 'EUI_64' });
+export const EUI_64_FORMAT: EuiFormat = euiFormat({ width: 'EUI_64' });
 
 /** A URI reference format of `options`, as 1.0's `uriParser` was. */
 export function uriFormat(options: Omit<IriFormatOptions, 'grammar'> = {}): IriFormat<Uri> {

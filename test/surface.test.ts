@@ -52,10 +52,10 @@ describe('the surface of the library', () => {
         'networkHalves',
         'networkHostBitsAreZero',
         // EUI-48 and EUI-64 addresses.
-        'macAddressFormat',
-        'MAC_ADDRESS_READ_REFUSAL',
-        'MAC_ADDRESS_WRITE_REFUSAL',
-        'STANDARD_MAC_ADDRESS_FORMAT',
+        'euiFormat',
+        'EUI_READ_REFUSAL',
+        'EUI_WRITE_REFUSAL',
+        'STANDARD_EUI_FORMAT',
         // Host names.
         'hostNameFormat',
         'HOST_NAME_READ_REFUSAL',

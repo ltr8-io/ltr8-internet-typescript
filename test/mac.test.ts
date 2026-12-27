@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   MacAddressSyntaxError,
   type MacAddressSyntaxReason,
-  STANDARD_MAC_ADDRESS_FORMAT,
+  STANDARD_EUI_FORMAT,
 } from '../src/index.js';
 import { EUI_64_FORMAT } from './support.js';
 
@@ -23,11 +23,11 @@ const FULLWIDTH = '００';
 
 describe('an EUI-48 address (RFC 9542)', () => {
   it('is six octets with one separator', () => {
-    expect(Array.from(STANDARD_MAC_ADDRESS_FORMAT.read('aa-bb-cc-dd-ee-ff'))).toEqual([
+    expect(Array.from(STANDARD_EUI_FORMAT.read('aa-bb-cc-dd-ee-ff'))).toEqual([
       0xaa, 0xbb, 0xcc, 0xdd, 0xee, 0xff,
     ]);
-    expect(STANDARD_MAC_ADDRESS_FORMAT.isValid('AA:BB:CC:DD:EE:FF')).toBe(true);
-    expect(Array.from(STANDARD_MAC_ADDRESS_FORMAT.read('ff-ff-ff-ff-ff-ff'))).toEqual([
+    expect(STANDARD_EUI_FORMAT.isValid('AA:BB:CC:DD:EE:FF')).toBe(true);
+    expect(Array.from(STANDARD_EUI_FORMAT.read('ff-ff-ff-ff-ff-ff'))).toEqual([
       255, 255, 255, 255, 255, 255,
     ]);
   });
@@ -36,9 +36,9 @@ describe('an EUI-48 address (RFC 9542)', () => {
     '%s reads the same octets by every form',
     (text) => {
       const expected = [0x00, 0x1b, 0x63, 0x84, 0x45, 0xe6];
-      expect(Array.from(STANDARD_MAC_ADDRESS_FORMAT.read(text))).toEqual(expected);
-      expect(Array.from(STANDARD_MAC_ADDRESS_FORMAT.tryRead(text) ?? [])).toEqual(expected);
-      expect(STANDARD_MAC_ADDRESS_FORMAT.isValid(text)).toBe(true);
+      expect(Array.from(STANDARD_EUI_FORMAT.read(text))).toEqual(expected);
+      expect(Array.from(STANDARD_EUI_FORMAT.tryRead(text) ?? [])).toEqual(expected);
+      expect(STANDARD_EUI_FORMAT.isValid(text)).toBe(true);
     },
   );
 
@@ -61,11 +61,11 @@ describe('an EUI-48 address (RFC 9542)', () => {
   ];
 
   it.each(refused)('%j is refused as %s at %i', (text, reason, index) => {
-    const thrown = refusal(() => STANDARD_MAC_ADDRESS_FORMAT.read(text));
+    const thrown = refusal(() => STANDARD_EUI_FORMAT.read(text));
     expect([thrown.reason, thrown.index]).toEqual([reason, index]);
     expect(thrown).toBeInstanceOf(SyntaxError);
-    expect(STANDARD_MAC_ADDRESS_FORMAT.isValid(text)).toBe(false);
-    expect(STANDARD_MAC_ADDRESS_FORMAT.tryRead(text)).toBeUndefined();
+    expect(STANDARD_EUI_FORMAT.isValid(text)).toBe(false);
+    expect(STANDARD_EUI_FORMAT.tryRead(text)).toBeUndefined();
   });
 });
 
@@ -133,23 +133,23 @@ describe('an EUI refusal', () => {
     expect(refusal(() => EUI_64_FORMAT.read('00-1B-63-84-45-E6')).message).toBe(
       'not an EUI-64 address: expected 23 characters at index 17',
     );
-    expect(refusal(() => STANDARD_MAC_ADDRESS_FORMAT.read('02-00-5E-10-00-00-00-01')).message).toBe(
+    expect(refusal(() => STANDARD_EUI_FORMAT.read('02-00-5E-10-00-00-00-01')).message).toBe(
       'not an EUI-48 address: expected 17 characters at index 17',
     );
   });
 
   it('is a TypeError for what is not a string, where a form throws', () => {
-    expect(() => STANDARD_MAC_ADDRESS_FORMAT.read(null as unknown as string)).toThrow(TypeError);
+    expect(() => STANDARD_EUI_FORMAT.read(null as unknown as string)).toThrow(TypeError);
     expect(() => EUI_64_FORMAT.read(undefined as unknown as string)).toThrow(TypeError);
-    expect(STANDARD_MAC_ADDRESS_FORMAT.isValid(null as unknown as string)).toBe(false);
+    expect(STANDARD_EUI_FORMAT.isValid(null as unknown as string)).toBe(false);
     expect(EUI_64_FORMAT.tryRead(null as unknown as string)).toBeUndefined();
     expect(EUI_64_FORMAT.isValid(7 as unknown as string)).toBe(false);
   });
 
   it('gives octets the caller may change', () => {
-    const octets = STANDARD_MAC_ADDRESS_FORMAT.read('00-1B-63-84-45-E6');
+    const octets = STANDARD_EUI_FORMAT.read('00-1B-63-84-45-E6');
     octets.fill(0);
-    expect(Array.from(STANDARD_MAC_ADDRESS_FORMAT.read('00-1B-63-84-45-E6'))).toEqual([
+    expect(Array.from(STANDARD_EUI_FORMAT.read('00-1B-63-84-45-E6'))).toEqual([
       0, 0x1b, 0x63, 0x84, 0x45, 0xe6,
     ]);
   });
@@ -157,36 +157,32 @@ describe('an EUI refusal', () => {
 
 describe('an EUI written', () => {
   it("is RFC 9542's notation: upper case, a hyphen between octets", () => {
-    expect(
-      STANDARD_MAC_ADDRESS_FORMAT.write(Uint8Array.of(0x00, 0x00, 0x5e, 0x00, 0x53, 0x01)),
-    ).toBe('00-00-5E-00-53-01');
+    expect(STANDARD_EUI_FORMAT.write(Uint8Array.of(0x00, 0x00, 0x5e, 0x00, 0x53, 0x01))).toBe(
+      '00-00-5E-00-53-01',
+    );
     expect(EUI_64_FORMAT.write(Uint8Array.of(0x02, 0x00, 0x5e, 0x10, 0, 0, 0, 0x01))).toBe(
       '02-00-5E-10-00-00-00-01',
     );
-    expect(STANDARD_MAC_ADDRESS_FORMAT.write(new Uint8Array(6).fill(0xff))).toBe(
-      'FF-FF-FF-FF-FF-FF',
-    );
+    expect(STANDARD_EUI_FORMAT.write(new Uint8Array(6).fill(0xff))).toBe('FF-FF-FF-FF-FF-FF');
   });
 
   it.each(['00:1b:63:84:45:e6', '00-1B-63-84-45-E6', 'aa-bb-cc-dd-ee-ff'])(
     'what is written of %s reads back to its octets',
     (text) => {
-      const octets = STANDARD_MAC_ADDRESS_FORMAT.read(text);
-      expect(
-        Array.from(STANDARD_MAC_ADDRESS_FORMAT.read(STANDARD_MAC_ADDRESS_FORMAT.write(octets))),
-      ).toEqual(Array.from(octets));
-      expect(STANDARD_MAC_ADDRESS_FORMAT.write(octets)).toBe(
-        text.toUpperCase().replaceAll(':', '-'),
+      const octets = STANDARD_EUI_FORMAT.read(text);
+      expect(Array.from(STANDARD_EUI_FORMAT.read(STANDARD_EUI_FORMAT.write(octets)))).toEqual(
+        Array.from(octets),
       );
+      expect(STANDARD_EUI_FORMAT.write(octets)).toBe(text.toUpperCase().replaceAll(':', '-'));
     },
   );
 
   it('refuses octets of another count, and what is no array of octets', () => {
-    expect(() => STANDARD_MAC_ADDRESS_FORMAT.write(new Uint8Array(8))).toThrow(RangeError);
+    expect(() => STANDARD_EUI_FORMAT.write(new Uint8Array(8))).toThrow(RangeError);
     expect(() => EUI_64_FORMAT.write(new Uint8Array(6))).toThrow(RangeError);
-    expect(() =>
-      STANDARD_MAC_ADDRESS_FORMAT.write([0, 0, 0, 0, 0, 0] as unknown as Uint8Array),
-    ).toThrow(TypeError);
+    expect(() => STANDARD_EUI_FORMAT.write([0, 0, 0, 0, 0, 0] as unknown as Uint8Array)).toThrow(
+      TypeError,
+    );
     expect(() => EUI_64_FORMAT.write('02-00-5E-10-00-00-00-01' as unknown as Uint8Array)).toThrow(
       TypeError,
     );
