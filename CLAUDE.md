@@ -32,10 +32,10 @@ Five rules are the project's:
   the type lacks as functions over it. Where the platform has no such type, or its type cannot hold
   the standard's value exactly, the library defines its own. The ports agree in their answers, not
   in their types.
-- **A parser refuses with a typed syntax exception** that carries a stable reason code and an
+- **A format refuses with a typed syntax exception** that carries a stable reason code and an
   index, and nothing returns null. The reason and the index are the contract between ports; the
-  message is this port's own. A check that answers a boolean, with no exception, may stand beside a
-  parser.
+  message is this port's own. A check that answers a boolean, with no exception, stands beside each
+  read and each write.
 - **A change starts from an issue at the hub**, which a commit and a pull request name as
   `Refs ltr8-io/ltr8-internet#N` and never close: an issue that names ports is closed at the hub,
   when its fix is released in every port it names. No issue is opened here, and no pull request
@@ -213,8 +213,22 @@ Each is easy to break silently; the test that holds it is named.
 
 - The runtime exports are exactly those `surface.test.ts` lists, in the ES module and in the
   CommonJS build alike (`surface.test.ts`, `scripts/smoke.sh`).
-- **A value is its canonical text, and a parse never rewrites a text into one it would accept**: a
+- **A value is its canonical text, and a read never rewrites a text into one it would accept**: a
   spelling not of the one form is refused (`host.test.ts`, `address.test.ts`).
+- **Every form is read and written by a format**, frozen with its options, each read of a whole
+  text or of a range `[from, to)`, every index then counted in the text given; a range that is none
+  is a `RangeError` of every read, a quiet one too (`format.test.ts`, `test/hub/internet.test.ts`).
+- **The write rule**: what a format writes, its read reads back as the same value; what its read
+  refuses, its write refuses for the same reason, index, constraint and figures, a length included,
+  the write judging the length of the text it writes. A write of a record, a URI Template, checks
+  its shape and grammar structurally. `isWritable...` answers true exactly where the write answers a
+  text, calls no refusal, and throws `TypeError` where the write does, for what is no value
+  (`format.test.ts`, `test/hub/internet.test.ts`).
+- **A refusal of a caller's own is handed what the shape says**: a read's the very text it was
+  given, the range, the format and why; a write's the text it would have written, never the value;
+  a write's `length` the format, the constraint, the count and the bound; `unwritable` the format
+  and a reason of `InternetTextError`'s. Every method of one must be a function, checked when the
+  format is made (`format.test.ts`, `tie.test.ts`, `test/hub/internet.test.ts`).
 - **A host name is judged by the runtime's Unicode version**, by the owner's ruling
   (ltr8-io/ltr8-internet#24), so two runtimes may differ over a character one does not assign. What
   is derived is what that version's data gives (`unicodeData.test.ts`, on the runtime's version).
@@ -244,7 +258,8 @@ Each is easy to break silently; the test that holds it is named.
   with no value: a reference, a URI Template, and a mailbox with `allowDotAtomDomain`. A length
   counts code points, a lone surrogate one, so that every port refuses the same texts, and by
   default is at most 8,192, and 1,024 of a mailbox. The constraint carries the figure the length
-  was held to as its `bound`, and no other constraint has one. Punycode is held to 256 code points,
+  was held to as its `bound`, and the text's length as its `count`, and no other constraint has
+  either. Punycode is held to 256 code points,
   read and written, a limit no option moves: a read past it throws a `PunycodeLimitError` of
   `limit` `TOO_LONG`, `bound` 256 and `index` 0, and `encodePunycode` answers `undefined`
   (`length.test.ts`, `idna.test.ts`, `kinds.test.ts`).
@@ -256,16 +271,15 @@ Each is easy to break silently; the test that holds it is named.
   limits onto the limit kind, so a case refused with a reason the list names must be answered by
   it (`test/hub/internet.test.ts`).
 - **Every other option is judged after the text, in one order**, and options that admit nothing make
-  no parser (`parsers.test.ts`, `hostPort.test.ts`).
-- **A configured network parser always judges host bits, and a plain read never does**
-  (`parsers.test.ts`).
+  no format (`parsers.test.ts`, `hostPort.test.ts`).
+- **A network format always judges host bits, and `parseIpv4Network` and `parseIpv6Network` never
+  do** (`parsers.test.ts`).
 - **An IPv6 address beside a port is bracketed, and the delimiters are judged before the host**
   (`hostPort.test.ts`).
 - **An expansion is US-ASCII and whole**: a refused one returns no part (`uriTemplate.test.ts`).
 - **An index is in UTF-16 units, and a refusal that names no position has no `index` field at all**
   (`refusal.test.ts`).
-- **A refusal as data is the one the error carries**, of the functions and of a parser alike
-  (`refusal.test.ts`).
+- **Punycode's refusal as data is the one the error carries** (`idna.test.ts`).
 - **A refusal holds nothing of the input**, by the owner's ruling (ltr8-io/ltr8-internet#49), so
   that it is safe to log: its message, every field, a `detail` and an IDNA violation's `message`
   among them, and every cause hold no character of the text, quoted, named `U+XXXX` or otherwise,

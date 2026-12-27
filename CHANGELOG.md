@@ -5,6 +5,62 @@ port; its patch is this port's own.
 
 ## Unreleased
 
+The parsers are formats, which read and write under one set of options
+(ltr8-io/ltr8-io-standards#99). This breaks every caller of 1.0's reads; the README's "From 1.0"
+gives each removed name its replacement.
+
+- A format of each form, made by `ipv4AddressFormat`, `ipv6AddressFormat`, `ipv4NetworkFormat`,
+  `ipv6NetworkFormat`, `macAddressFormat`, `hostNameFormat`, `hostFormat`, `hostPortFormat`,
+  `mailboxFormat`, `iriFormat` and `uriTemplateFormat`, frozen, with `STANDARD_IPV4_ADDRESS_FORMAT`
+  and the rest, each the format of no option, and `STANDARD_URI_FORMAT`, of the grammar `URI`. They
+  replace every `parse...`, `tryParse...` and `isValid...` of a form, every `...Parser`, and
+  `eui48Text` and `eui64Text`, which are gone. `parsePunycode`, and `parseIpv4Network` and
+  `parseIpv6Network` with their `tryParse` and `isValid`, are kept. An EUI-64 is read by a
+  `macAddressFormat` of the `width` `EUI_64`, and a URI by an `iriFormat` of the `grammar` `URI`,
+  which replaces `uriParser` and `uriOptionViolations`.
+- A format reads by `read`, `tryRead`, `readValue`, `tryReadValue`, `readString`, `tryReadString`
+  and `isValid`, each of a whole text or of a range of one, every index into the text given; and
+  writes by `write`, `writeParts` (`writeIpv4` and `writeIpv6` of a host and of a host and port) and
+  `writeString`, with `isWritable`, `isWritableParts` and `isWritableString`. A range that is none
+  is a `RangeError` of every read, a quiet one too.
+- `readValue` hands a caller's value function the parts a format read: an address's bits, a
+  network's prefix bits and length, an EUI's bits, a host name's range and whether it is
+  internationalized, a host's and a host and port's member by one function a kind, a mailbox's
+  `@`, a reference's component bounds, and a template's level. `writeParts` takes back those that
+  are numbers. A value function that answers `null` or `undefined` is a `TypeError`.
+- A write refuses what the same format's read would refuse, for the same reason, index or
+  constraint, and its read reads back what it writes. A write judges the length of the text it
+  writes, where 1.0's `parser.violation` judged no length. A write takes only a value of its form's
+  shape and grammar, as a read makes one, and any other is a `TypeError`: 1.0's `violation` of a
+  reference or a template judged neither. A check, `isWritable` and the rest, answers whether the
+  write would answer a text, calls no refusal, and throws `TypeError` where the write does.
+- `readRefusal` and `writeRefusal`, options of a caller's own: what a format throws in place of
+  what it refuses. `IPV4_ADDRESS_READ_REFUSAL`, `IPV4_ADDRESS_WRITE_REFUSAL` and the like are the
+  library's, which a caller spreads to keep some of them. A read's refusal is handed the text, the
+  range, the format and why; a write's the text it would have written and the format. A length is
+  handed its constraint, the count and the bound; a network's prefix length out of bounds, and a
+  port, to `bound`; a network with host bits to `hostBits`, with its prefix length.
+- `InternetTextError`, a `RangeError`, new: a value a write is given that no text of the form
+  spells, with a `reason` of `InternetTextReason`: `EUI_WIDTH`, `PREFIX_LENGTH` or `PORT`. Octets of
+  the wrong width given to an EUI's write are refused so, where 1.0's `eui48Text` and `eui64Text`
+  threw a `RangeError` with no reason.
+- Every `...Refusal` function, every parser's `refusal` and `violation`, and the data types
+  `...SyntaxRefusal`, `...ConstraintRefusal` and `...Refusal` are gone, but Punycode's: a refusal is
+  an error, or what a caller's refusal makes. `punycodeRefusal` is kept.
+- `format.options` states each option in force: `minLength` 0 where it is not given, and a
+  mailbox's `minLength` 0 and `maxLength` 1,024 without `allowDotAtomDomain` too. An empty
+  `excluding` is unset, and absent, as is an unset `within` or `schemes`. The message of options
+  that make no format says "format" where it said "parser".
+- `IriConstraintError`, `MailboxConstraintError` and `UriTemplateConstraintError` of a length carry
+  `count`, the text's length in code points, and the message states it.
+- A host name's and a host's syntax error read from a range names a label in its `detail` by its
+  index in the text given, as its `index` is. The `cause` of a network's, a host and port's and a
+  mailbox's syntax error counts its index, and its detail's, from its part's start, in a range as in
+  a whole text.
+- The `...ParserError` unions and their guards keep their names.
+- No answer of a read changes: every text is read or refused as 1.0 read or refused it, for the same
+  reason, index and constraint. The conformance suite is the hub's at `a1d0e1d`.
+
 ## 1.0.1 - 2026-12-17
 
 - Depends on `@ltr8/unicode-identifier` 1.1.0 or later, where it took 1.0.1. 1.1.0 carries data
