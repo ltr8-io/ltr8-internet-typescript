@@ -1,27 +1,25 @@
 import { describe, expect, it } from 'vitest';
 import {
-  hostPort,
   HostPortConstraintError,
+  HostPortSyntaxError,
+  type HostPortSyntaxReason,
+  HostSyntaxError,
+  STANDARD_HOST_FORMAT,
+  STANDARD_HOST_PORT_FORMAT,
+  hostPort,
+  hostPortFormat,
   hostPortHost,
   hostPortOptionViolations,
-  hostPortParser,
   hostPortPort,
-  hostPortRefusal,
-  HostPortSyntaxError,
-  HostSyntaxError,
-  isValidHostPort,
-  parseHost,
-  parseHostPort,
-  tryParseHostPort,
-  type HostPortSyntaxReason,
 } from '../src/index.js';
+import { refusalOf, thrownOf } from './support.js';
 
 function refused(text: string): { reason: HostPortSyntaxReason; index?: number } {
   try {
-    parseHostPort(text);
+    STANDARD_HOST_PORT_FORMAT.read(text);
   } catch (error) {
     if (!(error instanceof HostPortSyntaxError)) throw error;
-    expect(hostPortRefusal(text)).toMatchObject({ reason: error.reason });
+    expect(refusalOf(STANDARD_HOST_PORT_FORMAT, text)).toMatchObject({ reason: error.reason });
     return 'index' in error
       ? { reason: error.reason, index: error.index }
       : { reason: error.reason };
@@ -31,37 +29,41 @@ function refused(text: string): { reason: HostPortSyntaxReason; index?: number }
 
 describe('a host and port (RFC 3986 sections 3.2.2 and 3.2.3)', () => {
   it('reads a host name, an IPv4 address and a bracketed IPv6 address, each with a port or none', () => {
-    expect(parseHostPort('Example.COM:8080')).toBe('example.com:8080');
-    expect(parseHostPort('192.0.2.1')).toBe('192.0.2.1');
-    expect(parseHostPort('192.0.2.1:80')).toBe('192.0.2.1:80');
-    expect(parseHostPort('[::1]:443')).toBe('[::1]:443');
-    expect(parseHostPort('[0:0:0:0:0:0:0:1]')).toBe('[::1]');
-    expect(parseHostPort('bücher.example:1')).toBe('bücher.example:1');
-    expect(parseHostPort('xn--bcher-kva.example:1')).toBe('bücher.example:1');
+    expect(STANDARD_HOST_PORT_FORMAT.read('Example.COM:8080')).toBe('example.com:8080');
+    expect(STANDARD_HOST_PORT_FORMAT.read('192.0.2.1')).toBe('192.0.2.1');
+    expect(STANDARD_HOST_PORT_FORMAT.read('192.0.2.1:80')).toBe('192.0.2.1:80');
+    expect(STANDARD_HOST_PORT_FORMAT.read('[::1]:443')).toBe('[::1]:443');
+    expect(STANDARD_HOST_PORT_FORMAT.read('[0:0:0:0:0:0:0:1]')).toBe('[::1]');
+    expect(STANDARD_HOST_PORT_FORMAT.read('bücher.example:1')).toBe('bücher.example:1');
+    expect(STANDARD_HOST_PORT_FORMAT.read('xn--bcher-kva.example:1')).toBe('bücher.example:1');
   });
 
   it('is its canonical text, so one value is one string', () => {
-    expect(parseHostPort('[::1]:0443')).toBe(parseHostPort('[0::1]:443'));
-    expect(parseHostPort('example.com:')).toBe(parseHostPort('example.com'));
-    expect(parseHostPort('[::1]:')).toBe('[::1]');
-    expect(parseHostPort('h:00000')).toBe('h:0');
-    expect(parseHostPort('h:65535')).toBe('h:65535');
+    expect(STANDARD_HOST_PORT_FORMAT.read('[::1]:0443')).toBe(
+      STANDARD_HOST_PORT_FORMAT.read('[0::1]:443'),
+    );
+    expect(STANDARD_HOST_PORT_FORMAT.read('example.com:')).toBe(
+      STANDARD_HOST_PORT_FORMAT.read('example.com'),
+    );
+    expect(STANDARD_HOST_PORT_FORMAT.read('[::1]:')).toBe('[::1]');
+    expect(STANDARD_HOST_PORT_FORMAT.read('h:00000')).toBe('h:0');
+    expect(STANDARD_HOST_PORT_FORMAT.read('h:65535')).toBe('h:65535');
   });
 
   it('gives its host, an IPv6 address unbracketed, and its port', () => {
-    const v6 = parseHostPort('[2001:DB8::1]:8443');
+    const v6 = STANDARD_HOST_PORT_FORMAT.read('[2001:DB8::1]:8443');
     expect(hostPortHost(v6)).toBe('2001:db8::1');
     expect(hostPortPort(v6)).toBe(8443);
-    expect(hostPortHost(parseHostPort('example.com'))).toBe('example.com');
-    expect(hostPortPort(parseHostPort('example.com:'))).toBeUndefined();
-    expect(hostPortPort(parseHostPort('example.com:0'))).toBe(0);
+    expect(hostPortHost(STANDARD_HOST_PORT_FORMAT.read('example.com'))).toBe('example.com');
+    expect(hostPortPort(STANDARD_HOST_PORT_FORMAT.read('example.com:'))).toBeUndefined();
+    expect(hostPortPort(STANDARD_HOST_PORT_FORMAT.read('example.com:0'))).toBe(0);
   });
 
   it('is made from a host and a port', () => {
-    expect(hostPort(parseHost('::1'), 443)).toBe('[::1]:443');
-    expect(hostPort(parseHost('example.com'))).toBe('example.com');
-    expect(() => hostPort(parseHost('example.com'), 65536)).toThrow(RangeError);
-    expect(() => hostPort(parseHost('example.com'), 1.5)).toThrow(RangeError);
+    expect(hostPort(STANDARD_HOST_FORMAT.read('::1'), 443)).toBe('[::1]:443');
+    expect(hostPort(STANDARD_HOST_FORMAT.read('example.com'))).toBe('example.com');
+    expect(() => hostPort(STANDARD_HOST_FORMAT.read('example.com'), 65536)).toThrow(RangeError);
+    expect(() => hostPort(STANDARD_HOST_FORMAT.read('example.com'), 1.5)).toThrow(RangeError);
   });
 
   it('refuses a second colon outside brackets as an IPv6 address unbracketed, at that colon', () => {
@@ -83,7 +85,7 @@ describe('a host and port (RFC 3986 sections 3.2.2 and 3.2.3)', () => {
 
   it('refuses a host name over 253 octets with no index, its NAME_TOO_LONG the cause', () => {
     const long = `${'a'.repeat(63)}.`.repeat(4).slice(0, 254);
-    const refusal = hostPortRefusal(`${long}:80`);
+    const refusal = refusalOf(STANDARD_HOST_PORT_FORMAT, `${long}:80`);
     expect(refusal).toMatchObject({ reason: 'HOST_TOO_LONG', cause: { reason: 'NAME_TOO_LONG' } });
     expect(refusal !== undefined && 'index' in refusal).toBe(false);
     expect(refused(`${long}:80`)).toEqual({ reason: 'HOST_TOO_LONG' });
@@ -95,13 +97,13 @@ describe('a host and port (RFC 3986 sections 3.2.2 and 3.2.3)', () => {
     expect(refused('[v1.x]:80')).toEqual({ reason: 'HOST', index: 1 });
     expect(refused('[fe80::1%25eth0]')).toEqual({ reason: 'HOST', index: 8 });
     try {
-      parseHostPort('a..b:1');
+      STANDARD_HOST_PORT_FORMAT.read('a..b:1');
     } catch (error) {
       expect(error).toBeInstanceOf(HostPortSyntaxError);
       expect((error as HostPortSyntaxError).cause).toBeInstanceOf(HostSyntaxError);
       expect((error as HostPortSyntaxError).cause?.reason).toBe('EMPTY_LABEL');
     }
-    expect(hostPortRefusal('a..b:1')).toMatchObject({
+    expect(refusalOf(STANDARD_HOST_PORT_FORMAT, 'a..b:1')).toMatchObject({
       reason: 'HOST',
       index: 2,
       cause: { reason: 'EMPTY_LABEL', index: 2 },
@@ -123,44 +125,49 @@ describe('a host and port (RFC 3986 sections 3.2.2 and 3.2.3)', () => {
   });
 
   it('answers undefined and false, and throws nothing, for a text refused or a non-string', () => {
-    expect(tryParseHostPort('::1')).toBeUndefined();
-    expect(isValidHostPort('::1')).toBe(false);
-    expect(tryParseHostPort(42 as unknown as string)).toBeUndefined();
-    expect(isValidHostPort(42 as unknown as string)).toBe(false);
-    expect(hostPortRefusal('example.com:80')).toBeUndefined();
-    expect(Object.isFrozen(hostPortRefusal('::1'))).toBe(true);
+    expect(STANDARD_HOST_PORT_FORMAT.tryRead('::1')).toBeUndefined();
+    expect(STANDARD_HOST_PORT_FORMAT.isValid('::1')).toBe(false);
+    expect(STANDARD_HOST_PORT_FORMAT.tryRead(42 as unknown as string)).toBeUndefined();
+    expect(STANDARD_HOST_PORT_FORMAT.isValid(42 as unknown as string)).toBe(false);
+    expect(refusalOf(STANDARD_HOST_PORT_FORMAT, 'example.com:80')).toBeUndefined();
+    expect(Object.isFrozen(refusalOf(STANDARD_HOST_PORT_FORMAT, '::1'))).toBe(true);
   });
 });
 
 describe('a host and port parser', () => {
   it('reads every host and port with no option set', () => {
-    const parser = hostPortParser();
-    expect(parser.parse('bücher.example')).toBe('bücher.example');
+    const parser = hostPortFormat();
+    expect(parser.read('bücher.example')).toBe('bücher.example');
     expect(parser.options).toEqual({ allowIdn: true, allowNoPort: true });
   });
 
   it('refuses an internationalized host name under allowIdn false, however written', () => {
-    const parser = hostPortParser({ allowIdn: false });
-    expect(parser.refusal('xn--bcher-kva.example:80')).toStrictEqual({ constraint: 'ALLOW_IDN' });
+    const parser = hostPortFormat({ allowIdn: false });
+    expect(refusalOf(parser, 'xn--bcher-kva.example:80')).toStrictEqual({
+      constraint: 'ALLOW_IDN',
+    });
     expect(parser.isValid('example.com:80')).toBe(true);
     expect(parser.isValid('[::1]:80')).toBe(true);
-    expect(() => parser.parse('bücher.example')).toThrow(HostPortConstraintError);
+    expect(() => parser.read('bücher.example')).toThrow(HostPortConstraintError);
   });
 
   it('refuses no port, an empty one included, under allowNoPort false', () => {
-    const parser = hostPortParser({ allowNoPort: false });
-    expect(parser.refusal('example.com')).toMatchObject({ constraint: 'ALLOW_NO_PORT' });
-    expect(parser.refusal('example.com:')).toMatchObject({ constraint: 'ALLOW_NO_PORT' });
+    const parser = hostPortFormat({ allowNoPort: false });
+    expect(refusalOf(parser, 'example.com')).toMatchObject({ constraint: 'ALLOW_NO_PORT' });
+    expect(refusalOf(parser, 'example.com:')).toMatchObject({ constraint: 'ALLOW_NO_PORT' });
     expect(parser.isValid('example.com:0')).toBe(true);
   });
 
   it('holds a port to its bounds, and a value with no port to none of them', () => {
-    const parser = hostPortParser({ minPort: 1024, maxPort: 49151 });
-    expect(parser.refusal('h:80')).toMatchObject({ constraint: 'MIN_PORT' });
-    expect(parser.refusal('h:50000')).toMatchObject({ constraint: 'MAX_PORT' });
+    const parser = hostPortFormat({ minPort: 1024, maxPort: 49151 });
+    expect(refusalOf(parser, 'h:80')).toMatchObject({ constraint: 'MIN_PORT' });
+    expect(refusalOf(parser, 'h:50000')).toMatchObject({ constraint: 'MAX_PORT' });
     expect(parser.isValid('h:8080')).toBe(true);
     expect(parser.isValid('h')).toBe(true);
-    expect(parser.violation(parseHostPort('h:80'))).toBe('MIN_PORT');
+    expect(parser.isWritable(STANDARD_HOST_PORT_FORMAT.read('h:80'))).toBe(false);
+    expect(thrownOf(() => parser.write(STANDARD_HOST_PORT_FORMAT.read('h:80')))).toMatchObject({
+      constraint: 'MIN_PORT',
+    });
     expect(parser.options).toEqual({
       allowIdn: true,
       allowNoPort: true,
@@ -170,7 +177,7 @@ describe('a host and port parser', () => {
   });
 
   it('answers a syntax refusal before a constraint', () => {
-    expect(hostPortParser({ allowNoPort: false }).refusal('::1')).toEqual({
+    expect(refusalOf(hostPortFormat({ allowNoPort: false }), '::1')).toEqual({
       reason: 'UNBRACKETED_IPV6',
       index: 1,
     });
@@ -185,7 +192,7 @@ describe('a host and port parser', () => {
       expect.objectContaining({ rule: 'CONFLICT', option: 'minPort', other: 'maxPort' }),
     ]);
     expect(hostPortOptionViolations({ minPort: 0, maxPort: 65535 })).toEqual([]);
-    expect(() => hostPortParser({ minPort: 2, maxPort: 1 })).toThrow(RangeError);
-    expect(() => hostPortParser({ allowIdn: 'no' as unknown as boolean })).toThrow(TypeError);
+    expect(() => hostPortFormat({ minPort: 2, maxPort: 1 })).toThrow(RangeError);
+    expect(() => hostPortFormat({ allowIdn: 'no' as unknown as boolean })).toThrow(TypeError);
   });
 });

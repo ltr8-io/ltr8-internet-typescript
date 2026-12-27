@@ -1,27 +1,25 @@
 import { describe, expect, it } from 'vitest';
 import {
-  iriComponents,
+  type IriGrammar,
   IriSyntaxError,
+  type IriSyntaxReason,
+  STANDARD_IRI_FORMAT,
+  STANDARD_URI_FORMAT,
+  iriComponents,
   isRelativeIri,
   isUcschar,
-  isValidIri,
-  isValidUri,
-  parseIri,
-  parseUri,
-  tryParseIri,
-  tryParseUri,
-  type IriGrammar,
-  type IriSyntaxReason,
 } from '../src/index.js';
 
 function parts(text: string, grammar: IriGrammar = 'URI') {
-  return iriComponents(grammar === 'URI' ? parseUri(text) : parseIri(text));
+  return iriComponents(
+    grammar === 'URI' ? STANDARD_URI_FORMAT.read(text) : STANDARD_IRI_FORMAT.read(text),
+  );
 }
 
 function refusal(text: string, grammar: IriGrammar = 'URI'): IriSyntaxError {
   try {
-    if (grammar === 'URI') parseUri(text);
-    else parseIri(text);
+    if (grammar === 'URI') STANDARD_URI_FORMAT.read(text);
+    else STANDARD_IRI_FORMAT.read(text);
   } catch (error) {
     if (error instanceof IriSyntaxError) return error;
     throw error;
@@ -41,10 +39,10 @@ describe('a URI reference (RFC 3986)', () => {
     'urn:oasis:names:specification:docbook:dtd:xml:4.1.2',
     'foo://example.com:8042/over/there?name=ferret#nose',
   ])("RFC 3986's example %s is a reference, and is its text", (example) => {
-    expect(parseUri(example)).toBe(example);
-    expect(tryParseUri(example)).toBe(example);
-    expect(isValidUri(example)).toBe(true);
-    expect(parseIri(example)).toBe(example);
+    expect(STANDARD_URI_FORMAT.read(example)).toBe(example);
+    expect(STANDARD_URI_FORMAT.tryRead(example)).toBe(example);
+    expect(STANDARD_URI_FORMAT.isValid(example)).toBe(true);
+    expect(STANDARD_IRI_FORMAT.read(example)).toBe(example);
   });
 
   it('splits into its components', () => {
@@ -94,14 +92,14 @@ describe('a URI reference (RFC 3986)', () => {
   });
 
   it('reads relative references', () => {
-    expect(isRelativeIri(parseUri('/local/orders.tn'))).toBe(true);
+    expect(isRelativeIri(STANDARD_URI_FORMAT.read('/local/orders.tn'))).toBe(true);
     expect(parts('/local/orders.tn').path).toBe('/local/orders.tn');
     expect(parts('//example.com/x').authority?.host.text).toBe('example.com');
     expect(parts('#frag').fragment).toBe('frag');
     expect(parts('').path).toBe('');
-    expect(isRelativeIri(parseUri('https://example.com/'))).toBe(false);
-    expect(isRelativeIri(parseUri('?a:b'))).toBe(true);
-    expect(isRelativeIri(parseUri(''))).toBe(true);
+    expect(isRelativeIri(STANDARD_URI_FORMAT.read('https://example.com/'))).toBe(false);
+    expect(isRelativeIri(STANDARD_URI_FORMAT.read('?a:b'))).toBe(true);
+    expect(isRelativeIri(STANDARD_URI_FORMAT.read(''))).toBe(true);
   });
 
   it("a relative reference's first segment holds no colon", () => {
@@ -140,7 +138,7 @@ describe('a URI reference (RFC 3986)', () => {
     '::1.2.3',
     'g::',
   ])('[%s] is no host', (address) => {
-    expect(isValidUri(`http://[${address}]/`)).toBe(false);
+    expect(STANDARD_URI_FORMAT.isValid(`http://[${address}]/`)).toBe(false);
     expect(refusal(`http://[${address}]/`).reason).toBe('IPV6_ADDRESS');
   });
 
@@ -148,8 +146,8 @@ describe('a URI reference (RFC 3986)', () => {
     expect(parts('http://192.0.2.16/').authority?.host.kind).toBe('IPV4');
     expect(parts('http://192.0.2.256/').authority?.host.kind).toBe('REG_NAME');
     expect(parts('http://01.2.3.4/').authority?.host.kind).toBe('REG_NAME');
-    expect(isValidUri('http://[::1/')).toBe(false);
-    expect(isValidUri('http://[::1]x/')).toBe(false);
+    expect(STANDARD_URI_FORMAT.isValid('http://[::1/')).toBe(false);
+    expect(STANDARD_URI_FORMAT.isValid('http://[::1]x/')).toBe(false);
   });
 
   it('percent-encoding is a triplet', () => {
@@ -163,22 +161,22 @@ describe('a URI reference (RFC 3986)', () => {
     '%s holds a character outside the grammar',
     (bad) => {
       expect(refusal(bad).reason).toBe('CHARACTER');
-      expect(tryParseUri(bad)).toBeUndefined();
+      expect(STANDARD_URI_FORMAT.tryRead(bad)).toBeUndefined();
     },
   );
 
   it('two references are the same exactly when their texts are', () => {
-    expect(parseIri('http://h/a')).toBe(parseUri('http://h/a'));
-    expect(parseUri('HTTP://h/a')).not.toBe(parseUri('http://h/a'));
+    expect(STANDARD_IRI_FORMAT.read('http://h/a')).toBe(STANDARD_URI_FORMAT.read('http://h/a'));
+    expect(STANDARD_URI_FORMAT.read('HTTP://h/a')).not.toBe(STANDARD_URI_FORMAT.read('http://h/a'));
   });
 
   it('refuses what is not a string, and answers undefined and false for it', () => {
-    expect(() => parseUri(null as unknown as string)).toThrow(TypeError);
-    expect(() => parseIri(undefined as unknown as string)).toThrow(TypeError);
-    expect(tryParseUri(null as unknown as string)).toBeUndefined();
-    expect(tryParseIri(7 as unknown as string)).toBeUndefined();
-    expect(isValidUri(undefined as unknown as string)).toBe(false);
-    expect(isValidIri({} as unknown as string)).toBe(false);
+    expect(() => STANDARD_URI_FORMAT.read(null as unknown as string)).toThrow(TypeError);
+    expect(() => STANDARD_IRI_FORMAT.read(undefined as unknown as string)).toThrow(TypeError);
+    expect(STANDARD_URI_FORMAT.tryRead(null as unknown as string)).toBeUndefined();
+    expect(STANDARD_IRI_FORMAT.tryRead(7 as unknown as string)).toBeUndefined();
+    expect(STANDARD_URI_FORMAT.isValid(undefined as unknown as string)).toBe(false);
+    expect(STANDARD_IRI_FORMAT.isValid({} as unknown as string)).toBe(false);
   });
 });
 
@@ -190,8 +188,8 @@ describe('an IRI reference (RFC 3987)', () => {
     const components = parts(wide, 'IRI');
     expect(components.authority?.host).toEqual({ kind: 'REG_NAME', text: '\u4F8B\u3048.test' });
     expect(components.path).toBe('/\u6CE8\u6587.tn');
-    expect(isValidIri(wide)).toBe(true);
-    expect(tryParseIri(wide)).toBe(wide);
+    expect(STANDARD_IRI_FORMAT.isValid(wide)).toBe(true);
+    expect(STANDARD_IRI_FORMAT.tryRead(wide)).toBe(wide);
   });
 
   it('admits private use only in the query', () => {
@@ -203,7 +201,7 @@ describe('an IRI reference (RFC 3987)', () => {
   });
 
   it('an IP literal stays US-ASCII', () => {
-    expect(isValidIri('http://[v1.\u00E9]/')).toBe(false);
+    expect(STANDARD_IRI_FORMAT.isValid('http://[v1.\u00E9]/')).toBe(false);
   });
 
   it('says which code points are ucschar', () => {
@@ -239,7 +237,9 @@ describe('a reference refused', () => {
     const thrown = refusal(text, grammar);
     expect([thrown.reason, thrown.index]).toEqual([reason, index]);
     expect(thrown).toBeInstanceOf(SyntaxError);
-    expect(grammar === 'URI' ? isValidUri(text) : isValidIri(text)).toBe(false);
+    expect(
+      grammar === 'URI' ? STANDARD_URI_FORMAT.isValid(text) : STANDARD_IRI_FORMAT.isValid(text),
+    ).toBe(false);
   });
 
   it('every reason is reached', () => {

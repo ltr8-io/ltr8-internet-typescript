@@ -3,16 +3,18 @@
  *
  * - a `...SyntaxError`, a `SyntaxError`, for text that is not of the form, which must change. It
  *   carries a `reason` and an `index` that are the same in every port of this library.
- * - a `...ConstraintError`, a `RangeError`, for a text or a value of the form that a configured
- *   parser's options refuse, which an option moves. It carries the `constraint`: the option's name
- *   in upper snake case (`ALLOW_IDN` for `allowIdn`), or the rule's where the parser holds every
- *   value to one no option sets; and, for a length, the `bound` the text was held to.
+ * - a `...ConstraintError`, a `RangeError`, for a text or a value of the form that a format's
+ *   options refuse, which an option moves. It carries the `constraint`: the option's name in upper
+ *   snake case (`ALLOW_IDN` for `allowIdn`), or the rule's where the format holds every value to
+ *   one no option sets; and, for a length, the `count` of the text and the `bound` it was held to.
+ * - an {@link InternetTextError}, a `RangeError`, for a value a write is given that no text of the
+ *   form spells. It carries the `reason`.
  * - a `...LimitError`, a `RangeError`, for a text past a bound of the library's own that no option
  *   moves, which is stored another way or read by another reader. It carries the `limit`, its
  *   `bound` and its `index`. Punycode alone has one.
  *
  * Each family of refusals that shares a syntax error is a union, `...ParserError`, with a guard,
- * `is...ParserError`, which stands for catching every refusal of its parse: `instanceof` narrows
+ * `is...ParserError`, which stands for catching every refusal of its read: `instanceof` narrows
  * over the union, and a minor version may add a kind of refusal, as it may add a reason, so a
  * caller that matches every kind keeps a default case. The EUIs have one kind, and no union.
  * `UriTemplateExpansionError` refuses an expansion, not a text, and is in none. A message is for
@@ -23,10 +25,10 @@
  * holds a character of the text, in any form, nor a value read from it. A caller that shows its
  * text quotes it itself, with ltr8-unicode-units' `quote`.
  *
- * Beside each error is the same refusal as data, a `...SyntaxRefusal`, a `...ConstraintRefusal`
- * or a `...LimitRefusal`: what a `...Refusal` function and a parser's `refusal` answer, frozen,
- * holding every field its error states and no message. `'reason' in refusal`, `'constraint' in
- * refusal` and `'limit' in refusal` tell them apart.
+ * These are what the default refusals of every format answer, `IPV4_ADDRESS_READ_REFUSAL` and
+ * the rest. A format given refusals of a caller's own throws what they answer instead. Punycode's
+ * refusal is also given as data, a {@link PunycodeSyntaxRefusal} or a {@link PunycodeLimitRefusal},
+ * which `punycodeRefusal` answers, frozen, holding every field its error states and no message.
  */
 
 import type { IdnaViolation } from './idna.js';
@@ -133,23 +135,7 @@ export class InternetAddressSyntaxError extends SyntaxError {
  */
 export type InternetAddressConstraint = 'WITHIN' | 'EXCLUDING';
 
-/**
- * The option of a parser that refused the address a text names, as data: what an
- * {@link InternetAddressConstraintError} states.
- */
-export interface InternetAddressConstraintRefusal {
-  /** The option that refused the address. */
-  readonly constraint: InternetAddressConstraint;
-}
-
-/**
- * Why an address parser refused a text, as data: `'reason' in refusal` where the text is not an
- * address of the family, `'constraint' in refusal` where it is and an option refused it.
- */
-export type InternetAddressRefusal =
-  InternetAddressSyntaxRefusal | InternetAddressConstraintRefusal;
-
-/** Thrown by a configured address parser when the text is an address and an option refuses it. */
+/** Thrown by an address format when the text is an address and an option refuses it. */
 export class InternetAddressConstraintError extends RangeError {
   override readonly name = 'InternetAddressConstraintError';
 
@@ -261,10 +247,10 @@ export class CidrSyntaxError extends SyntaxError {
 }
 
 /**
- * What refused a network, in the order a parser judges them:
+ * What refused a network, in the order a format judges them:
  *
  * - `ZERO_HOST_BITS`: a bit past the prefix is set, so the value is an address inside a network
- *   and not the network. It is the rule every network parser holds a network to, which no
+ *   and not the network. It is the rule every network format holds a network to, which no
  *   option sets.
  * - `MIN_PREFIX`: the prefix length is below `minPrefix`.
  * - `MAX_PREFIX`: the prefix length is above `maxPrefix`.
@@ -286,19 +272,7 @@ const CIDR_CONSTRAINT_MESSAGES: Readonly<Record<CidrConstraint, string>> = Objec
   EXCLUDING: 'the network overlaps an excluded network',
 });
 
-/** What refused the network a text names, as data: what a {@link CidrConstraintError} states. */
-export interface CidrConstraintRefusal {
-  /** What refused the network. */
-  readonly constraint: CidrConstraint;
-}
-
-/**
- * Why a network parser refused a text, as data: `'reason' in refusal` where the text is not a
- * network of the family, `'constraint' in refusal` where it is and the parser refused it.
- */
-export type CidrRefusal = CidrSyntaxRefusal | CidrConstraintRefusal;
-
-/** Thrown by a configured network parser when the text is a network and the parser refuses it. */
+/** Thrown by a network format when the text is a network and the format refuses it. */
 export class CidrConstraintError extends RangeError {
   override readonly name = 'CidrConstraintError';
 
@@ -633,7 +607,7 @@ export class HostSyntaxError extends SyntaxError {
   /**
    * What is wrong, for a person, as a predicate on the text that names a label by its index:
    * `has a label at index 4 that begins or ends with a hyphen`. Its words may change; it is not
-   * the contract and not a format to parse. It holds nothing of the text, as the message does not.
+   * the contract and not to be parsed. It holds nothing of the text, as the message does not.
    */
   readonly detail: string;
 
@@ -672,22 +646,7 @@ export class HostSyntaxError extends SyntaxError {
  */
 export type HostNameConstraint = 'ALLOW_IDN';
 
-/**
- * The option of a parser that refused the host name a text spells, as data: what a
- * {@link HostNameConstraintError} states.
- */
-export interface HostNameConstraintRefusal {
-  /** The option that refused the name. */
-  readonly constraint: HostNameConstraint;
-}
-
-/**
- * Why a host name parser refused a text, as data: `'reason' in refusal` where the text is not a
- * host name, `'constraint' in refusal` where it is and an option refused it.
- */
-export type HostNameRefusal = HostSyntaxRefusal | HostNameConstraintRefusal;
-
-/** Thrown by a configured host name parser when the text is a host name an option refuses. */
+/** Thrown by a host name format when the text is a host name an option refuses. */
 export class HostNameConstraintError extends RangeError {
   override readonly name = 'HostNameConstraintError';
 
@@ -765,22 +724,6 @@ export type IriSyntaxReason =
   | 'COLON_IN_FIRST_SEGMENT';
 
 /**
- * Why and where a text is not a reference under the grammar asked for, as data: what
- * `uriRefusal` and `iriRefusal` answer and an {@link IriSyntaxError} states.
- */
-export interface IriSyntaxRefusal {
-  /** Why the text was refused. */
-  readonly reason: IriSyntaxReason;
-  /** The index, from 0, the {@link reason} names, counted in UTF-16 units of the text given. */
-  readonly index: number;
-  /**
-   * What is wrong, for a person, as a predicate on the text that names a place by its index. Its
-   * words may change, and it holds nothing of the text.
-   */
-  readonly detail: string;
-}
-
-/**
  * Thrown when text is not a URI reference (RFC 3986) or an IRI reference (RFC 3987) under the
  * grammar asked for.
  */
@@ -796,7 +739,7 @@ export class IriSyntaxError extends SyntaxError {
   /**
    * What is wrong, for a person, as a predicate on the text that names a place by its index, so
    * that a caller can lead with its own subject: `has a character at index 8 that a URI may not
-   * hold in the host`. Its words may change; it is not the contract and not a format to parse. It
+   * hold in the host`. Its words may change; it is not the contract and not to be parsed. It
    * holds nothing of the text, as the message does not.
    */
   readonly detail: string;
@@ -813,7 +756,7 @@ export class IriSyntaxError extends SyntaxError {
 }
 
 /**
- * The option that refused a text as a reference, or the reference it is, in the order a parser
+ * The option that refused a text as a reference, or the reference it is, in the order a format
  * judges them: the two lengths before the text is read, and the rest of the reference it is.
  *
  * - `MIN_LENGTH`: the text is shorter than `minLength`, whatever it holds.
@@ -829,26 +772,6 @@ export class IriSyntaxError extends SyntaxError {
 export type IriConstraint = LengthConstraint | 'ALLOW_RELATIVE' | 'SCHEMES' | 'ALLOW_FRAGMENT';
 
 /**
- * The option that refused a text, or the reference it is, as data: what an
- * {@link IriConstraintError} states.
- */
-export interface IriConstraintRefusal {
-  /** The option that refused it. */
-  readonly constraint: IriConstraint;
-  /**
-   * The figure the text's length was held to, in code points, for `MIN_LENGTH` and `MAX_LENGTH`:
-   * the parser's `minLength` or `maxLength`. Absent for every other constraint.
-   */
-  readonly bound?: number;
-}
-
-/**
- * Why a text was refused as a reference, as data: `'reason' in refusal` where it is not one under
- * the grammar, `'constraint' in refusal` where an option refused its length or the reference it is.
- */
-export type IriRefusal = IriSyntaxRefusal | IriConstraintRefusal;
-
-/**
  * Thrown when an option refuses a text's length, by default a length above 8,192, or the reference
  * the text is.
  */
@@ -860,29 +783,46 @@ export class IriConstraintError extends RangeError {
 
   /**
    * The figure the text's length was held to, in code points, for `MIN_LENGTH` and `MAX_LENGTH`:
-   * the parser's `minLength` or `maxLength`. Absent for every other constraint, and then the error
+   * the format's `minLength` or `maxLength`. Absent for every other constraint, and then the error
    * has no such property, so `'bound' in error` is false.
    */
   declare readonly bound?: number;
 
-  /** @param bound the figure the length was held to */
-  constructor(constraint: LengthConstraint, bound: number);
+  /**
+   * The text's length in code points, for `MIN_LENGTH` and `MAX_LENGTH` where the refusal counted
+   * it, as the library's own refusal does. Absent otherwise, and then the error has no such
+   * property.
+   */
+  declare readonly count?: number;
+
+  /**
+   * @param bound the figure the length was held to
+   * @param count the text's length in code points
+   */
+  constructor(constraint: LengthConstraint, bound: number, count?: number);
   /** @param noScheme for `SCHEMES`, whether the reference has no scheme */
   constructor(constraint: Exclude<IriConstraint, LengthConstraint>, noScheme?: boolean);
-  constructor(constraint: IriConstraint, about?: boolean | number) {
-    super(iriConstraintText(constraint, about));
+  constructor(constraint: IriConstraint, about?: boolean | number, count?: number) {
+    super(iriConstraintText(constraint, about, count));
     this.constraint = constraint;
     if (typeof about === 'number') {
       this.bound = about;
+      if (count !== undefined) {
+        this.count = count;
+      }
     }
   }
 }
 
-function iriConstraintText(constraint: IriConstraint, about: boolean | number | undefined): string {
+function iriConstraintText(
+  constraint: IriConstraint,
+  about: boolean | number | undefined,
+  count: number | undefined,
+): string {
   switch (constraint) {
     case 'MIN_LENGTH':
     case 'MAX_LENGTH':
-      return `the text ${brokenLengthText(constraint, typeof about === 'number' ? about : undefined)}`;
+      return `the text ${brokenLengthText(constraint, typeof about === 'number' ? about : undefined, count)}`;
     case 'ALLOW_RELATIVE':
       return 'the reference is relative, and a scheme is required';
     case 'SCHEMES':
@@ -930,7 +870,7 @@ export function isIriReferenceParserError(error: unknown): error is IriReference
  *   surrogate standing alone. The index is that character, the first unit of a surrogate pair.
  * - `LOCAL_PART_TOO_LONG`: the local part is more than 64 octets of UTF-8 (RFC 5321 section
  *   4.5.3.1.1); it names no place, and the refusal has no index.
- * - `DOMAIN`: the domain is not a host name, as `parseHostName` judges one; the index is where
+ * - `DOMAIN`: the domain is not a host name, as a host name format judges one; the index is where
  *   that judgement refuses it, counted from the mailbox's start, and the `cause` is its
  *   {@link HostSyntaxError}.
  * - `DOMAIN_TOO_LONG`: the domain is a host name of more than 253 octets in its A-label form,
@@ -961,27 +901,6 @@ const MAILBOX_MESSAGES: Readonly<Record<MailboxSyntaxReason, string>> = Object.f
   DOMAIN: 'expected a host name as the domain',
   DOMAIN_TOO_LONG: 'expected a domain of at most 253 octets',
 });
-
-/**
- * Why and where a text is not a mailbox under the options it was read with, as data: what
- * `mailboxRefusal` and a mailbox parser's `refusal` answer and a {@link MailboxSyntaxError}
- * states.
- */
-export interface MailboxSyntaxRefusal {
-  /** Why the text was refused. */
-  readonly reason: MailboxSyntaxReason;
-  /**
-   * The index, from 0, the {@link reason} names, in the text's UTF-16 units; absent where the
-   * reason is `LOCAL_PART_TOO_LONG` or `DOMAIN_TOO_LONG`, which name none.
-   */
-  readonly index?: number;
-  /**
-   * The domain's own refusal where the {@link reason} is `DOMAIN` or `DOMAIN_TOO_LONG`, as data
-   * and frozen, its index counted from the domain's start, and otherwise absent: what the error's
-   * `cause` states.
-   */
-  readonly cause?: HostSyntaxRefusal;
-}
 
 /** Thrown when text is not a mailbox under the options it was read with. */
 export class MailboxSyntaxError extends SyntaxError {
@@ -1018,8 +937,8 @@ export class MailboxSyntaxError extends SyntaxError {
 }
 
 /**
- * The option on a text's length that refused it as a mailbox, in the order a parser judges them,
- * before the text is read. A parser has either only with `allowDotAtomDomain`:
+ * The option on a text's length that refused it as a mailbox, in the order a format judges them,
+ * before the text is read. A format judges either only with `allowDotAtomDomain`:
  *
  * - `MIN_LENGTH`: the text is shorter than `minLength`, whatever it holds.
  * - `MAX_LENGTH`: the text is longer than `maxLength`, whatever it holds.
@@ -1029,25 +948,8 @@ export class MailboxSyntaxError extends SyntaxError {
  */
 export type MailboxConstraint = LengthConstraint;
 
-/** The option that refused a text's length, as data: what {@link MailboxConstraintError} states. */
-export interface MailboxConstraintRefusal {
-  /** The option that refused it. */
-  readonly constraint: MailboxConstraint;
-  /**
-   * The figure the text's length was held to, in code points, for `MIN_LENGTH` and `MAX_LENGTH`:
-   * the parser's `minLength` or `maxLength`. Absent for any other constraint a minor version adds.
-   */
-  readonly bound?: number;
-}
-
 /**
- * Why a mailbox parser refused a text, as data: `'reason' in refusal` where the text is not a
- * mailbox under its options, `'constraint' in refusal` where an option refused its length.
- */
-export type MailboxRefusal = MailboxSyntaxRefusal | MailboxConstraintRefusal;
-
-/**
- * Thrown by a mailbox parser with `allowDotAtomDomain` when a text is of a length its options
+ * Thrown by a mailbox format with `allowDotAtomDomain` when a text is of a length its options
  * refuse, by default one above 1,024.
  */
 export class MailboxConstraintError extends RangeError {
@@ -1058,16 +960,28 @@ export class MailboxConstraintError extends RangeError {
 
   /**
    * The figure the text's length was held to, in code points, for `MIN_LENGTH` and `MAX_LENGTH`:
-   * the parser's `minLength` or `maxLength`. Absent for any other constraint a minor version adds,
+   * the format's `minLength` or `maxLength`. Absent for any other constraint a minor version adds,
    * and then the error has no such property, so `'bound' in error` is false.
    */
   declare readonly bound?: number;
 
-  /** @param bound the figure the length was held to */
-  constructor(constraint: MailboxConstraint, bound: number) {
-    super(`the text ${brokenLengthText(constraint, bound)}`);
+  /**
+   * The text's length in code points where the refusal counted it, as the library's own refusal
+   * does. Absent otherwise, and then the error has no such property.
+   */
+  declare readonly count?: number;
+
+  /**
+   * @param bound the figure the length was held to
+   * @param count the text's length in code points
+   */
+  constructor(constraint: MailboxConstraint, bound: number, count?: number) {
+    super(`the text ${brokenLengthText(constraint, bound, count)}`);
     this.constraint = constraint;
     this.bound = bound;
+    if (count !== undefined) {
+      this.count = count;
+    }
   }
 }
 
@@ -1094,7 +1008,7 @@ export function isMailboxParserError(error: unknown): error is MailboxParserErro
  * - `UNBRACKETED_IPV6`: the text does not begin `[` and holds a second `:`, as an IPv6 address
  *   does: one is written in brackets before a port (RFC 3986 section 3.2.2), where the colons
  *   would otherwise be ambiguous. The index is the second `:`.
- * - `HOST`: the host is not one as `parseHost` reads a host, an empty one included. The index is
+ * - `HOST`: the host is not one as a host format reads a host, an empty one included. The index is
  *   where that refuses it, counted from the text's start, and the `cause` is its
  *   `HostSyntaxError`.
  * - `HOST_TOO_LONG`: the host is a host name of more than 253 octets in its A-label form; it
@@ -1122,26 +1036,6 @@ const HOST_PORT_MESSAGES: Readonly<Record<HostPortSyntaxReason, string>> = Objec
   PORT: 'expected a port of digits',
   PORT_RANGE: 'expected a port of at most 65535',
 });
-
-/**
- * Why and where a text is not a host and port, as data: what `hostPortRefusal` answers and a
- * {@link HostPortSyntaxError} states.
- */
-export interface HostPortSyntaxRefusal {
-  /** Why the text was refused. */
-  readonly reason: HostPortSyntaxReason;
-  /**
-   * The index, from 0, the {@link reason} names, in the text's UTF-16 units; absent where the
-   * reason is `HOST_TOO_LONG`, which names none.
-   */
-  readonly index?: number;
-  /**
-   * The host's own refusal where the {@link reason} is `HOST` or `HOST_TOO_LONG`, as data and
-   * frozen, its index counted from the host's start, and otherwise absent: what the error's
-   * `cause` states.
-   */
-  readonly cause?: HostSyntaxRefusal;
-}
 
 /** Thrown when text is not a host and port: `host`, or `host:port`, with no userinfo. */
 export class HostPortSyntaxError extends SyntaxError {
@@ -1176,7 +1070,7 @@ export class HostPortSyntaxError extends SyntaxError {
 }
 
 /**
- * The option that refused a host and port, in the order a parser judges them:
+ * The option that refused a host and port, in the order a format judges them:
  *
  * - `ALLOW_IDN`: the host is an internationalized host name, and `allowIdn` is false.
  * - `ALLOW_NO_PORT`: there is no port, `host` and `host:` alike, and `allowNoPort` is false.
@@ -1195,22 +1089,7 @@ const HOST_PORT_CONSTRAINT_MESSAGES: Readonly<Record<HostPortConstraint, string>
   MAX_PORT: 'the port is above the maximum',
 });
 
-/**
- * The option of a parser that refused the host and port a text names, as data: what a
- * {@link HostPortConstraintError} states.
- */
-export interface HostPortConstraintRefusal {
-  /** The option that refused the value. */
-  readonly constraint: HostPortConstraint;
-}
-
-/**
- * Why a host and port parser refused a text, as data: `'reason' in refusal` where the text is
- * not a host and port, `'constraint' in refusal` where it is and an option refused it.
- */
-export type HostPortRefusal = HostPortSyntaxRefusal | HostPortConstraintRefusal;
-
-/** Thrown by a configured host and port parser when the text is one an option refuses. */
+/** Thrown by a host and port format when the text is one an option refuses. */
 export class HostPortConstraintError extends RangeError {
   override readonly name = 'HostPortConstraintError';
 
@@ -1268,17 +1147,6 @@ export type UriTemplateSyntaxReason =
   | 'VARIABLE_NAME'
   | 'MODIFIER';
 
-/**
- * Why and where a text is not a URI Template, as data: what `uriTemplateRefusal` answers and a
- * {@link UriTemplateSyntaxError} states.
- */
-export interface UriTemplateSyntaxRefusal {
-  /** Why the text was refused. */
-  readonly reason: UriTemplateSyntaxReason;
-  /** The index, in UTF-16 units from 0, the {@link reason} names. */
-  readonly index: number;
-}
-
 /** Thrown when text is not a URI Template (RFC 6570). */
 export class UriTemplateSyntaxError extends SyntaxError {
   override readonly name = 'UriTemplateSyntaxError';
@@ -1297,7 +1165,7 @@ export class UriTemplateSyntaxError extends SyntaxError {
 }
 
 /**
- * The option that refused a text as a template, or the template it is, in the order a parser judges
+ * The option that refused a text as a template, or the template it is, in the order a format judges
  * them: the two lengths before the text is read.
  *
  * - `MIN_LENGTH`: the text is shorter than `minLength`, whatever it holds.
@@ -1308,27 +1176,6 @@ export class UriTemplateSyntaxError extends SyntaxError {
  * a caller that matches every constraint keeps a default case.
  */
 export type UriTemplateConstraint = LengthConstraint | 'MAX_LEVEL';
-
-/**
- * The option that refused a text, or the template it is, as data: what a
- * {@link UriTemplateConstraintError} states.
- */
-export interface UriTemplateConstraintRefusal {
-  /** The option that refused it. */
-  readonly constraint: UriTemplateConstraint;
-  /**
-   * The figure the text's length was held to, in code points, for `MIN_LENGTH` and `MAX_LENGTH`:
-   * the parser's `minLength` or `maxLength`. Absent for every other constraint, `MAX_LEVEL`
-   * included.
-   */
-  readonly bound?: number;
-}
-
-/**
- * Why a text was refused as a template, as data: `'reason' in refusal` where it is not one,
- * `'constraint' in refusal` where an option refused its length or the template it is.
- */
-export type UriTemplateRefusal = UriTemplateSyntaxRefusal | UriTemplateConstraintRefusal;
 
 /**
  * Thrown when an option refuses a text's length, by default a length above 8,192, or the template
@@ -1342,28 +1189,41 @@ export class UriTemplateConstraintError extends RangeError {
 
   /**
    * The figure the text's length was held to, in code points, for `MIN_LENGTH` and `MAX_LENGTH`:
-   * the parser's `minLength` or `maxLength`. Absent for every other constraint, `MAX_LEVEL`
+   * the format's `minLength` or `maxLength`. Absent for every other constraint, `MAX_LEVEL`
    * included, and then the error has no such property, so `'bound' in error` is false.
    */
   declare readonly bound?: number;
+
+  /**
+   * The text's length in code points, for `MIN_LENGTH` and `MAX_LENGTH` where the refusal counted
+   * it, as the library's own refusal does. Absent otherwise, and then the error has no such
+   * property.
+   */
+  declare readonly count?: number;
 
   /**
    * @param level the template's level
    * @param maxLevel the option's value
    */
   constructor(constraint: 'MAX_LEVEL', level: UriTemplateLevel, maxLevel: UriTemplateLevel);
-  /** @param bound the figure the length was held to */
-  constructor(constraint: LengthConstraint, bound: number);
-  constructor(constraint: UriTemplateConstraint, levelOrBound: number, maxLevel?: number) {
+  /**
+   * @param bound the figure the length was held to
+   * @param count the text's length in code points
+   */
+  constructor(constraint: LengthConstraint, bound: number, count?: number);
+  constructor(constraint: UriTemplateConstraint, levelOrBound: number, other?: number) {
     super(
       constraint === 'MAX_LEVEL'
         ? `the template is of level ${String(levelOrBound)}, above the maximum, level ` +
-            String(maxLevel)
-        : `the text ${brokenLengthText(constraint, levelOrBound)}`,
+            String(other)
+        : `the text ${brokenLengthText(constraint, levelOrBound, other)}`,
     );
     this.constraint = constraint;
     if (constraint !== 'MAX_LEVEL') {
       this.bound = levelOrBound;
+      if (other !== undefined) {
+        this.count = other;
+      }
     }
   }
 }
@@ -1418,5 +1278,43 @@ export class UriTemplateExpansionError extends RangeError {
     );
     this.reason = reason;
     this.index = index;
+  }
+}
+
+/**
+ * What is wrong with a value a write is handed that the form has no text for, in every format that
+ * can meet it:
+ *
+ * - `EUI_WIDTH`: an EUI of other than the format's width: octets of another length than its, or a
+ *   number at or past 2 to the power of its width in bits, or below 0.
+ * - `PREFIX_LENGTH`: a prefix length that is not an integer of 0 to the family's width, 32 for
+ *   IPv4 and 128 for IPv6.
+ * - `PORT`: a port that is not an integer of 0 to 65535, nor `undefined`, which is no port.
+ *
+ * A minor version may add a reason; a caller that matches every reason keeps a default case.
+ */
+export type InternetTextReason = 'EUI_WIDTH' | 'PREFIX_LENGTH' | 'PORT';
+
+const INTERNET_TEXT_MESSAGES: Readonly<Record<InternetTextReason, string>> = Object.freeze({
+  EUI_WIDTH: "it is an EUI of another width than the format's",
+  PREFIX_LENGTH: "its prefix length is outside 0 to the width of its family's address",
+  PORT: 'its port is outside 0 to 65535',
+});
+
+/**
+ * Thrown by a write, through its write refusal's `unwritable` by default, when the form has no
+ * text for the parts it is handed: they hold what the form cannot spell, and are refused rather
+ * than written as text a read would refuse or read to another value. It holds the reason alone,
+ * no index and nothing of the value.
+ */
+export class InternetTextError extends RangeError {
+  override readonly name = 'InternetTextError';
+
+  /** What is wrong with the value. */
+  readonly reason: InternetTextReason;
+
+  constructor(reason: InternetTextReason) {
+    super(`the value has no text of the form: ${INTERNET_TEXT_MESSAGES[reason]}`);
+    this.reason = reason;
   }
 }

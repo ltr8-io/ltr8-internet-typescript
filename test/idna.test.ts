@@ -4,24 +4,25 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
 import {
+  type IdnaProperty,
+  type IdnaRule,
+  PunycodeLimitError,
+  PunycodeSyntaxError,
+  type PunycodeSyntaxReason,
+  STANDARD_HOST_NAME_FORMAT,
   decodePunycode,
   encodePunycode,
-  hostNameRefusal,
   idnaBidiViolation,
   idnaCharacterViolation,
   idnaHasRightToLeft,
   idnaPermitted,
   idnaProperty,
   idnaUnicodeVersion,
-  parsePunycode,
   isPunycodeParserError,
+  parsePunycode,
   punycodeRefusal,
-  PunycodeLimitError,
-  PunycodeSyntaxError,
-  type IdnaProperty,
-  type IdnaRule,
-  type PunycodeSyntaxReason,
 } from '../src/index.js';
+import { refusalOf } from './support.js';
 import { isBefore, judgesAt, unassignedHere } from '../src/hostUnicode.js';
 
 /** Arabic for "example". */
@@ -507,7 +508,7 @@ describe('the Unicode version a host name is judged by', () => {
   it("names the runtime's version where it refuses a character that version does not assign", () => {
     const version = `is not assigned in this host's character data, of Unicode ${idnaUnicodeVersion()}`;
     expect(idnaCharacterViolation('a\u0378')?.message).toContain(version);
-    expect(hostNameRefusal('a\u0378')).toMatchObject({
+    expect(refusalOf(STANDARD_HOST_NAME_FORMAT, 'a\u0378')).toMatchObject({
       detail: expect.stringContaining(version) as string,
     });
   });

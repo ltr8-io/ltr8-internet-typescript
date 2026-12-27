@@ -1,17 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
   InternetAddressSyntaxError,
+  type InternetAddressSyntaxReason,
+  STANDARD_IPV4_ADDRESS_FORMAT,
+  STANDARD_IPV6_ADDRESS_FORMAT,
   ipv4AddressFromBytes,
   ipv4AddressToBytes,
   ipv6AddressFromBytes,
   ipv6AddressToBytes,
-  isValidIpv4Address,
-  isValidIpv6Address,
-  parseIpv4Address,
-  parseIpv6Address,
-  tryParseIpv4Address,
-  tryParseIpv6Address,
-  type InternetAddressSyntaxReason,
 } from '../src/index.js';
 
 function hex(octets: Uint8Array): string {
@@ -46,12 +42,12 @@ describe('an IPv4 address (RFC 3986 IPv4address)', () => {
   ];
 
   it.each(read)('%s reads to its octets and is its own text', (text, octets) => {
-    const address = parseIpv4Address(text);
+    const address = STANDARD_IPV4_ADDRESS_FORMAT.read(text);
     expect(address).toBe(text);
     expect(hex(ipv4AddressToBytes(address))).toBe(octets);
     expect(ipv4AddressFromBytes(unhex(octets))).toBe(address);
-    expect(tryParseIpv4Address(text)).toBe(address);
-    expect(isValidIpv4Address(text)).toBe(true);
+    expect(STANDARD_IPV4_ADDRESS_FORMAT.tryRead(text)).toBe(address);
+    expect(STANDARD_IPV4_ADDRESS_FORMAT.isValid(text)).toBe(true);
   });
 
   const refused: readonly (readonly [string, InternetAddressSyntaxReason, number])[] = [
@@ -74,9 +70,9 @@ describe('an IPv4 address (RFC 3986 IPv4address)', () => {
   ];
 
   it.each(refused)('%j is refused as %s at %i', (text, reason, index) => {
-    expect(refusal(() => parseIpv4Address(text))).toEqual([reason, index]);
-    expect(tryParseIpv4Address(text)).toBeUndefined();
-    expect(isValidIpv4Address(text)).toBe(false);
+    expect(refusal(() => STANDARD_IPV4_ADDRESS_FORMAT.read(text))).toEqual([reason, index]);
+    expect(STANDARD_IPV4_ADDRESS_FORMAT.tryRead(text)).toBeUndefined();
+    expect(STANDARD_IPV4_ADDRESS_FORMAT.isValid(text)).toBe(false);
   });
 
   it('takes four octets and no other count', () => {
@@ -87,7 +83,7 @@ describe('an IPv4 address (RFC 3986 IPv4address)', () => {
   });
 
   it('gives octets the caller may change', () => {
-    const address = parseIpv4Address('192.0.2.1');
+    const address = STANDARD_IPV4_ADDRESS_FORMAT.read('192.0.2.1');
     ipv4AddressToBytes(address).fill(0);
     expect(hex(ipv4AddressToBytes(address))).toBe('c0000201');
   });
@@ -113,13 +109,13 @@ describe('an IPv6 address (RFC 4291 section 2.2)', () => {
   ];
 
   it.each(read)('%s reads to its octets', (text, octets) => {
-    const address = parseIpv6Address(text);
+    const address = STANDARD_IPV6_ADDRESS_FORMAT.read(text);
     expect(hex(ipv6AddressToBytes(address))).toBe(octets);
     expect(ipv6AddressFromBytes(unhex(octets))).toBe(address);
-    expect(tryParseIpv6Address(text)).toBe(address);
-    expect(isValidIpv6Address(text)).toBe(true);
+    expect(STANDARD_IPV6_ADDRESS_FORMAT.tryRead(text)).toBe(address);
+    expect(STANDARD_IPV6_ADDRESS_FORMAT.isValid(text)).toBe(true);
     // The value is canonical text, so reading it again is the same value.
-    expect(parseIpv6Address(address)).toBe(address);
+    expect(STANDARD_IPV6_ADDRESS_FORMAT.read(address)).toBe(address);
   });
 
   const refused: readonly (readonly [string, InternetAddressSyntaxReason, number])[] = [
@@ -155,9 +151,9 @@ describe('an IPv6 address (RFC 4291 section 2.2)', () => {
   ];
 
   it.each(refused)('%j is refused as %s at %i', (text, reason, index) => {
-    expect(refusal(() => parseIpv6Address(text))).toEqual([reason, index]);
-    expect(tryParseIpv6Address(text)).toBeUndefined();
-    expect(isValidIpv6Address(text)).toBe(false);
+    expect(refusal(() => STANDARD_IPV6_ADDRESS_FORMAT.read(text))).toEqual([reason, index]);
+    expect(STANDARD_IPV6_ADDRESS_FORMAT.tryRead(text)).toBeUndefined();
+    expect(STANDARD_IPV6_ADDRESS_FORMAT.isValid(text)).toBe(false);
   });
 
   const written: readonly (readonly [string, string])[] = [
@@ -173,7 +169,7 @@ describe('an IPv6 address (RFC 4291 section 2.2)', () => {
   ];
 
   it.each(written)("%s is written as RFC 5952's %s", (text, canonical) => {
-    expect(parseIpv6Address(text)).toBe(canonical);
+    expect(STANDARD_IPV6_ADDRESS_FORMAT.read(text)).toBe(canonical);
   });
 
   it('takes sixteen octets and no other count', () => {
@@ -194,27 +190,35 @@ describe('the two families', () => {
   ];
 
   it.each(texts)('%s is an address of exactly one', (text) => {
-    expect(isValidIpv4Address(text)).toBe(tryParseIpv4Address(text) !== undefined);
-    expect(isValidIpv6Address(text)).toBe(tryParseIpv6Address(text) !== undefined);
-    expect(isValidIpv4Address(text)).not.toBe(isValidIpv6Address(text));
+    expect(STANDARD_IPV4_ADDRESS_FORMAT.isValid(text)).toBe(
+      STANDARD_IPV4_ADDRESS_FORMAT.tryRead(text) !== undefined,
+    );
+    expect(STANDARD_IPV6_ADDRESS_FORMAT.isValid(text)).toBe(
+      STANDARD_IPV6_ADDRESS_FORMAT.tryRead(text) !== undefined,
+    );
+    expect(STANDARD_IPV4_ADDRESS_FORMAT.isValid(text)).not.toBe(
+      STANDARD_IPV6_ADDRESS_FORMAT.isValid(text),
+    );
   });
 
   it('an IPv4-mapped address stays an IPv6 address', () => {
-    const mapped = parseIpv6Address('::ffff:192.0.2.1');
+    const mapped = STANDARD_IPV6_ADDRESS_FORMAT.read('::ffff:192.0.2.1');
     expect(ipv6AddressToBytes(mapped)).toHaveLength(16);
-    expect(mapped).not.toBe(parseIpv4Address('192.0.2.1'));
+    expect(mapped).not.toBe(STANDARD_IPV4_ADDRESS_FORMAT.read('192.0.2.1'));
   });
 
   it('refuses what is not a string, and answers undefined and false for it', () => {
-    expect(() => parseIpv4Address(null as unknown as string)).toThrow(TypeError);
-    expect(() => parseIpv6Address(undefined as unknown as string)).toThrow(TypeError);
-    expect(tryParseIpv6Address(null as unknown as string)).toBeUndefined();
-    expect(isValidIpv4Address(7 as unknown as string)).toBe(false);
+    expect(() => STANDARD_IPV4_ADDRESS_FORMAT.read(null as unknown as string)).toThrow(TypeError);
+    expect(() => STANDARD_IPV6_ADDRESS_FORMAT.read(undefined as unknown as string)).toThrow(
+      TypeError,
+    );
+    expect(STANDARD_IPV6_ADDRESS_FORMAT.tryRead(null as unknown as string)).toBeUndefined();
+    expect(STANDARD_IPV4_ADDRESS_FORMAT.isValid(7 as unknown as string)).toBe(false);
   });
 
   it('the message names the family, the fault and the index, and nothing of the text', () => {
     try {
-      parseIpv4Address('1.2.3.\n');
+      STANDARD_IPV4_ADDRESS_FORMAT.read('1.2.3.\n');
       throw new Error('accepted');
     } catch (error) {
       expect(error).toBeInstanceOf(InternetAddressSyntaxError);

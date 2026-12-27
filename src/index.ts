@@ -7,31 +7,41 @@
  * mailboxes (RFC 5321's `Mailbox` with a `Dot-string` local part), and URI Templates (RFC 6570,
  * all four levels), read and expanded.
  *
- * A parse returns a value or refuses the text; it never rewrites the text into something it would
- * accept. Each format reads three ways: `parse...` returns the value or throws, `tryParse...`
- * returns the value or `undefined`, and `isValid...` answers a boolean. A value is a string of a
- * type of its own, the canonical text of what it names, so that two are the same value exactly when
- * they are `===`; an EUI is its octets, and a URI Template frozen plain data, its text, its level
- * and its variables' names, which an expansion reads without reading the text again. Text that is
- * not of a format is refused by a `...SyntaxError` carrying a `reason` and an `index`; a value a
- * configured parser's options refuse by a `...ConstraintError` naming the option, or the rule every
- * network parser holds a network to. A reference and a URI Template of more than 8,192 code points
- * is refused so too, before it is read, unless its parser is made with another `maxLength`, and the
- * error carries the figure, its `bound`. Punycode of more than 256 code points passes a limit no
+ * Each form is read and written by a format: `ipv4AddressFormat(options)` and the rest make one,
+ * frozen, and `STANDARD_IPV4_ADDRESS_FORMAT` and the rest are each made with no option. A read
+ * returns a value or refuses the text; it never rewrites the text into something it would accept.
+ * Each format reads its host value (`read`, `tryRead`), the canonical text of it (`readString`,
+ * `tryReadString`), a value of the caller's own from the parts it hands (`readValue`,
+ * `tryReadValue`), and a boolean (`isValid`), each of a whole text or of a range `[from, to)` of a
+ * larger one, an index then counted in the larger text. It writes the value (`write`), the parts
+ * (`writeParts`, or `writeIpv4` and `writeIpv6` for a host), and a text it reads (`writeString`),
+ * each held to the format's options as its read is, and `isWritable...` answers whether a write
+ * would answer a text. A value is a string of a type of its own, the canonical text of what it
+ * names, so that two are the same value exactly when they are `===`; an EUI is its octets, and a
+ * URI Template frozen plain data, its text, its level and its variables' names, which an expansion
+ * reads without reading the text again.
+ *
+ * A format refuses through the refusals it is made with, `readRefusal` and `writeRefusal`: a read's
+ * is handed the text, the range and the format, and a write's the text it would write and the
+ * format, each with what refused it. By default they are `IPV4_ADDRESS_READ_REFUSAL` and the
+ * rest, which answer the library's errors. Text that is not of the form is refused by a
+ * `...SyntaxError` carrying a `reason` and an `index`; a value the format's options refuse by a
+ * `...ConstraintError` naming the option, or the rule every network format holds a network to. A
+ * reference and a URI Template outside the format's `minLength` and `maxLength`, by default more
+ * than 8,192 code points, are refused so too, before the text is read, as is a mailbox with
+ * `allowDotAtomDomain`, and the error carries the `count` and the `bound`. A value no text spells
+ * is refused by an `InternetTextError`. Punycode of more than 256 code points passes a limit no
  * option moves, and is refused by a `PunycodeLimitError` carrying the `limit` and its `bound`. The
- * kinds of a family are one union, `...ParserError`, with a guard, `is...ParserError`.
- * An option that is a list is the set it holds: an empty list that admits (`within`, `schemes`)
- * makes no parser, and an empty `excluding` excludes nothing. Beside each `parse...` a `...Refusal`
- * function answers the same refusal as frozen data and raises nothing, or `undefined` where the
- * text is read, and a configured parser's `refusal` does so for its own. A refusal holds nothing of
- * the text, so that it is safe to log: no message, field or cause holds a character of it or a
- * value read from it.
+ * kinds of a family are one union, `...ParserError`, with a guard, `is...ParserError`. An option
+ * that is a list is the set it holds: an empty list that admits (`within`, `schemes`) makes no
+ * format, and an empty `excluding` excludes nothing. A refusal holds nothing of the text, so that
+ * it is safe to log: no message, field or cause holds a character of it or a value read from it.
  *
  * A host name is judged by IDNA2008 at the runtime's Unicode version, {@link idnaUnicodeVersion},
  * so a name with a character new in a version is refused by a runtime of the version before. The
  * runtimes supported are those of Unicode 15.0 or later, or of the oldest version the installed
  * `@ltr8/unicode-identifier` carries where that is later. On an older one a label beyond ASCII is
- * not judged, and every read of one, `tryParse...` and `isValid...` among them, throws an `Error`
+ * not judged, and every read of one, `tryRead` and `isValid` among them, throws an `Error`
  * saying so; nothing else is promised there. A runtime whose `normalize` is of an older version
  * than its character properties is supported too, and refuses the few characters new since that
  * its `normalize` would order or compose.
@@ -39,33 +49,50 @@
  * This is the whole surface, an explicit list.
  */
 
-// IPv4 and IPv6 addresses: from and to their text and their octets.
+// What every format shares: a list option's violations.
+export type { OptionRule, OptionViolation } from './addressFormat.js';
+
+// IPv4 and IPv6 addresses: the values, their octets, and their formats.
 export {
   ipv4AddressFromBytes,
-  ipv4AddressRefusal,
   ipv4AddressToBytes,
   ipv6AddressFromBytes,
-  ipv6AddressRefusal,
   ipv6AddressToBytes,
-  isValidIpv4Address,
-  isValidIpv6Address,
-  parseIpv4Address,
-  parseIpv6Address,
-  tryParseIpv4Address,
-  tryParseIpv6Address,
   type InternetAddress,
   type Ipv4Address,
   type Ipv6Address,
 } from './address.js';
+export {
+  IPV4_ADDRESS_READ_REFUSAL,
+  IPV4_ADDRESS_WRITE_REFUSAL,
+  IPV6_ADDRESS_READ_REFUSAL,
+  IPV6_ADDRESS_WRITE_REFUSAL,
+  ipv4AddressFormat,
+  ipv4AddressOptionViolations,
+  ipv6AddressFormat,
+  ipv6AddressOptionViolations,
+  STANDARD_IPV4_ADDRESS_FORMAT,
+  STANDARD_IPV6_ADDRESS_FORMAT,
+  type Ipv4AddressFormat,
+  type Ipv4AddressFormatOptions,
+  type Ipv4AddressReadRefusal,
+  type Ipv4AddressValue,
+  type Ipv4AddressWriteRefusal,
+  type Ipv6AddressFormat,
+  type Ipv6AddressFormatOptions,
+  type Ipv6AddressReadRefusal,
+  type Ipv6AddressValue,
+  type Ipv6AddressWriteRefusal,
+  type ResolvedIpv4AddressFormatOptions,
+  type ResolvedIpv6AddressFormatOptions,
+} from './addressFormat.js';
 
-// CIDR networks: from their text, and what one holds.
+// CIDR networks: the values, what one holds, the reads that admit host bits, and their formats.
 export {
   ALL_IPV4_NETWORK,
   ALL_IPV6_NETWORK,
   ipv4Network,
-  ipv4NetworkRefusal,
   ipv6Network,
-  ipv6NetworkRefusal,
   isValidIpv4Network,
   isValidIpv6Network,
   networkContains,
@@ -83,147 +110,163 @@ export {
   type Ipv4Network,
   type Ipv6Network,
 } from './cidr.js';
-
-// Addresses and networks narrowed by options.
 export {
-  ipv4AddressOptionViolations,
-  ipv4AddressParser,
+  IPV4_NETWORK_READ_REFUSAL,
+  IPV4_NETWORK_WRITE_REFUSAL,
+  IPV6_NETWORK_READ_REFUSAL,
+  IPV6_NETWORK_WRITE_REFUSAL,
+  ipv4NetworkFormat,
   ipv4NetworkOptionViolations,
-  ipv4NetworkParser,
-  ipv6AddressOptionViolations,
-  ipv6AddressParser,
+  ipv6NetworkFormat,
   ipv6NetworkOptionViolations,
-  ipv6NetworkParser,
-  type CidrNetworkParser,
-  type CidrNetworkParserOptions,
-  type InternetAddressParser,
-  type InternetAddressParserOptions,
-  type OptionRule,
-  type OptionViolation,
-  type ResolvedCidrNetworkParserOptions,
-  type ResolvedInternetAddressParserOptions,
-} from './addressParser.js';
+  STANDARD_IPV4_NETWORK_FORMAT,
+  STANDARD_IPV6_NETWORK_FORMAT,
+  type CidrBoundConstraint,
+  type CidrListConstraint,
+  type Ipv4NetworkFormat,
+  type Ipv4NetworkFormatOptions,
+  type Ipv4NetworkReadRefusal,
+  type Ipv4NetworkValue,
+  type Ipv4NetworkWriteRefusal,
+  type Ipv6NetworkFormat,
+  type Ipv6NetworkFormatOptions,
+  type Ipv6NetworkReadRefusal,
+  type Ipv6NetworkValue,
+  type Ipv6NetworkWriteRefusal,
+  type ResolvedIpv4NetworkFormatOptions,
+  type ResolvedIpv6NetworkFormatOptions,
+} from './networkFormat.js';
 
-// EUI-48 and EUI-64 addresses, to their octets and from them.
+// EUI-48 and EUI-64 addresses: their format, of either width.
 export {
-  eui48Refusal,
-  eui48Text,
-  eui64Refusal,
-  eui64Text,
-  isValidEui48,
-  isValidEui64,
-  parseEui48,
-  parseEui64,
-  tryParseEui48,
-  tryParseEui64,
+  MAC_ADDRESS_READ_REFUSAL,
+  MAC_ADDRESS_WRITE_REFUSAL,
+  macAddressFormat,
+  STANDARD_MAC_ADDRESS_FORMAT,
+  type MacAddressFormat,
+  type MacAddressFormatOptions,
+  type MacAddressReadRefusal,
+  type MacAddressValue,
+  type MacAddressWidth,
+  type MacAddressWriteRefusal,
+  type ResolvedMacAddressFormatOptions,
 } from './mac.js';
 
-// Host names, and a host name narrowed by options.
+// Host names: the value, its A-label form, and its format.
+export { hostNameAscii, isIdnHostName, type HostName } from './hostName.js';
 export {
-  hostNameAscii,
-  hostNameParser,
-  hostNameRefusal,
-  isIdnHostName,
-  isValidHostName,
-  parseHostName,
-  tryParseHostName,
-  type HostName,
-  type HostNameParser,
-  type HostNameParserOptions,
-  type ResolvedHostNameParserOptions,
-} from './hostName.js';
+  HOST_NAME_READ_REFUSAL,
+  HOST_NAME_WRITE_REFUSAL,
+  hostNameFormat,
+  STANDARD_HOST_NAME_FORMAT,
+  type HostNameFormat,
+  type HostNameFormatOptions,
+  type HostNameReadRefusal,
+  type HostNameValue,
+  type HostNameWriteRefusal,
+  type ResolvedHostNameFormatOptions,
+} from './hostNameFormat.js';
 
-// Hosts: a host name or an address.
+// Hosts: a host name or an address, and their format.
+export { hostKind, type Host, type HostKind } from './host.js';
 export {
-  hostKind,
-  hostRefusal,
-  isValidHost,
-  parseHost,
-  tryParseHost,
-  type Host,
-  type HostKind,
-} from './host.js';
+  HOST_READ_REFUSAL,
+  HOST_WRITE_REFUSAL,
+  hostFormat,
+  STANDARD_HOST_FORMAT,
+  type HostFormat,
+  type HostFormatOptions,
+  type HostReadRefusal,
+  type HostValue,
+  type HostWriteRefusal,
+  type ResolvedHostFormatOptions,
+} from './hostFormat.js';
 
-// A host and port, and one narrowed by options.
+// A host and port: the value, its parts, and its format.
+export { hostPort, hostPortHost, hostPortPort, type HostPort } from './hostPort.js';
 export {
-  hostPort,
-  hostPortHost,
+  HOST_PORT_READ_REFUSAL,
+  HOST_PORT_WRITE_REFUSAL,
+  hostPortFormat,
   hostPortOptionViolations,
-  hostPortParser,
-  hostPortPort,
-  hostPortRefusal,
-  isValidHostPort,
-  parseHostPort,
-  tryParseHostPort,
-  type HostPort,
-  type HostPortParser,
-  type HostPortParserOptions,
-  type ResolvedHostPortParserOptions,
-} from './hostPort.js';
+  STANDARD_HOST_PORT_FORMAT,
+  type HostPortBoundConstraint,
+  type HostPortFlagConstraint,
+  type HostPortFormat,
+  type HostPortFormatOptions,
+  type HostPortReadRefusal,
+  type HostPortValue,
+  type HostPortWriteRefusal,
+  type ResolvedHostPortFormatOptions,
+} from './hostPortFormat.js';
 
-// URI and IRI references, their components, and a reference narrowed by options.
+// URI and IRI references: the values, their components, and their format.
 export {
   iriComponents,
-  iriOptionViolations,
-  iriParser,
-  iriRefusal,
   isRelativeIri,
   isUcschar,
-  isValidIri,
-  isValidUri,
-  parseIri,
-  parseUri,
-  tryParseIri,
-  tryParseUri,
-  uriOptionViolations,
-  uriParser,
-  uriRefusal,
   type Iri,
   type IriAuthority,
   type IriComponents,
   type IriHost,
   type IriHostKind,
-  type IriParser,
-  type IriParserOptions,
-  type ResolvedIriParserOptions,
   type Uri,
 } from './iri.js';
+export {
+  IRI_READ_REFUSAL,
+  IRI_WRITE_REFUSAL,
+  iriFormat,
+  iriOptionViolations,
+  STANDARD_IRI_FORMAT,
+  STANDARD_URI_FORMAT,
+  type IriFormat,
+  type IriFormatOptions,
+  type IriHoldsConstraint,
+  type IriReadRefusal,
+  type IriValue,
+  type IriWriteRefusal,
+  type ResolvedIriFormatOptions,
+} from './iriFormat.js';
 
-// URI Templates: read, narrowed by level, and expanded.
+// URI Templates: the value, its expansion, and its format.
 export {
   expandUriTemplate,
-  isValidUriTemplate,
-  parseUriTemplate,
-  tryParseUriTemplate,
-  uriTemplateOptionViolations,
-  uriTemplateParser,
-  uriTemplateRefusal,
-  type ResolvedUriTemplateParserOptions,
   type UriTemplate,
   type UriTemplateLevel,
-  type UriTemplateParser,
-  type UriTemplateParserOptions,
   type UriTemplateValue,
   type UriTemplateVariables,
 } from './uriTemplate.js';
-
-// Mailboxes, and a mailbox widened by options.
 export {
-  isValidMailbox,
-  mailboxDomain,
-  mailboxLocalPart,
-  mailboxParser,
-  mailboxRefusal,
-  parseMailbox,
-  tryParseMailbox,
-  type Mailbox,
-  type MailboxParser,
-  type MailboxParserOptions,
-  type ResolvedMailboxParserOptions,
-} from './mailbox.js';
+  STANDARD_URI_TEMPLATE_FORMAT,
+  URI_TEMPLATE_READ_REFUSAL,
+  URI_TEMPLATE_WRITE_REFUSAL,
+  uriTemplateFormat,
+  uriTemplateOptionViolations,
+  type ResolvedUriTemplateFormatOptions,
+  type UriTemplateFormat,
+  type UriTemplateFormatOptions,
+  type UriTemplateReadRefusal,
+  type UriTemplateValueFunction,
+  type UriTemplateWriteRefusal,
+} from './uriTemplateFormat.js';
+
+// Mailboxes: the value, its parts, and its format.
+export { mailboxDomain, mailboxLocalPart, type Mailbox } from './mailbox.js';
+export {
+  MAILBOX_READ_REFUSAL,
+  MAILBOX_WRITE_REFUSAL,
+  mailboxFormat,
+  STANDARD_MAILBOX_FORMAT,
+  type MailboxFormat,
+  type MailboxFormatOptions,
+  type MailboxReadRefusal,
+  type MailboxValue,
+  type MailboxWriteRefusal,
+  type ResolvedMailboxFormatOptions,
+} from './mailboxFormat.js';
 
 // IDNA2008 over one label of a domain name: the derived property, the Bidi rule and Punycode,
-// which is read as a format of its own.
+// which is read as text of its own.
 export {
   idnaCharacterViolation,
   idnaPermitted,
@@ -237,8 +280,8 @@ export { idnaBidiViolation, idnaHasRightToLeft } from './bidi.js';
 export { decodePunycode, encodePunycode, parsePunycode, punycodeRefusal } from './punycode.js';
 export { idnaUnicodeVersion } from './hostUnicode.js';
 
-// Why and where a text was refused, which option refused a value, and which limit a text passed:
-// thrown, and as data; and each family's refusals as one union, with its guard.
+// Why and where a text was refused, which option refused a value, which limit a text passed, and
+// what value has no text; and each family's refusals as one union, with its guard.
 export {
   CidrConstraintError,
   CidrSyntaxError,
@@ -249,6 +292,7 @@ export {
   InternetAddressConstraintError,
   InternetAddressSyntaxError,
   IriConstraintError,
+  InternetTextError,
   IriSyntaxError,
   isCidrNetworkParserError,
   isHostParserError,
@@ -267,44 +311,26 @@ export {
   UriTemplateExpansionError,
   UriTemplateSyntaxError,
   type CidrConstraint,
-  type CidrConstraintRefusal,
   type CidrNetworkParserError,
-  type CidrRefusal,
   type CidrSyntaxReason,
-  type CidrSyntaxRefusal,
   type HostNameConstraint,
-  type HostNameConstraintRefusal,
-  type HostNameRefusal,
   type HostParserError,
   type HostPortConstraint,
-  type HostPortConstraintRefusal,
   type HostPortParserError,
-  type HostPortRefusal,
   type HostPortSyntaxReason,
-  type HostPortSyntaxRefusal,
   type HostSyntaxReason,
-  type HostSyntaxRefusal,
   type InternetAddressConstraint,
-  type InternetAddressConstraintRefusal,
   type InternetAddressParserError,
-  type InternetAddressRefusal,
   type InternetAddressSyntaxReason,
-  type InternetAddressSyntaxRefusal,
+  type InternetTextReason,
   type IriConstraint,
-  type IriConstraintRefusal,
   type IriGrammar,
   type IriReferenceParserError,
-  type IriRefusal,
   type IriSyntaxReason,
-  type IriSyntaxRefusal,
   type MacAddressSyntaxReason,
-  type MacAddressSyntaxRefusal,
   type MailboxConstraint,
-  type MailboxConstraintRefusal,
   type MailboxParserError,
-  type MailboxRefusal,
   type MailboxSyntaxReason,
-  type MailboxSyntaxRefusal,
   type PunycodeLimit,
   type PunycodeLimitRefusal,
   type PunycodeParserError,
@@ -312,10 +338,7 @@ export {
   type PunycodeSyntaxReason,
   type PunycodeSyntaxRefusal,
   type UriTemplateConstraint,
-  type UriTemplateConstraintRefusal,
   type UriTemplateExpansionReason,
   type UriTemplateParserError,
-  type UriTemplateRefusal,
   type UriTemplateSyntaxReason,
-  type UriTemplateSyntaxRefusal,
 } from './errors.js';

@@ -1,11 +1,21 @@
 import { describe, expect, it } from 'vitest';
 import {
+  STANDARD_HOST_FORMAT,
+  STANDARD_HOST_NAME_FORMAT,
+  STANDARD_HOST_PORT_FORMAT,
+  STANDARD_IPV4_ADDRESS_FORMAT,
+  STANDARD_IRI_FORMAT,
+  STANDARD_MAC_ADDRESS_FORMAT,
+  STANDARD_MAILBOX_FORMAT,
+  STANDARD_URI_FORMAT,
+  STANDARD_URI_TEMPLATE_FORMAT,
+  type UriTemplate,
   expandUriTemplate,
-  hostNameParser,
-  hostPortParser,
-  hostPortRefusal,
-  iriParser,
-  iriRefusal,
+  hostNameFormat,
+  hostPortFormat,
+  ipv4AddressFormat,
+  ipv4NetworkFormat,
+  iriFormat,
   isCidrNetworkParserError,
   isHostParserError,
   isHostPortParserError,
@@ -14,32 +24,12 @@ import {
   isMailboxParserError,
   isPunycodeParserError,
   isUriTemplateParserError,
-  isValidIri,
-  isValidUri,
-  isValidUriTemplate,
-  ipv4AddressParser,
-  ipv4NetworkParser,
-  mailboxParser,
-  parseEui48,
-  parseHost,
-  parseHostName,
-  parseHostPort,
-  parseIpv4Address,
+  mailboxFormat,
   parseIpv4Network,
-  parseIri,
-  parseMailbox,
   parsePunycode,
-  parseUri,
-  parseUriTemplate,
-  tryParseIri,
-  tryParseUri,
-  tryParseUriTemplate,
-  uriParser,
-  uriRefusal,
-  uriTemplateParser,
-  uriTemplateRefusal,
-  type UriTemplate,
+  uriTemplateFormat,
 } from '../src/index.js';
+import { refusalOf, uriFormat } from './support.js';
 
 function thrownBy(run: () => unknown): unknown {
   try {
@@ -53,38 +43,38 @@ function thrownBy(run: () => unknown): unknown {
 /** A refusal of each kind of each family, thrown by a read. */
 const THROWN = {
   address: [
-    thrownBy(() => parseIpv4Address('1.2.3')),
+    thrownBy(() => STANDARD_IPV4_ADDRESS_FORMAT.read('1.2.3')),
     thrownBy(() =>
-      ipv4AddressParser({ excluding: [parseIpv4Network('10.0.0.0/8')] }).parse('10.0.0.1'),
+      ipv4AddressFormat({ excluding: [parseIpv4Network('10.0.0.0/8')] }).read('10.0.0.1'),
     ),
   ],
   network: [
     thrownBy(() => parseIpv4Network('10.0.0.0')),
-    thrownBy(() => ipv4NetworkParser().parse('10.0.0.1/8')),
+    thrownBy(() => ipv4NetworkFormat().read('10.0.0.1/8')),
   ],
   host: [
-    thrownBy(() => parseHostName('a_b')),
-    thrownBy(() => parseHost('')),
-    thrownBy(() => hostNameParser({ allowIdn: false }).parse('bücher.example')),
+    thrownBy(() => STANDARD_HOST_NAME_FORMAT.read('a_b')),
+    thrownBy(() => STANDARD_HOST_FORMAT.read('')),
+    thrownBy(() => hostNameFormat({ allowIdn: false }).read('bücher.example')),
   ],
   hostPort: [
-    thrownBy(() => parseHostPort('a:b')),
-    thrownBy(() => hostPortParser({ allowNoPort: false }).parse('a')),
+    thrownBy(() => STANDARD_HOST_PORT_FORMAT.read('a:b')),
+    thrownBy(() => hostPortFormat({ allowNoPort: false }).read('a')),
   ],
   reference: [
-    thrownBy(() => parseUri('a b')),
-    thrownBy(() => parseUri('a'.repeat(8193))),
-    thrownBy(() => uriParser({ allowRelative: false }).parse('a')),
+    thrownBy(() => STANDARD_URI_FORMAT.read('a b')),
+    thrownBy(() => STANDARD_URI_FORMAT.read('a'.repeat(8193))),
+    thrownBy(() => uriFormat({ allowRelative: false }).read('a')),
   ],
   mailbox: [
-    thrownBy(() => parseMailbox('a')),
-    thrownBy(() => mailboxParser({ allowDotAtomDomain: true, maxLength: 5 }).parse('ab@cde')),
+    thrownBy(() => STANDARD_MAILBOX_FORMAT.read('a')),
+    thrownBy(() => mailboxFormat({ allowDotAtomDomain: true, maxLength: 5 }).read('ab@cde')),
   ],
   punycode: [thrownBy(() => parsePunycode('!')), thrownBy(() => parsePunycode('a'.repeat(257)))],
   template: [
-    thrownBy(() => parseUriTemplate('{')),
-    thrownBy(() => parseUriTemplate('a'.repeat(8193))),
-    thrownBy(() => uriTemplateParser({ maxLevel: 1 }).parse('{+a}')),
+    thrownBy(() => STANDARD_URI_TEMPLATE_FORMAT.read('{')),
+    thrownBy(() => STANDARD_URI_TEMPLATE_FORMAT.read('a'.repeat(8193))),
+    thrownBy(() => uriTemplateFormat({ maxLevel: 1 }).read('{+a}')),
   ],
 } as const;
 
@@ -104,8 +94,10 @@ const OTHERS: readonly unknown[] = [
   new RangeError('x'),
   new SyntaxError('x'),
   new TypeError('x'),
-  thrownBy(() => parseEui48('x')),
-  thrownBy(() => expandUriTemplate(parseUriTemplate('{x:1}'), new Map([['x', ['a']]]))),
+  thrownBy(() => STANDARD_MAC_ADDRESS_FORMAT.read('x')),
+  thrownBy(() =>
+    expandUriTemplate(STANDARD_URI_TEMPLATE_FORMAT.read('{x:1}'), new Map([['x', ['a']]])),
+  ),
   undefined,
   null,
   0,
@@ -143,28 +135,47 @@ describe("each family's guard", () => {
 describe("a constraint's bound", () => {
   it('is the figure a length was held to, by every entry point of a reference', () => {
     const long = 'a'.repeat(8193);
-    expect(thrownBy(() => parseIri(long))).toMatchObject({ constraint: 'MAX_LENGTH', bound: 8192 });
-    expect(iriRefusal(long)).toStrictEqual({ constraint: 'MAX_LENGTH', bound: 8192 });
-    expect(uriRefusal(long)).toStrictEqual({ constraint: 'MAX_LENGTH', bound: 8192 });
-    expect(tryParseIri(long)).toBeUndefined();
-    expect(tryParseUri(long)).toBeUndefined();
-    expect(isValidIri(long)).toBe(false);
-    expect(isValidUri(long)).toBe(false);
-    const parser = iriParser({ minLength: 3, maxLength: 4 });
-    expect(parser.refusal('ab')).toStrictEqual({ constraint: 'MIN_LENGTH', bound: 3 });
-    expect(thrownBy(() => parser.parse('ab'))).toMatchObject({
+    expect(thrownBy(() => STANDARD_IRI_FORMAT.read(long))).toMatchObject({
+      constraint: 'MAX_LENGTH',
+      bound: 8192,
+    });
+    expect(refusalOf(STANDARD_IRI_FORMAT, long)).toStrictEqual({
+      constraint: 'MAX_LENGTH',
+      bound: 8192,
+      count: 8193,
+    });
+    expect(refusalOf(STANDARD_URI_FORMAT, long)).toStrictEqual({
+      constraint: 'MAX_LENGTH',
+      bound: 8192,
+      count: 8193,
+    });
+    expect(STANDARD_IRI_FORMAT.tryRead(long)).toBeUndefined();
+    expect(STANDARD_URI_FORMAT.tryRead(long)).toBeUndefined();
+    expect(STANDARD_IRI_FORMAT.isValid(long)).toBe(false);
+    expect(STANDARD_URI_FORMAT.isValid(long)).toBe(false);
+    const parser = iriFormat({ minLength: 3, maxLength: 4 });
+    expect(refusalOf(parser, 'ab')).toStrictEqual({ constraint: 'MIN_LENGTH', bound: 3, count: 2 });
+    expect(thrownBy(() => parser.read('ab'))).toMatchObject({
       constraint: 'MIN_LENGTH',
       bound: 3,
     });
-    expect(parser.refusal('abcde')).toStrictEqual({ constraint: 'MAX_LENGTH', bound: 4 });
+    expect(refusalOf(parser, 'abcde')).toStrictEqual({
+      constraint: 'MAX_LENGTH',
+      bound: 4,
+      count: 5,
+    });
   });
 
   it('is the figure a length was held to, by every entry point of a template', () => {
     const long = 'a'.repeat(8193);
-    expect(thrownBy(() => parseUriTemplate(long))).toMatchObject({ bound: 8192 });
-    expect(uriTemplateRefusal(long)).toStrictEqual({ constraint: 'MAX_LENGTH', bound: 8192 });
-    expect(tryParseUriTemplate(long)).toBeUndefined();
-    expect(isValidUriTemplate(long)).toBe(false);
+    expect(thrownBy(() => STANDARD_URI_TEMPLATE_FORMAT.read(long))).toMatchObject({ bound: 8192 });
+    expect(refusalOf(STANDARD_URI_TEMPLATE_FORMAT, long)).toStrictEqual({
+      constraint: 'MAX_LENGTH',
+      bound: 8192,
+      count: 8193,
+    });
+    expect(STANDARD_URI_TEMPLATE_FORMAT.tryRead(long)).toBeUndefined();
+    expect(STANDARD_URI_TEMPLATE_FORMAT.isValid(long)).toBe(false);
     // A template this library did not make is read again, held to the greatest length.
     const made: UriTemplate = { text: 'a'.repeat(65_537), level: 1, variables: [] };
     expect(thrownBy(() => expandUriTemplate(made, new Map()))).toMatchObject({
@@ -175,9 +186,13 @@ describe("a constraint's bound", () => {
   });
 
   it('is the figure a length was held to, of a mailbox', () => {
-    const parser = mailboxParser({ allowDotAtomDomain: true, minLength: 7, maxLength: 9 });
-    expect(parser.refusal('a@b.c')).toStrictEqual({ constraint: 'MIN_LENGTH', bound: 7 });
-    expect(thrownBy(() => parser.parse('aaaaaa@b.c'))).toMatchObject({
+    const parser = mailboxFormat({ allowDotAtomDomain: true, minLength: 7, maxLength: 9 });
+    expect(refusalOf(parser, 'a@b.c')).toStrictEqual({
+      constraint: 'MIN_LENGTH',
+      bound: 7,
+      count: 5,
+    });
+    expect(thrownBy(() => parser.read('aaaaaa@b.c'))).toMatchObject({
       name: 'MailboxConstraintError',
       constraint: 'MAX_LENGTH',
       bound: 9,
@@ -185,22 +200,23 @@ describe("a constraint's bound", () => {
   });
 
   it('is absent for every constraint that is no length, as data and as an error', () => {
-    const references = uriParser({ allowRelative: false, schemes: ['http'], allowFragment: false });
+    const references = uriFormat({ allowRelative: false, schemes: ['http'], allowFragment: false });
     for (const [text, constraint] of [
       ['a', 'ALLOW_RELATIVE'],
       ['ftp:a', 'SCHEMES'],
       ['http:a#', 'ALLOW_FRAGMENT'],
     ] as const) {
-      expect(references.refusal(text)).toStrictEqual({ constraint });
-      const error = thrownBy(() => references.parse(text));
+      expect(refusalOf(references, text)).toStrictEqual({ constraint });
+      const error = thrownBy(() => references.read(text));
       expect(error).toMatchObject({ constraint });
       expect('bound' in (error as object)).toBe(false);
     }
-    const templates = uriTemplateParser({ maxLevel: 1 });
-    expect(templates.refusal('{+a}')).toStrictEqual({ constraint: 'MAX_LEVEL' });
-    expect('bound' in (thrownBy(() => templates.parse('{+a}')) as object)).toBe(false);
+    const templates = uriTemplateFormat({ maxLevel: 1 });
+    expect(refusalOf(templates, '{+a}')).toStrictEqual({ constraint: 'MAX_LEVEL' });
+    expect('bound' in (thrownBy(() => templates.read('{+a}')) as object)).toBe(false);
     expect(
-      hostPortRefusal('a') === undefined && hostPortParser({ allowNoPort: false }).refusal('a'),
+      refusalOf(STANDARD_HOST_PORT_FORMAT, 'a') === undefined &&
+        refusalOf(hostPortFormat({ allowNoPort: false }), 'a'),
     ).toStrictEqual({ constraint: 'ALLOW_NO_PORT' });
     for (const errors of [THROWN.address, THROWN.network, THROWN.host, THROWN.hostPort]) {
       for (const error of errors) {

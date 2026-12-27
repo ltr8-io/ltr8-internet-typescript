@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { NORMALIZED_SINCE } from '../src/normalization-table.js';
 import type * as Library from '../src/index.js';
+import { refusalOf, type Refused } from './support.js';
 import {
   combiningClasses,
   failures,
@@ -85,12 +86,14 @@ describe.each(OLDER)(`properties of Unicode ${HOST} over a normalize of Unicode 
   let whole: typeof Library;
   let mixed: typeof Library;
   /** What this runtime, all of one version, answers of `names`. */
-  let answers: readonly (Library.HostNameRefusal | undefined)[];
+  let answers: readonly (Refused | undefined)[];
 
   beforeEach(async () => {
     whole = await import('../src/index.js');
-    const { hostNameRefusal } = whole;
-    answers = names.map((points) => hostNameRefusal(String.fromCodePoint(...points)));
+    const { STANDARD_HOST_NAME_FORMAT } = whole;
+    answers = names.map((points) =>
+      refusalOf(STANDARD_HOST_NAME_FORMAT, String.fromCodePoint(...points)),
+    );
     vi.resetModules();
     holdTo(await pointsOf(older, 'General_Category/Unassigned'));
     mixed = await import('../src/index.js');
@@ -111,10 +114,12 @@ describe.each(OLDER)(`properties of Unicode ${HOST} over a normalize of Unicode 
     for (const [i, points] of names.entries()) {
       const name = String.fromCodePoint(...points);
       if (points.some((cp) => unknown.has(cp))) {
-        expect(mixed.isValidHostName(name), JSON.stringify(points)).toBe(false);
+        expect(mixed.STANDARD_HOST_NAME_FORMAT.isValid(name), JSON.stringify(points)).toBe(false);
         refused++;
       } else {
-        expect(mixed.hostNameRefusal(name), JSON.stringify(points)).toEqual(answers[i]);
+        expect(refusalOf(mixed.STANDARD_HOST_NAME_FORMAT, name), JSON.stringify(points)).toEqual(
+          answers[i],
+        );
         if (answers[i] === undefined) read++;
       }
     }
@@ -139,9 +144,14 @@ describe.each(OLDER)(`properties of Unicode ${HOST} over a normalize of Unicode 
   it('refuses what only a newer normalize or case mapping would show', () => {
     for (const [version, name, reason, index] of NAMES) {
       if (!before(older, version) || before(HOST, version)) continue;
-      expect(mixed.hostNameRefusal(name), name).toMatchObject({ reason, index });
+      expect(refusalOf(mixed.STANDARD_HOST_NAME_FORMAT, name), name).toMatchObject({
+        reason,
+        index,
+      });
     }
-    expect(mixed.parseHostName('xn--bcher-kva.example')).toBe('b\u00FCcher.example');
+    expect(mixed.STANDARD_HOST_NAME_FORMAT.read('xn--bcher-kva.example')).toBe(
+      'b\u00FCcher.example',
+    );
   });
 
   it('says which of the two does not know a character', () => {

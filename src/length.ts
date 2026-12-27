@@ -1,15 +1,22 @@
-import { isLongerThanCodePoints, isShorterThanCodePoints } from '@ltr8/unicode-units';
-import type { OptionViolation } from './addressParser.js';
+import {
+  codePointLength,
+  isLongerThanCodePoints,
+  isShorterThanCodePoints,
+} from '@ltr8/unicode-units';
+import type { OptionViolation } from './addressFormat.js';
 
-/** The lengths of a text a parser is given, each of which may be left out. */
+/** The lengths of a text a format is given, each of which may be left out. */
 export interface LengthOptions {
   readonly minLength?: number;
   readonly maxLength?: number;
 }
 
-/** The lengths a parser admits a text of, as they are settled: code points of it as written. */
+/**
+ * The lengths a format admits a text of, as they are settled: code points of it as written,
+ * `minLength` 0 where it is unset.
+ */
 export interface Lengths {
-  readonly minLength?: number;
+  readonly minLength: number;
   readonly maxLength: number;
 }
 
@@ -39,7 +46,7 @@ export const REFERENCE_LENGTHS: LengthRange = Object.freeze({
 export const MAILBOX_LENGTHS: LengthRange = Object.freeze({ least: 1, usual: 1024, most: 8192 });
 
 /**
- * The lengths no parser is made with: `minLength` out of its range, `maxLength` out of its own, and
+ * The lengths no format is made with: `minLength` out of its range, `maxLength` out of its own, and
  * a least above the greatest, given or by default, where each is in range.
  *
  * @throws TypeError if a length is given and is not a number
@@ -81,43 +88,59 @@ export function lengthViolations(
   return found;
 }
 
-/** The lengths of options that {@link lengthViolations} finds nothing in, `maxLength` stated. */
+/** The lengths of options that {@link lengthViolations} finds nothing in, each stated. */
 export function settledLengths(
   { minLength, maxLength }: LengthOptions,
   { usual }: LengthRange,
 ): Lengths {
   // Adding 0 makes a length written -0 the zero every other is.
-  const most = (maxLength ?? usual) + 0;
-  return minLength === undefined
-    ? { maxLength: most }
-    : { minLength: minLength + 0, maxLength: most };
+  return { minLength: (minLength ?? 0) + 0, maxLength: (maxLength ?? usual) + 0 };
 }
 
 /**
- * A text's length refused, as data: the constraint, and the figure the text was held to, in code
- * points.
+ * A text's length refused: the constraint, the text's length in code points, and the figure the
+ * text was held to.
  */
 export interface LengthRefusal {
   readonly constraint: LengthConstraint;
+  readonly count: number;
   readonly bound: number;
 }
 
-/** The first length `text` is not of, frozen, or `undefined`. */
+/**
+ * The first length `[from, to)` of `text` is not of, or `undefined`. The text is read no further
+ * than the bound until it is refused, and then it is counted whole.
+ */
 export function lengthRefusal(
   text: string,
+  from: number,
+  to: number,
   { minLength, maxLength }: Lengths,
 ): LengthRefusal | undefined {
-  if (minLength !== undefined && isShorterThanCodePoints(text, minLength)) {
-    return Object.freeze({ constraint: 'MIN_LENGTH', bound: minLength });
+  if (isShorterThanCodePoints(text, from, to, minLength)) {
+    return { constraint: 'MIN_LENGTH', count: codePointLength(text, from, to), bound: minLength };
   }
-  return isLongerThanCodePoints(text, maxLength)
-    ? Object.freeze({ constraint: 'MAX_LENGTH', bound: maxLength })
+  return isLongerThanCodePoints(text, from, to, maxLength)
+    ? { constraint: 'MAX_LENGTH', count: codePointLength(text, from, to), bound: maxLength }
     : undefined;
 }
 
+/** Whether `[from, to)` of `text` is of the lengths: no count is made. */
+export function isOfLengths(text: string, from: number, to: number, lengths: Lengths): boolean {
+  return (
+    !isShorterThanCodePoints(text, from, to, lengths.minLength) &&
+    !isLongerThanCodePoints(text, from, to, lengths.maxLength)
+  );
+}
+
 /** What a text refused for a length is, in words, after the text itself. */
-export function brokenLengthText(constraint: LengthConstraint, bound: number | undefined): string {
+export function brokenLengthText(
+  constraint: LengthConstraint,
+  bound: number | undefined,
+  count?: number,
+): string {
   const said =
     constraint === 'MIN_LENGTH' ? 'is shorter than minLength' : 'is longer than maxLength';
-  return bound === undefined ? said : `${said}, ${String(bound)} code points`;
+  const held = bound === undefined ? said : `${said}, ${String(bound)} code points`;
+  return count === undefined ? held : `${held}: it is ${String(count)}`;
 }

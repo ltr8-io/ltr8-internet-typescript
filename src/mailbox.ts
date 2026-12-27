@@ -1,6 +1,6 @@
 /**
  * A mailbox, `local-part "@" domain`: by default RFC 5321 section 4.1.2's `Mailbox` with a
- * `Dot-string` local part, which a configured parser's options widen:
+ * `Dot-string` local part, which a format's options widen:
  *
  * ```
  * mailbox       = dot-atom-text "@" host-name
@@ -10,8 +10,8 @@
  * ```
  *
  * `ALPHA` and `DIGIT` are US-ASCII's. The local part is RFC 5322 section 3.2.3's `dot-atom-text`,
- * at most 64 octets of UTF-8 (RFC 5321 section 4.5.3.1.1), and the domain is a host name as
- * `parseHostName` reads one, its labels written in ASCII. A host name is at most 253 octets,
+ * at most 64 octets of UTF-8 (RFC 5321 section 4.5.3.1.1), and the domain is a host name as a
+ * host name format reads one, its labels written in ASCII. A host name is at most 253 octets,
  * which keeps a domain within RFC 5321 section 4.5.3.1.2's 255.
  *
  * Nothing else is read under any option: no quoted-string local part, address literal, comment or
@@ -19,13 +19,7 @@
  */
 
 import { isLongerThanUtf8Bytes } from '@ltr8/unicode-units';
-import {
-  MailboxConstraintError,
-  MailboxSyntaxError,
-  type MailboxRefusal,
-  type MailboxSyntaxReason,
-  type MailboxSyntaxRefusal,
-} from './errors.js';
+import { MailboxSyntaxError, type MailboxSyntaxReason } from './errors.js';
 import {
   hostSyntaxError,
   hostSyntaxRefusal,
@@ -33,14 +27,6 @@ import {
   judgeHostName,
   type HostFault,
 } from './hostName.js';
-import {
-  lengthRefusal,
-  lengthViolations,
-  MAILBOX_LENGTHS,
-  settledLengths,
-  type LengthRefusal,
-  type Lengths,
-} from './length.js';
 import { requireString } from './text.js';
 
 declare const mailboxBrand: unique symbol;
@@ -50,83 +36,9 @@ declare const mailboxBrand: unique symbol;
  *
  * It is a string, so it is immutable, and two are the same mailbox exactly when they are `===`:
  * the local part is case-sensitive (RFC 5321 section 2.4), and the domain is not folded here, so
- * `ada@Example.COM` and `ada@example.com` are two. Only {@link parseMailbox},
- * {@link tryParseMailbox} and a configured parser make one.
+ * `ada@Example.COM` and `ada@example.com` are two. Only a mailbox format makes one.
  */
 export type Mailbox = string & { readonly [mailboxBrand]: true };
-
-/**
- * The options of a mailbox parser, each off until given. The two flags widen what is read, and the
- * two lengths are admitted with `allowDotAtomDomain` alone: without it RFC 5321 bounds both sides.
- */
-export interface MailboxParserOptions {
-  /**
-   * The least length of a text admitted, in code points of the text as it is written: an integer
-   * of 0 or more and no more than {@link maxLength}. Unset, any.
-   */
-  readonly minLength?: number;
-  /**
-   * The greatest length of a text admitted, in code points of the text as it is written: an
-   * integer of 1 to 8,192. Default 1,024. Both figures are the library's own and no standard's.
-   * A lone surrogate counts one, as a surrogate pair does.
-   */
-  readonly maxLength?: number;
-  /**
-   * Whether the domain may be any `dot-atom-text`, as RFC 5322 section 3.4.1's `addr-spec`
-   * writes it, where a host name is otherwise required, and neither side is held to the length RFC
-   * 5321 gives it, the whole text being held to {@link maxLength}; false by default.
-   */
-  readonly allowDotAtomDomain?: boolean;
-  /**
-   * Whether a mailbox may be internationalized (RFC 6531): `atext` also any character beyond
-   * US-ASCII but a surrogate standing alone (RFC 6532's `UTF8-non-ascii`), and a host-name
-   * domain's labels U-labels as well as A-labels; false by default.
-   */
-  readonly allowInternationalized?: boolean;
-}
-
-/**
- * A mailbox parser's options as resolved: every one stated but the lengths a parser does not have,
- * `minLength` where it is unset and both without `allowDotAtomDomain`.
- */
-export interface ResolvedMailboxParserOptions {
-  readonly minLength?: number;
-  readonly maxLength?: number;
-  readonly allowDotAtomDomain: boolean;
-  readonly allowInternationalized: boolean;
-}
-
-/**
- * Reads a mailbox under its options. Frozen, and safe to share. Its options widen what a mailbox
- * may be, and narrow nothing but the length of a text, which is judged before any of it is read, so
- * a mailbox read breaks no constraint and there is no `violation`.
- */
-export interface MailboxParser {
-  /**
-   * The mailbox `text` is, as written.
-   *
-   * @throws MailboxSyntaxError if the text is not a mailbox under the options
-   * @throws MailboxConstraintError if an option refuses the text's length, whatever it holds
-   * @throws TypeError if `text` is not a string
-   */
-  readonly parse: (text: string) => Mailbox;
-  /** The mailbox `text` is, or `undefined` where it is not one or an option refuses its length. */
-  readonly tryParse: (text: string) => Mailbox | undefined;
-  /** Whether {@link parse} would return a mailbox. */
-  readonly isValid: (text: string) => boolean;
-  /**
-   * Why and where {@link parse} would refuse `text`, as data and without an error made, or
-   * `undefined` where it would return a mailbox. The answer is frozen, and is what the error of
-   * {@link parse} states: of a `MailboxSyntaxError` the same reason, the same index or none, and,
-   * where the domain is no host name, the domain's own refusal as its `cause`, data too; and of a
-   * `MailboxConstraintError` the constraint.
-   *
-   * @throws TypeError if `text` is not a string
-   */
-  readonly refusal: (text: string) => MailboxRefusal | undefined;
-  /** The options as resolved. */
-  readonly options: ResolvedMailboxParserOptions;
-}
 
 const ATEXT = "!#$%&'*+-/=?^_`{|}~";
 
@@ -148,7 +60,7 @@ function isAtext(unit: number): boolean {
  * a text is a mailbox builds nothing more. {@link syntaxRefusal} makes of it what a caller is
  * answered and an error states.
  */
-interface MailboxFault {
+export interface MailboxFault {
   readonly reason: MailboxSyntaxReason;
   /** In UTF-16 units; absent where the reason names no place. */
   readonly index?: number;
@@ -173,7 +85,11 @@ function nonAscii(text: string, i: number): number {
  * host-name domain is then the host name's to judge, and a `dot-atom-text` one is read on as the
  * local part is.
  */
-function scan(text: string, dotAtom: boolean, internationalized: boolean): number | MailboxFault {
+export function scan(
+  text: string,
+  dotAtom: boolean,
+  internationalized: boolean,
+): number | MailboxFault {
   let at = -1;
   let inAtom = false;
   for (let i = 0; i < text.length; i++) {
@@ -232,147 +148,23 @@ function hostNameDomain(
 }
 
 /**
- * A scan's refusal as it is answered to a caller and as the error states it: frozen, the domain's
- * own refusal within it as the host name's is answered.
+ * The error of a mailbox's syntax refusal of `range`: the reason and index handed, and, where the
+ * domain is no host name, the domain's own refusal found again from the range as its cause, whose
+ * index is into the domain.
  */
-function syntaxRefusal(fault: MailboxFault): MailboxSyntaxRefusal {
-  return Object.freeze({
-    reason: fault.reason,
-    ...(fault.index === undefined ? {} : { index: fault.index }),
-    ...(fault.domain === undefined ? {} : { cause: hostSyntaxRefusal(fault.domain) }),
-  });
-}
-
-/** The error a refusal is thrown as: every field of it the refusal's. */
-function syntaxError(refused: MailboxSyntaxRefusal): MailboxSyntaxError {
-  return new MailboxSyntaxError(
-    refused.reason,
-    refused.index,
-    refused.cause === undefined ? undefined : hostSyntaxError('a host name', refused.cause),
-  );
-}
-
-function flag(value: unknown, option: string): boolean {
-  if (value === undefined) return false;
-  if (typeof value !== 'boolean') {
-    throw new TypeError(`${option} must be a boolean`);
-  }
-  return value;
-}
-
-/**
- * A parser of mailboxes under options that widen what one may be. With no option set it reads
- * RFC 5321's mailbox, as {@link parseMailbox} does.
- *
- * @throws RangeError if a length is out of its range, `minLength` is above `maxLength`, given or by
- *   default, or either is given without `allowDotAtomDomain`, where the standards bound both sides
- * @throws TypeError if an option is given and is not of its type
- */
-export function mailboxParser(options: MailboxParserOptions = {}): MailboxParser {
-  const allowDotAtomDomain = flag(options.allowDotAtomDomain, 'allowDotAtomDomain');
-  const allowInternationalized = flag(options.allowInternationalized, 'allowInternationalized');
-
-  const lengths = lengthsOf(options, allowDotAtomDomain);
-
-  function broken(text: string): LengthRefusal | undefined {
-    return lengths === undefined ? undefined : lengthRefusal(text, lengths);
-  }
-
-  function isValid(text: string): boolean {
-    return (
-      typeof text === 'string' &&
-      broken(text) === undefined &&
-      typeof scan(text, allowDotAtomDomain, allowInternationalized) === 'number'
-    );
-  }
-
-  return Object.freeze({
-    parse(text: string): Mailbox {
-      requireString(text);
-      const length = broken(text);
-      if (length !== undefined) {
-        throw new MailboxConstraintError(length.constraint, length.bound);
-      }
-      const scanned = scan(text, allowDotAtomDomain, allowInternationalized);
-      if (typeof scanned !== 'number') {
-        throw syntaxError(syntaxRefusal(scanned));
-      }
-      return text as Mailbox;
-    },
-    tryParse(text: string): Mailbox | undefined {
-      return isValid(text) ? (text as Mailbox) : undefined;
-    },
-    isValid,
-    refusal(text: string): MailboxRefusal | undefined {
-      requireString(text);
-      const length = broken(text);
-      if (length !== undefined) return length;
-      const scanned = scan(text, allowDotAtomDomain, allowInternationalized);
-      return typeof scanned === 'number' ? undefined : syntaxRefusal(scanned);
-    },
-    options: Object.freeze({ ...lengths, allowDotAtomDomain, allowInternationalized }),
-  });
-}
-
-/** The lengths of a parser's options, or `undefined` where the standards bound a mailbox. */
-function lengthsOf(
-  options: MailboxParserOptions,
-  allowDotAtomDomain: boolean,
-): Lengths | undefined {
-  const first = lengthViolations(options, MAILBOX_LENGTHS)[0];
-  if (first !== undefined) {
-    throw new RangeError(first.message);
-  }
-  if (allowDotAtomDomain) return settledLengths(options, MAILBOX_LENGTHS);
-  for (const option of ['minLength', 'maxLength'] as const) {
-    if (options[option] !== undefined) {
-      throw new RangeError(
-        `${option} is set without allowDotAtomDomain, and a mailbox is then bounded by RFC 5321`,
-      );
-    }
-  }
-  return undefined;
-}
-
-const SMTP = mailboxParser();
-
-/**
- * Reads a mailbox from its text, with no option set: RFC 5321's mailbox, a local part of one or
- * more atoms of `atext` separated by single dots, of at most 64 octets, an `@`, and a domain that
- * is a host name of ASCII labels.
- *
- * @returns the mailbox, which is the text as given
- * @throws MailboxSyntaxError if the text is not in that form
- * @throws TypeError if `text` is not a string
- */
-export function parseMailbox(text: string): Mailbox {
-  return SMTP.parse(text);
-}
-
-/**
- * The mailbox as {@link parseMailbox} reads it, or `undefined`; throws nothing on a supported
- * runtime.
- */
-export function tryParseMailbox(text: string): Mailbox | undefined {
-  return SMTP.tryParse(text);
-}
-
-/** Whether {@link parseMailbox} would return a mailbox; throws nothing on a supported runtime. */
-export function isValidMailbox(text: string): boolean {
-  return SMTP.isValid(text);
-}
-
-/**
- * Why and where {@link parseMailbox} would refuse `text`, as data and without an error made, or
- * `undefined` where it would return a mailbox. The answer is frozen, and is what the
- * `MailboxSyntaxError` of {@link parseMailbox} states: the same reason, the same index or none,
- * and, where the domain is no host name, the domain's own refusal as its `cause`, data too.
- *
- * @throws TypeError if `text` is not a string
- */
-export function mailboxRefusal(text: string): MailboxSyntaxRefusal | undefined {
-  // The parser of no option has no length to refuse a text for.
-  return SMTP.refusal(text) as MailboxSyntaxRefusal | undefined;
+export function mailboxSyntaxError(
+  range: string,
+  reason: MailboxSyntaxReason,
+  index: number | undefined,
+  dotAtom: boolean,
+  internationalized: boolean,
+): MailboxSyntaxError {
+  const scanned = scan(range, dotAtom, internationalized);
+  const cause =
+    typeof scanned !== 'number' && scanned.reason === reason && scanned.domain !== undefined
+      ? hostSyntaxError('a host name', hostSyntaxRefusal(scanned.domain))
+      : undefined;
+  return new MailboxSyntaxError(reason, index, cause);
 }
 
 /** The text before the `@`, as written. */

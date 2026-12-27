@@ -19,20 +19,13 @@
  * new in one version is read by a runtime of that version and refused by one of the version before.
  * The oldest judged by is 15.0, or the oldest the installed `@ltr8/unicode-identifier` carries
  * where that is later: on an older runtime a label beyond ASCII is not judged, and every read of
- * one, `tryParse...` and `isValid...` among them, throws an `Error` saying so.
+ * one, `tryRead` and `isValid` among them, throws an `Error` saying so.
  */
 
 import { isNfc } from '@ltr8/unicode-identifier';
 import { isLongerThanCodePoints } from '@ltr8/unicode-units';
 import { idnaBidiViolation, idnaHasRightToLeft } from './bidi.js';
-import {
-  HostNameConstraintError,
-  HostSyntaxError,
-  type HostNameConstraint,
-  type HostNameRefusal,
-  type HostSyntaxReason,
-  type HostSyntaxRefusal,
-} from './errors.js';
+import { HostSyntaxError, type HostSyntaxReason, type HostSyntaxRefusal } from './errors.js';
 import { requireHostUnicode, unassignedHere } from './hostUnicode.js';
 import {
   idnaCharacterViolation,
@@ -55,8 +48,8 @@ declare const hostNameBrand: unique symbol;
  * `example.com`, and `xn--bcher-kva.example` and `bücher.example`. It is a string, so it is
  * immutable, two are the same name exactly when they are `===`, and it is a key of a `Map` as it
  * stands. {@link hostNameAscii} is the same name with each internationalized label as its
- * A-label; each form is recovered from the other by Punycode alone, so neither is lost. Only
- * {@link parseHostName}, {@link tryParseHostName}, `parseHost` and a configured parser make one.
+ * A-label; each form is recovered from the other by Punycode alone, so neither is lost. Only a
+ * host name format, a host format and a host and port format make one.
  */
 export type HostName = string & { readonly [hostNameBrand]: true };
 
@@ -453,58 +446,6 @@ export function judgeHostName(text: string): JudgedName | HostFault {
 }
 
 /**
- * Reads a host name from its text, in any spelling of it: labels separated by single dots, each
- * an LDH label (ASCII letters, digits and hyphens, no hyphen first or last), an A-label (`xn--`
- * and the Punycode of a valid U-label) or a U-label valid under IDNA2008, with ASCII letters in
- * either case. Refused: an empty text or label, a trailing dot, a `%`, a label over 63 octets or
- * a name over 253 in the A-label form, and a last label beginning with a digit.
- *
- * @returns the name, which is its lower-case text with each internationalized label as its
- *   U-label, whatever spelling was read
- * @throws HostSyntaxError if the text is not a host name, with the first rule it breaks
- * @throws TypeError if `text` is not a string
- * @throws Error if a label is beyond ASCII and the runtime's Unicode data is older than 15.0, or
- *   than every version the installed `@ltr8/unicode-identifier` carries
- */
-export function parseHostName(text: string): HostName {
-  requireString(text);
-  const judged = judgeHostName(text);
-  if (isRefusal(judged)) {
-    throw hostSyntaxError('a host name', hostSyntaxRefusal(judged));
-  }
-  return judged.unicode as HostName;
-}
-
-/**
- * The name `text` spells as {@link parseHostName} reads it, or `undefined`; throws nothing on a
- * supported runtime.
- */
-export function tryParseHostName(text: string): HostName | undefined {
-  if (typeof text !== 'string') return undefined;
-  const judged = judgeHostName(text);
-  return isRefusal(judged) ? undefined : (judged.unicode as HostName);
-}
-
-/** Whether {@link parseHostName} would return a name; throws nothing on a supported runtime. */
-export function isValidHostName(text: string): boolean {
-  return typeof text === 'string' && !isRefusal(judgeHostName(text));
-}
-
-/**
- * Why and where {@link parseHostName} would refuse `text`, as data and without an error made, or
- * `undefined` where it would return a name. The answer is frozen, and is what the
- * `HostSyntaxError` of {@link parseHostName} states: the same reason, the same index or none,
- * the detail and, where an IDNA2008 rule is broken, the violation.
- *
- * @throws TypeError if `text` is not a string
- */
-export function hostNameRefusal(text: string): HostSyntaxRefusal | undefined {
-  requireString(text);
-  const judged = judgeHostName(text);
-  return isRefusal(judged) ? hostSyntaxRefusal(judged) : undefined;
-}
-
-/**
  * The name with each internationalized label as its A-label, `xn--` and the label's Punycode:
  * the form for DNS, a URI and HTTP. A name with no such label is its own ASCII form.
  */
@@ -524,96 +465,4 @@ export function hostNameAscii(name: HostName): string {
 export function isIdnHostName(name: HostName): boolean {
   requireString(name, 'name');
   return !isAscii(name);
-}
-
-/** The options of a host name parser, each at its default until given. */
-export interface HostNameParserOptions {
-  /**
-   * Whether a name may hold an internationalized label, written as a U-label or an A-label
-   * alike; true, the default, admits one.
-   */
-  readonly allowIdn?: boolean;
-}
-
-/** A host name parser's options as resolved: every one stated. */
-export interface ResolvedHostNameParserOptions {
-  readonly allowIdn: boolean;
-}
-
-/** Reads a host name and judges it against the options. Frozen, and safe to share. */
-export interface HostNameParser {
-  /**
-   * The host name `text` spells, if the options admit it.
-   *
-   * @throws HostSyntaxError if the text is not a host name
-   * @throws HostNameConstraintError if it is one and an option refuses it
-   * @throws TypeError if `text` is not a string
-   */
-  readonly parse: (text: string) => HostName;
-  /** The host name `text` spells, or `undefined` where it is not one or an option refuses it. */
-  readonly tryParse: (text: string) => HostName | undefined;
-  /** Whether {@link parse} would return a host name. */
-  readonly isValid: (text: string) => boolean;
-  /**
-   * Why {@link parse} would refuse `text`, as data and without an error made, or `undefined`
-   * where it would return a host name: where the text is not a host name, what a
-   * `HostSyntaxError` states, and where it is and an option refuses it, the constraint a
-   * `HostNameConstraintError` states. The answer is frozen.
-   *
-   * @throws TypeError if `text` is not a string
-   */
-  readonly refusal: (text: string) => HostNameRefusal | undefined;
-  /** The first option `name` breaks, or `undefined` where every one admits it. */
-  readonly violation: (name: HostName) => HostNameConstraint | undefined;
-  /** The options as resolved. */
-  readonly options: ResolvedHostNameParserOptions;
-}
-
-/**
- * A parser of host names that may refuse an internationalized one. With no option set it reads
- * every host name, as {@link parseHostName} does. No combination of options is incoherent.
- *
- * @throws TypeError if `allowIdn` is given and is not a boolean
- */
-export function hostNameParser(options: HostNameParserOptions = {}): HostNameParser {
-  if (options.allowIdn !== undefined && typeof options.allowIdn !== 'boolean') {
-    throw new TypeError('allowIdn must be a boolean');
-  }
-  const allowIdn = options.allowIdn ?? true;
-
-  function judge(idn: boolean): HostNameConstraint | undefined {
-    return !allowIdn && idn ? 'ALLOW_IDN' : undefined;
-  }
-
-  return Object.freeze({
-    parse(text: string): HostName {
-      const name = parseHostName(text);
-      const broken = judge(isIdnHostName(name));
-      if (broken !== undefined) {
-        throw new HostNameConstraintError(broken);
-      }
-      return name;
-    },
-    tryParse(text: string): HostName | undefined {
-      const name = tryParseHostName(text);
-      return name !== undefined && judge(isIdnHostName(name)) === undefined ? name : undefined;
-    },
-    isValid(text: string): boolean {
-      const name = tryParseHostName(text);
-      return name !== undefined && judge(isIdnHostName(name)) === undefined;
-    },
-    refusal(text: string): HostNameRefusal | undefined {
-      requireString(text);
-      const judged = judgeHostName(text);
-      if (isRefusal(judged)) {
-        return hostSyntaxRefusal(judged);
-      }
-      const broken = judge(judged.idn);
-      return broken === undefined ? undefined : Object.freeze({ constraint: broken });
-    },
-    violation(name: HostName): HostNameConstraint | undefined {
-      return judge(isIdnHostName(name));
-    },
-    options: Object.freeze({ allowIdn }),
-  });
 }
