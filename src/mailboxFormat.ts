@@ -272,7 +272,14 @@ const METHODS = ['syntax', 'length'] as const;
  *   not an object whose every method is a function
  */
 export function mailboxFormat(options: MailboxFormatOptions = {}): MailboxFormat {
-  optionsOf(options);
+  options = optionsOf(options, [
+    'allowDotAtomDomain',
+    'allowInternationalized',
+    'minLength',
+    'maxLength',
+    'readRefusal',
+    'writeRefusal',
+  ]);
   const allowDotAtomDomain = flagOption(options.allowDotAtomDomain, 'allowDotAtomDomain', false);
   const allowInternationalized = flagOption(
     options.allowInternationalized,

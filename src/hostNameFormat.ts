@@ -229,7 +229,7 @@ export function isHostNameValue(name: unknown): name is HostName {
  *   an object whose every method is a function
  */
 export function hostNameFormat(options: HostNameFormatOptions = {}): HostNameFormat {
-  optionsOf(options);
+  options = optionsOf(options, ['allowIdn', 'readRefusal', 'writeRefusal']);
   const allowIdn = flagOption(options.allowIdn, 'allowIdn', true);
   const readRefusal = refusalOption(
     'readRefusal',

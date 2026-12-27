@@ -224,11 +224,23 @@ Each is easy to break silently; the test that holds it is named.
   its shape and grammar structurally. `isWritable...` answers true exactly where the write answers a
   text, calls no refusal, and answers `false` for what is no value, where the write throws
   `TypeError`. A check tests the value's shape directly and catches nothing: it never throws for the
-  value it is given, but what the caller's own code throws. A check and a write read each field of
-  the value once, an array by index over one read of its `length`, into a snapshot, and judge and
-  spell the snapshot alone (`format.test.ts`, `test/hub/internet.test.ts`).
+  value it is given, but what the caller's own code throws. No `try` is in `src/` but `isMap`'s, in
+  the expansion, which ESLint's `no-restricted-syntax` holds and `snapshot.test.ts` checks. A check
+  and a write read each field of the value once, an array by index over one read of its `length`,
+  into a snapshot, and judge and spell the snapshot alone (`format.test.ts`, `snapshot.test.ts`,
+  `test/hub/internet.test.ts`).
+- **Octets are read through the runtime's own accessors**, `src/octets.ts`: the intrinsic
+  `%TypedArray%.prototype` getters, and each octet by index from a view the library made. A
+  detached or out-of-bounds view holds no octets, and a proxy, revoked or not, is no `Uint8Array`
+  (`snapshot.test.ts`).
+- **A factory reads each option once**, into a copy, `optionsOf` in `src/format.ts`, that it
+  judges, keeps and states; a list by index over one read of its `length`. A refusal's methods are
+  read once where the format is made, by `refusalOption`, and called with the caller's object as
+  `this` (`options.test.ts`).
+- **An expansion reads a list once by index**, and a `Map` by the runtime's own `forEach`
+  (`snapshot.test.ts`).
 - **An absent range bound is `undefined` alone**: `null` is no integer, and a `RangeError`
-  (`format.test.ts`).
+  (`snapshot.test.ts`).
 - **An absent position is `undefined`**, never -1: in a reference's value function and in the
   scheme's end a `constraint` refusal is handed (`format.test.ts`).
 - **A refusal of a caller's own is handed what the shape says**: a read's the very text it was

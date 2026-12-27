@@ -268,7 +268,7 @@ const METHODS = ['syntax'] as const;
  *   method is a function
  */
 export function hostFormat(options: HostFormatOptions = {}): HostFormat {
-  optionsOf(options);
+  options = optionsOf(options, ['readRefusal', 'writeRefusal']);
   const readRefusal = refusalOption('readRefusal', options.readRefusal, METHODS, HOST_READ_REFUSAL);
   const writeRefusal = refusalOption(
     'writeRefusal',

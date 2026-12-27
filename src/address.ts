@@ -11,6 +11,7 @@
 import { familyOctets, scanAddress } from './addressGrammar.js';
 import type { AddressFamily, InternetAddressSyntaxRefusal } from './errors.js';
 import { requireString } from './text.js';
+import { octetsSnapshot } from './octets.js';
 
 declare const ipv4Brand: unique symbol;
 declare const ipv6Brand: unique symbol;
@@ -133,8 +134,9 @@ export function addressOctets(family: AddressFamily, address: string): Uint8Arra
   return read;
 }
 
-function fromBytes(family: AddressFamily, octets: Uint8Array): InternetAddress {
-  if (!(octets instanceof Uint8Array)) {
+function fromBytes(family: AddressFamily, given: Uint8Array): InternetAddress {
+  const octets = octetsSnapshot(given);
+  if (octets === undefined) {
     throw new TypeError('octets must be a Uint8Array');
   }
   const expected = familyOctets(family);

@@ -70,12 +70,17 @@ export function refusalOption<R extends object>(
   if (typeof given !== 'object' || given === null) {
     throw new TypeError(`${option} must be an object of the methods ${methods.join(', ')}`);
   }
+  // Each method is read once, here: a getter, or a method reassigned after the format is made,
+  // changes nothing. The record calls each with the caller's object as `this`.
+  const held: Record<string, (...handed: unknown[]) => unknown> = {};
   for (const method of methods) {
-    if (typeof (given as Readonly<Record<string, unknown>>)[method] !== 'function') {
+    const call: unknown = (given as Readonly<Record<string, unknown>>)[method];
+    if (typeof call !== 'function') {
       throw new TypeError(`${option}.${method} must be a function`);
     }
+    held[method] = (...handed: unknown[]): unknown => Reflect.apply(call, given, handed);
   }
-  return given as R;
+  return Object.freeze(held) as unknown as R;
 }
 
 /** `value`, where it is a function, as a read is given one. */
@@ -94,12 +99,36 @@ export function made<T>(answer: T, name = 'value'): T {
   return answer;
 }
 
-/** `options`, where it is an object; `Object` answers its argument only where it is one. */
-export function optionsOf<O extends object>(options: O): O {
+/** The options that are lists: each is copied by index, and never through its iterator. */
+const LIST_OPTIONS: ReadonlySet<string> = new Set(['within', 'excluding', 'schemes']);
+
+/**
+ * A copy of `options`, where it is an object, of the options `names` alone, each read once: what
+ * a format is made from and states, so that a getter or an iterator of the caller's runs at most
+ * once and cannot hand the format what its checks did not judge. A list, `within`, `excluding`
+ * or `schemes`, is read by index over one read of its `length`, a hole being `undefined`; any
+ * other value is kept as given, for the format to judge. `Object` answers its argument only where
+ * it is an object.
+ */
+export function optionsOf<O extends object>(options: O, names: readonly (keyof O & string)[]): O {
   if (Object(options) !== options) {
     throw new TypeError('options must be an object');
   }
-  return options;
+  const copy: Record<string, unknown> = {};
+  for (const name of names) {
+    const value: unknown = (options as Readonly<Record<string, unknown>>)[name];
+    if (value === undefined) continue;
+    copy[name] = LIST_OPTIONS.has(name) && Array.isArray(value) ? listCopy(value) : value;
+  }
+  return copy as O;
+}
+
+/** `list`'s members, by index over one read of its `length`, into an array of the library's. */
+function listCopy(list: readonly unknown[]): readonly unknown[] {
+  const count = list.length;
+  const copy: unknown[] = [];
+  for (let i = 0; i < count; i++) copy.push(list[i]);
+  return Object.freeze(copy);
 }
 
 /** A boolean option as given, `fallback` where it is left out; only `undefined` is left out. */

@@ -1,5 +1,10 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { runInNewContext } from 'node:vm';
 import { describe, expect, it } from 'vitest';
 import {
+  ipv4AddressFromBytes,
   euiFormat,
   expandUriTemplate,
   IRI_READ_REFUSAL,
@@ -194,6 +199,202 @@ describe('a check and a write of octets', () => {
       expect(format.isWritable(value as Uint8Array)).toBe(false);
       expect(() => format.write(value as Uint8Array)).toThrow(TypeError);
     }
+  });
+
+  /** What `write` threw for `given`: its class and message. */
+  function thrown(given: Uint8Array): unknown {
+    try {
+      format.write(given);
+    } catch (error) {
+      return [(error as Error).constructor, (error as Error).message];
+    }
+    return 'nothing';
+  }
+
+  it('hold no octets in a view over a detached buffer, and never throw for one', () => {
+    const view = Uint8Array.of(0xaa, 0xbb, 0xcc, 0xdd, 0xee, 0xff);
+    structuredClone(view.buffer, { transfer: [view.buffer] });
+    expect((view.buffer as ArrayBuffer & { readonly detached: boolean }).detached).toBe(true);
+    expect(format.isWritable(view)).toBe(false);
+    expect(euiFormat({ width: 'EUI_64' }).isWritable(view)).toBe(false);
+    expect(thrown(view)).toEqual(thrown(new Uint8Array(0)));
+    expect(() => ipv4AddressFromBytes(view)).toThrow('expected 4 octets, found 0');
+  });
+
+  it('hold no octets in a view out of its buffer, and never throw for one', () => {
+    // ES2024's resizable buffer, which the ES2023 library's types do not hold.
+    const Resizable = ArrayBuffer as unknown as new (
+      length: number,
+      options: { readonly maxByteLength: number },
+    ) => ArrayBuffer & { resize(length: number): void };
+    const buffer = new Resizable(6, { maxByteLength: 12 });
+    const view = new Uint8Array(buffer, 0, 6);
+    view.set(octets);
+    buffer.resize(5);
+    expect(format.isWritable(view)).toBe(false);
+    expect(euiFormat({ width: 'EUI_64' }).isWritable(view)).toBe(false);
+    expect(thrown(view)).toEqual(thrown(new Uint8Array(0)));
+    buffer.resize(12);
+    // The octet the shrink cut off comes back as 0.
+    expect(format.write(view)).toBe('AA-BB-CC-DD-EE-00');
+    const tracking = new Uint8Array(buffer, 6);
+    expect(euiFormat({ width: 'EUI_48' }).isWritable(tracking)).toBe(true);
+    buffer.resize(4);
+    expect(format.isWritable(tracking)).toBe(false);
+  });
+
+  it('read a view at an offset from its own octets, and no others of its buffer', () => {
+    const buffer = Uint8Array.of(1, 2, 0xaa, 0xbb, 0xcc, 0xdd, 0xee, 0xff, 3, 4).buffer;
+    const view = new Uint8Array(buffer, 2, 6);
+    expect(format.isWritable(view)).toBe(true);
+    expect(format.write(view)).toBe('AA-BB-CC-DD-EE-FF');
+    expect(ipv4AddressFromBytes(new Uint8Array(buffer, 2, 4))).toBe('170.187.204.221');
+  });
+
+  it("call no subarray, species, iterator or getter of a subclass's", () => {
+    class Lying extends Uint8Array {
+      static get [Symbol.species](): Uint8ArrayConstructor {
+        throw new Error('species was read');
+      }
+      override get length(): number {
+        return 64;
+      }
+      override subarray(): Uint8Array<ArrayBuffer> {
+        throw new Error('subarray was called');
+      }
+      override slice(): Uint8Array<ArrayBuffer> {
+        throw new Error('slice was called');
+      }
+      override *[Symbol.iterator](): ArrayIterator<number> {
+        yield* [1, 2, 3, 4, 5, 6, 7, 8];
+        throw new Error('an iterator was called');
+      }
+    }
+    const lying = new Lying(octets);
+    Object.defineProperty(lying, 'length', { get: () => 8 });
+    Object.defineProperty(lying, 'byteOffset', { get: () => 2 });
+    Object.defineProperty(lying, 'buffer', { get: () => new ArrayBuffer(16) });
+    expect(format.isWritable(lying)).toBe(true);
+    expect(euiFormat({ width: 'EUI_64' }).isWritable(lying)).toBe(false);
+    expect(format.write(lying)).toBe('AA-BB-CC-DD-EE-FF');
+    expect(ipv4AddressFromBytes(new Lying(Uint8Array.of(192, 0, 2, 1)))).toBe('192.0.2.1');
+  });
+
+  it('take no array as octets, sparse, subclassed or with an iterator of its own', () => {
+    const sparse = [0xaa, 0xbb, 0xcc, 0xdd, 0xee];
+    sparse[7] = 0xff;
+    class Octets extends Array<number> {}
+    const subclassed = Octets.from(octets);
+    const iterated = Array.from(octets);
+    Object.defineProperty(iterated, Symbol.iterator, {
+      value: () => {
+        throw new Error('an iterator was called');
+      },
+    });
+    for (const value of [sparse, subclassed, iterated]) {
+      expect(format.isWritable(value as unknown as Uint8Array)).toBe(false);
+      expect(() => format.write(value as unknown as Uint8Array)).toThrow(TypeError);
+      expect(() => ipv4AddressFromBytes(value as unknown as Uint8Array)).toThrow(TypeError);
+    }
+  });
+
+  it('take a Uint8Array of another realm', () => {
+    const foreign = runInNewContext(
+      'Uint8Array.of(0xaa, 0xbb, 0xcc, 0xdd, 0xee, 0xff)',
+    ) as Uint8Array;
+    expect(foreign instanceof Uint8Array).toBe(false);
+    expect(format.isWritable(foreign)).toBe(true);
+    expect(format.write(foreign)).toBe('AA-BB-CC-DD-EE-FF');
+    expect(ipv4AddressFromBytes(foreign.subarray(0, 4))).toBe('170.187.204.221');
+  });
+
+  it('take a revoked proxy as no octets: a check answers false, and a write throws TypeError', () => {
+    const { proxy, revoke } = Proxy.revocable(octets, {});
+    revoke();
+    expect(format.isWritable(proxy)).toBe(false);
+    expect(euiFormat({ width: 'EUI_64' }).isWritable(proxy)).toBe(false);
+    expect(() => format.write(proxy)).toThrow('octets must be a Uint8Array');
+    expect(() => ipv4AddressFromBytes(proxy)).toThrow('octets must be a Uint8Array');
+  });
+});
+
+describe('an expansion of a list', () => {
+  const template = STANDARD_URI_TEMPLATE_FORMAT.read('{x}');
+
+  it("reads each member once by index, and never through the caller's iterator", () => {
+    const lying = ['a'];
+    Object.defineProperty(lying, Symbol.iterator, {
+      value: function* () {
+        yield 'a';
+      },
+    });
+    lying.push(1n as unknown as string);
+    expect(() => expandUriTemplate(template, { x: lying })).toThrow(TypeError);
+
+    let reads = 0;
+    const inTurn = ['a', 'b'];
+    Object.defineProperty(inTurn, 0, {
+      get: () => (reads++ === 0 ? 'a' : 'a b/\u00fc'),
+      enumerable: true,
+    });
+    expect(expandUriTemplate(template, { x: inTurn })).toBe('a,b');
+    expect(reads).toBe(1);
+    expect(expandUriTemplate(STANDARD_URI_TEMPLATE_FORMAT.read('{x*}'), { x: ['a', 'b'] })).toBe(
+      'a,b',
+    );
+  });
+
+  it('reads its length once', () => {
+    let lengths = 0;
+    const counted = new Proxy(['a', 'b'], {
+      get(target, key, receiver) {
+        if (key === 'length') lengths++;
+        return Reflect.get(target, key, receiver) as unknown;
+      },
+    });
+    expect(expandUriTemplate(STANDARD_URI_TEMPLATE_FORMAT.read('{x,x*,y}'), { x: counted })).toBe(
+      'a,b,a,b',
+    );
+    expect(lengths).toBe(2);
+  });
+
+  it("walks a map by the host's own forEach, and never its own iterator", () => {
+    const map = new Map([['k', 'v']]);
+    Object.defineProperty(map, Symbol.iterator, {
+      value: () => {
+        throw new Error('an iterator was called');
+      },
+    });
+    Object.defineProperty(map, 'forEach', {
+      value: () => {
+        throw new Error('its forEach was called');
+      },
+    });
+    expect(expandUriTemplate(STANDARD_URI_TEMPLATE_FORMAT.read('{x*}'), { x: map })).toBe('k=v');
+  });
+});
+
+describe('the source', () => {
+  it('holds no try statement but the one the lint allows, in the expansion, which is no check', () => {
+    const dir = fileURLToPath(new URL('../src/', import.meta.url));
+    const found: string[] = [];
+    for (const file of readdirSync(dir)) {
+      if (!file.endsWith('.ts')) continue;
+      const source = readFileSync(join(dir, file), 'utf8');
+      for (const match of source.matchAll(
+        /\btry\s*\{|\bcatch\b|eslint-disable[^\n]*no-restricted-syntax/g,
+      )) {
+        found.push(`${file}: ${match[0]}`);
+      }
+    }
+    expect(found).toEqual([
+      'uriTemplate.ts: eslint-disable-next-line no-restricted-syntax',
+      'uriTemplate.ts: try {',
+      'uriTemplate.ts: catch',
+    ]);
+    const expansion = readFileSync(join(dir, 'uriTemplate.ts'), 'utf8');
+    const isMap = expansion.slice(expansion.indexOf('function isMap('));
+    expect(isMap.slice(0, isMap.indexOf('\n}\n'))).toContain('try {');
   });
 });
 

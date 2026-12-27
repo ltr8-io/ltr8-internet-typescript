@@ -26,6 +26,7 @@ import {
   valueFunction,
   type Mode,
 } from './format.js';
+import { octetsSnapshot } from './octets.js';
 
 /** A digit of another script, a fullwidth one among them, is no digit here. */
 function hexDigit(unit: number): number {
@@ -69,17 +70,6 @@ function scan(
 const UPPER_DIGITS = '0123456789ABCDEF';
 
 /** The text of octets in RFC 9542 section 1.1's notation. */
-/**
- * A copy of the octets `given` holds, read once from its own storage, or `undefined` where it is no
- * `Uint8Array`: a typed array of another type, a proxy of one, an array or an object that inherits
- * from one. No getter, `length` among them, and no iterator of the caller's is called.
- */
-function octetsSnapshot(given: unknown): Uint8Array | undefined {
-  return given instanceof Uint8Array && ArrayBuffer.isView(given)
-    ? new Uint8Array(given)
-    : undefined;
-}
-
 function text(octets: Uint8Array): string {
   let written = '';
   for (let i = 0; i < octets.length; i++) {
@@ -274,7 +264,7 @@ const WRITE_METHODS = ['syntax', 'unwritable'] as const;
  *   object whose every method is a function
  */
 export function euiFormat(options: EuiFormatOptions = {}): EuiFormat {
-  optionsOf(options);
+  options = optionsOf(options, ['width', 'readRefusal', 'writeRefusal']);
   const width: unknown = options.width ?? 'EUI_48';
   if (width !== 'EUI_48' && width !== 'EUI_64') {
     const message = "width must be 'EUI_48' or 'EUI_64'";

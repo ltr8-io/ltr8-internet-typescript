@@ -387,7 +387,7 @@ function judgeOptions(
   family: AddressFamily,
   options: NetworkOptions<CidrNetwork, unknown, unknown>,
 ): Judgement {
-  optionsOf(options);
+  options = optionsOf(options, ['minPrefix', 'maxPrefix', 'within', 'excluding']);
   const violations: OptionViolation<CidrOption>[] = [];
   const minPrefix = numberOption(options.minPrefix, 'minPrefix');
   const maxPrefix = numberOption(options.maxPrefix, 'maxPrefix');
@@ -433,6 +433,14 @@ function networkFormat(
   libraryRead: NetworkReadRefusal<unknown>,
   libraryWrite: NetworkWriteRefusal<unknown>,
 ): NetworkFormat<CidrNetwork, unknown> {
+  options = optionsOf(options, [
+    'minPrefix',
+    'maxPrefix',
+    'within',
+    'excluding',
+    'readRefusal',
+    'writeRefusal',
+  ]);
   const { violations, minPrefix, maxPrefix, within, excluding } = judgeOptions(family, options);
   const first = violations[0];
   if (first !== undefined) {

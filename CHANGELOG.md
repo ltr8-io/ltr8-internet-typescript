@@ -42,6 +42,18 @@ gives each removed name its replacement.
   write throws `TypeError`. A check never throws for the value it is given, but what the caller's
   own code throws. A check and a write read each field of a value once, an array by index, and
   judge and spell what they read.
+- A factory reads each option once, into a copy that it judges, keeps and states, a list by index
+  over one read of its `length`. 1.0's parsers read some options more than once, and a list through
+  its iterator, so that a getter or an iterator could pass the checks and hand the parser something
+  else. A refusal's methods are read once, where the format is made, and called with the caller's
+  refusal as `this`; a method reassigned after then changes nothing.
+- Octets are read through the runtime's own typed-array accessors, by `ipv4AddressFromBytes`,
+  `ipv6AddressFromBytes` and an EUI's write and check: a subclass's `length`, iterator,
+  `subarray` or species is not called, a `Uint8Array` of another realm is taken, and a view over a
+  detached buffer or out of its buffer's bounds holds no octets. A proxy of a `Uint8Array`, revoked
+  or not, is no `Uint8Array`, and a `TypeError`.
+- An expansion reads a list's `length` once and each member once by index, and a `Map` by the
+  runtime's own `forEach`: 1.0 checked a list through its iterator and spelled it by index.
 - `IriConstraintError`, `MailboxConstraintError` and `UriTemplateConstraintError` of a length
   carry `count` beside `bound`, the text's length in code points: of the range read, or of the
   text a write would have written. Their messages are 1.0's.

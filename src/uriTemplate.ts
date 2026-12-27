@@ -430,6 +430,7 @@ type Defined = string | readonly string[] | readonly (readonly [string, string])
  */
 function isMap(value: unknown): value is ReadonlyMap<unknown, unknown> {
   if (value instanceof Map) return true;
+  // eslint-disable-next-line no-restricted-syntax -- the expansion's, and no check's: test/guard
   try {
     // The getter is called on `value`, and throws for what is no `Map` of any realm.
     Reflect.get(Map.prototype, 'size', value);
@@ -447,30 +448,46 @@ function lookup(variables: UriTemplateVariables, name: string): unknown {
     : undefined;
 }
 
+/** The host's `Map.prototype.forEach`, as the runtime began; a map of any realm is walked by it. */
+const MAP_FOR_EACH = Reflect.get(Map.prototype, 'forEach') as (
+  this: ReadonlyMap<unknown, unknown>,
+  callback: (member: unknown, key: unknown) => void,
+) => void;
+
 /** A value as section 2.3 defines it, `undefined` where it is undefined. */
 function defined(value: unknown, name: string): Defined | undefined {
   if (value === undefined) return undefined;
   if (typeof value === 'string') return value;
   if (Array.isArray(value)) {
-    for (const member of value as readonly unknown[]) {
+    // One read of `length`, and of each member by index, into a copy that is checked and
+    // spelled: never the caller's iterator, and never a member read twice.
+    const given = value as readonly unknown[];
+    const count = given.length;
+    const list: string[] = [];
+    for (let i = 0; i < count; i++) {
+      const member = given[i];
       if (typeof member !== 'string') {
         throw new TypeError(`the list ${name} holds a member that is not a string`);
       }
+      list.push(member);
     }
-    return value.length === 0 ? undefined : (value as readonly string[]);
+    return list.length === 0 ? undefined : list;
   }
   if (isMap(value)) {
+    // The host's own forEach, which reads the map's entries and calls nothing of the caller's.
     const pairs: (readonly [string, string])[] = [];
-    for (const [key, member] of value) {
-      if (typeof key !== 'string') {
-        throw new TypeError(`the associative array ${name} holds a name that is not a string`);
-      }
-      if (member === undefined) continue;
-      if (typeof member !== 'string') {
-        throw new TypeError(`the associative array ${name} holds a value that is not a string`);
-      }
-      pairs.push([key, member]);
-    }
+    Reflect.apply(MAP_FOR_EACH, value, [
+      (member: unknown, key: unknown): void => {
+        if (typeof key !== 'string') {
+          throw new TypeError(`the associative array ${name} holds a name that is not a string`);
+        }
+        if (member === undefined) return;
+        if (typeof member !== 'string') {
+          throw new TypeError(`the associative array ${name} holds a value that is not a string`);
+        }
+        pairs.push([key, member]);
+      },
+    ]);
     return pairs.length === 0 ? undefined : pairs;
   }
   throw new TypeError(

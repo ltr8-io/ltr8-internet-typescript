@@ -311,7 +311,7 @@ function judgeOptions(options: HostPortFormatOptions): {
   readonly minPort: number | undefined;
   readonly maxPort: number | undefined;
 } {
-  optionsOf(options);
+  options = optionsOf(options, ['allowIdn', 'allowNoPort', 'minPort', 'maxPort']);
   const allowIdn = flagOption(options.allowIdn, 'allowIdn', true);
   const allowNoPort = flagOption(options.allowNoPort, 'allowNoPort', true);
   const minPort = numberOption(options.minPort, 'minPort');
@@ -399,6 +399,14 @@ export function isHostPortValue(value: unknown): value is HostPort {
  *   or a refusal is not an object whose every method is a function
  */
 export function hostPortFormat(options: HostPortFormatOptions = {}): HostPortFormat {
+  options = optionsOf(options, [
+    'allowIdn',
+    'allowNoPort',
+    'minPort',
+    'maxPort',
+    'readRefusal',
+    'writeRefusal',
+  ]);
   const { violations, allowIdn, allowNoPort, minPort, maxPort } = judgeOptions(options);
   const first = violations[0];
   if (first !== undefined) {

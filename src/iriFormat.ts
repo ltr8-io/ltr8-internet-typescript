@@ -304,6 +304,16 @@ export interface IriFormat<R extends Iri = Iri> {
 
 type IriOption = 'minLength' | 'maxLength' | 'schemes';
 
+/** The options of a reference format but its refusals. */
+const IRI_OPTIONS = [
+  'grammar',
+  'minLength',
+  'maxLength',
+  'schemes',
+  'allowRelative',
+  'allowFragment',
+] as const;
+
 /** The schemes given, `undefined` where they are unset, each a string. */
 function givenSchemes(options: IriFormatOptions): readonly string[] | undefined {
   const given: unknown = options.schemes;
@@ -327,7 +337,7 @@ function grammarOf(options: IriFormatOptions): IriGrammar {
 }
 
 function optionViolations(options: IriFormatOptions): OptionViolation<IriOption>[] {
-  optionsOf(options);
+  options = optionsOf(options, IRI_OPTIONS);
   grammarOf(options);
   const lengths = lengthViolations(options, REFERENCE_LENGTHS);
   const schemes = givenSchemes(options);
@@ -386,6 +396,7 @@ const METHODS = ['syntax', 'length', 'constraint'] as const;
 export function iriFormat(options: IriFormatOptions & { readonly grammar: 'URI' }): IriFormat<Uri>;
 export function iriFormat(options?: IriFormatOptions): IriFormat;
 export function iriFormat(options: IriFormatOptions = {}): IriFormat {
+  options = optionsOf(options, [...IRI_OPTIONS, 'readRefusal', 'writeRefusal']);
   const first = optionViolations(options)[0];
   if (first !== undefined) {
     throw new RangeError(first.message);

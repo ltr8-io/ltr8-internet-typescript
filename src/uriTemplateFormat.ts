@@ -266,7 +266,7 @@ export interface UriTemplateFormat {
 type UriTemplateOption = 'minLength' | 'maxLength' | 'maxLevel';
 
 function optionViolations(options: UriTemplateFormatOptions): OptionViolation<UriTemplateOption>[] {
-  optionsOf(options);
+  options = optionsOf(options, ['minLength', 'maxLength', 'maxLevel']);
   const lengths = lengthViolations(options, REFERENCE_LENGTHS);
   const maxLevel: unknown = options.maxLevel;
   if (maxLevel === undefined) return lengths;
@@ -352,6 +352,13 @@ const METHODS = ['syntax', 'length', 'bound'] as const;
  *   refusal is not an object whose every method is a function
  */
 export function uriTemplateFormat(options: UriTemplateFormatOptions = {}): UriTemplateFormat {
+  options = optionsOf(options, [
+    'minLength',
+    'maxLength',
+    'maxLevel',
+    'readRefusal',
+    'writeRefusal',
+  ]);
   const first = optionViolations(options)[0];
   if (first !== undefined) {
     throw new RangeError(first.message);

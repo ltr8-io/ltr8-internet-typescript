@@ -378,7 +378,7 @@ function addressOptionViolations(
   family: AddressFamily,
   options: AddressOptions<CidrNetwork, unknown, unknown>,
 ): OptionViolation<'within' | 'excluding'>[] {
-  optionsOf(options);
+  options = optionsOf(options, ['within', 'excluding']);
   const violations: OptionViolation<'within' | 'excluding'>[] = [];
   networkList(family, 'within', options.within, violations);
   networkList(family, 'excluding', options.excluding, violations);
@@ -401,7 +401,7 @@ function addressFormat(
   libraryRead: AddressReadRefusal<unknown>,
   libraryWrite: AddressWriteRefusal<unknown>,
 ): AddressFormat<InternetAddress, CidrNetwork, unknown> {
-  optionsOf(options);
+  options = optionsOf(options, ['within', 'excluding', 'readRefusal', 'writeRefusal']);
   const violations: OptionViolation<'within' | 'excluding'>[] = [];
   const within = networkList(family, 'within', options.within, violations);
   const excluding = networkList(family, 'excluding', options.excluding, violations) ?? [];

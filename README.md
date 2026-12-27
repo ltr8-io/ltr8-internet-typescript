@@ -133,8 +133,8 @@ A position that is absent is `undefined`, and never -1. A reference's value func
 `IriValue`, is handed `undefined` for `schemeEnd`, `userinfoEnd`, `hostFrom`, `hostTo`, `portAt`,
 `queryAt` and `fragmentAt` where the reference has no such part, and a reference's `constraint`
 refusal is handed `undefined` for the scheme's end where it has no scheme. A refusal whose reason
-names no place has no `index`: a host name's and a host's `NAME_TOO_LONG`, a host and port's `HOST_TOO_LONG`,
-and a mailbox's `LOCAL_PART_TOO_LONG` and `DOMAIN_TOO_LONG`.
+names no place has no `index`: a host name's and a host's `NAME_TOO_LONG`, a host and port's
+`HOST_TOO_LONG`, and a mailbox's `LOCAL_PART_TOO_LONG` and `DOMAIN_TOO_LONG`.
 
 There is a format with options for every form but a host, which has none: addresses and networks
 of each family (`within`, `excluding` and, for a network, `minPrefix` and `maxPrefix`), EUIs
@@ -142,6 +142,10 @@ of each family (`within`, `excluding` and, for a network, `minPrefix` and `maxPr
 `maxPort`), references (`grammar`, `minLength`, `maxLength`, `schemes`, `allowRelative`,
 `allowFragment`) and URI Templates (`minLength`, `maxLength`, `maxLevel`). `mailboxFormat`'s
 `allowDotAtomDomain` and `allowInternationalized` widen what is read instead, as below.
+
+A factory reads each option once, into a copy that it judges, keeps and states as the format's
+`options`, frozen. A list is read by index over one read of its `length`, never through its
+iterator, and a change to the caller's options or lists after the format is made changes nothing.
 
 ```ts
 const outside = ipv4AddressFormat({
@@ -160,7 +164,9 @@ for a read, the format, and why, with the figures where a bound was broken. A wr
 handed the text the write would have answered, never the value; its `length` is handed no text,
 and its `unwritable`, for a value no text spells, nothing of the value. The library's own are
 `IPV4_ADDRESS_READ_REFUSAL`, `IPV4_ADDRESS_WRITE_REFUSAL` and the like, which a caller spreads to
-keep some of them:
+keep some of them. Each method of a caller's refusal is read once, where the format is made, and
+must be a function then; it is called with the caller's refusal as `this`, and a method changed or
+reassigned after the format is made changes nothing:
 
 ```ts
 import { IRI_READ_REFUSAL, iriFormat } from '@ltr8/internet';
@@ -332,6 +338,13 @@ to 65535. A value of the wrong type, `null` among them, is a `TypeError` from a 
 `isWritable` and the rest, answers `false` of it. A check never throws for the value it is given,
 but what the caller's own code throws: a getter of the value, or a revoked proxy. A check and a
 write read each field of the value once, an array by index, and judge and spell what they read.
+
+Octets are read through the runtime's own typed-array accessors, and by index, and nothing of the
+caller's is called: no getter, iterator, `subarray` or `Symbol.species` of a subclass. A view over
+a detached buffer, or out of its resizable buffer's bounds, holds no octets. A proxy of a
+`Uint8Array`, revoked or not, is no `Uint8Array`: a check answers `false` of it, as of an array,
+and a write throws `TypeError`. An expansion reads a list's `length` once and each member once by
+index, and walks a `Map` by the runtime's own `forEach`, never by the caller's iterator.
 
 Each family's kinds are one union, with a guard that stands for catching them all:
 

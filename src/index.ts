@@ -32,9 +32,10 @@
  * `allowDotAtomDomain`, and the error carries the `bound` and the `count`, in code points. A value
  * no text spells is refused by an `InternetTextError`. Punycode of more than 256 code points
  * passes a limit no option moves, and is refused by a `PunycodeLimitError` carrying the `limit`
- * and its `bound`. The kinds of a family are one union, `...ParserError`, with a guard, `is...ParserError`. An option
- * that is a list is the set it holds: an empty list that admits (`within`, `schemes`) makes no
- * format, and an empty `excluding` excludes nothing. A refusal holds nothing of the text, so that
+ * and its `bound`. The kinds of a family are one union, `...ParserError`, with a guard,
+ * `is...ParserError`. An option that is a list is the set it holds: an empty list that admits
+ * (`within`, `schemes`) makes no format, and an empty `excluding` excludes nothing. A factory reads
+ * each option once, and a refusal's methods once, where the format is made. A refusal holds nothing of the text, so that
  * it is safe to log: no message, field or cause holds a character of it or a value read from it.
  *
  * A host name is judged by IDNA2008 at the runtime's Unicode version, {@link idnaUnicodeVersion},
