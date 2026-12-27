@@ -22,7 +22,7 @@ gives each removed name its replacement.
   `euiFormat`, `EuiFormat`, `EuiFormatOptions`, `EuiWidth`, `EuiValue`, `EuiReadRefusal`,
   `EuiWriteRefusal`, `EUI_READ_REFUSAL`, `EUI_WRITE_REFUSAL` and `STANDARD_EUI_FORMAT`, of an
   EUI-48 unless its `width` is `EUI_64`. No `MacAddress...` name of a format is exported. 1.0's
-  `MacAddressSyntaxError`, `MacAddressSyntaxReason` and `MacAddressSyntaxRefusal` keep their names.
+  `MacAddressSyntaxError` and `MacAddressSyntaxReason` keep their names.
 - A format reads by `read`, `tryRead`, `readValue`, `tryReadValue`, `readString`, `tryReadString`
   and `isValid`, each of a whole text or of a range of one, every index into the text given; and
   writes by `write`, `writeParts` (`writeIpv4` and `writeIpv6` of a host and of a host and port) and
@@ -39,7 +39,15 @@ gives each removed name its replacement.
   shape and grammar, as a read makes one, and any other is a `TypeError`: 1.0's `violation` of a
   reference or a template judged neither. A check, `isWritable` and the rest, answers whether the
   write would answer a text, calls no refusal, and answers `false` for what is no value, where the
-  write throws `TypeError`.
+  write throws `TypeError`. A check never throws for the value it is given, but what the caller's
+  own code throws. A check and a write read each field of a value once, an array by index, and
+  judge and spell what they read.
+- `IriConstraintError`, `MailboxConstraintError` and `UriTemplateConstraintError` of a length
+  carry `count` beside `bound`, the text's length in code points: of the range read, or of the
+  text a write would have written. Their messages are 1.0's.
+- A reference's value function is handed `undefined` for the position of a part the reference
+  lacks, and a reference's `constraint` refusal `undefined` for the scheme's end where it has no
+  scheme.
 - `readRefusal` and `writeRefusal`, options of a caller's own: what a format throws in place of
   what it refuses. `IPV4_ADDRESS_READ_REFUSAL`, `IPV4_ADDRESS_WRITE_REFUSAL` and the like are the
   library's, which a caller spreads to keep some of them. A read's refusal is handed the text, the

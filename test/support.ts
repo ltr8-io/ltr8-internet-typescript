@@ -37,6 +37,7 @@ export interface SyntaxRefused {
 export interface ConstraintRefused {
   readonly constraint: string;
   readonly bound?: number;
+  readonly count?: number;
 }
 
 /**
@@ -82,9 +83,11 @@ export function refusedOf(error: unknown): Refused {
   }
   if (isConstraintError(error)) {
     const bound = 'bound' in error ? error.bound : undefined;
+    const count: unknown = Reflect.get(error, 'count');
     return Object.freeze({
       constraint: error.constraint,
       ...(bound === undefined ? {} : { bound }),
+      ...(typeof count === 'number' ? { count } : {}),
     });
   }
   throw error;

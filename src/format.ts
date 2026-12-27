@@ -42,7 +42,9 @@ export function checkRange(text: string, from: number, to: number): void {
 
 /** The end of the range, the text's end where none is given, once the range is checked. */
 export function ranged(text: string, from: number, to: number | undefined): number {
-  const end = to ?? text.length;
+  // Only `undefined` is no bound: `null` is no integer, and checkRange refuses it.
+  // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing
+  const end = to === undefined ? text.length : to;
   checkRange(text, from, end);
   return end;
 }
@@ -296,19 +298,4 @@ export function movedDetail(detail: string, from: number): string {
         /\b(label at index )(\d+)/gu,
         (_whole, words: string, at: string) => `${words}${String(Number(at) + from)}`,
       );
-}
-
-/**
- * What `check` answers, or `false` where what it was given is no value, no parts or no text of the
- * form: a check answers whether its write would answer a text, and never throws for what it is
- * given, where the write throws `TypeError` or `RangeError` for it. Any other error, as of a
- * runtime too old to judge a host name, is thrown.
- */
-export function checked(check: () => boolean): boolean {
-  try {
-    return check();
-  } catch (error) {
-    if (error instanceof TypeError || error instanceof RangeError) return false;
-    throw error;
-  }
 }

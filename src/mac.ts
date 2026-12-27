@@ -25,7 +25,6 @@ import {
   stringOf,
   valueFunction,
   type Mode,
-  checked,
 } from './format.js';
 
 /** A digit of another script, a fullwidth one among them, is no digit here. */
@@ -70,6 +69,17 @@ function scan(
 const UPPER_DIGITS = '0123456789ABCDEF';
 
 /** The text of octets in RFC 9542 section 1.1's notation. */
+/**
+ * A copy of the octets `given` holds, read once from its own storage, or `undefined` where it is no
+ * `Uint8Array`: a typed array of another type, a proxy of one, an array or an object that inherits
+ * from one. No getter, `length` among them, and no iterator of the caller's is called.
+ */
+function octetsSnapshot(given: unknown): Uint8Array | undefined {
+  return given instanceof Uint8Array && ArrayBuffer.isView(given)
+    ? new Uint8Array(given)
+    : undefined;
+}
+
 function text(octets: Uint8Array): string {
   let written = '';
   for (let i = 0; i < octets.length; i++) {
@@ -310,10 +320,8 @@ export function euiFormat(options: EuiFormatOptions = {}): EuiFormat {
 
   const most = 1n << BigInt(octets * 8);
 
+  /** The octets of `address`, a `bigint`, or `undefined` where it is past the format's width. */
   function octetsOfParts(address: bigint): Uint8Array | undefined {
-    if (typeof address !== 'bigint') {
-      throw new TypeError('address must be a bigint');
-    }
     if (address < 0n || address >= most) return undefined;
     const out = new Uint8Array(octets);
     let rest = address;
@@ -324,11 +332,13 @@ export function euiFormat(options: EuiFormatOptions = {}): EuiFormat {
     return out;
   }
 
-  function checkedOctets(given: Uint8Array): Uint8Array {
-    if (!(given instanceof Uint8Array)) {
+  /** A copy of the octets of `given`, which must be a `Uint8Array`. */
+  function checkedOctets(given: unknown): Uint8Array {
+    const read = octetsSnapshot(given);
+    if (read === undefined) {
       throw new TypeError('octets must be a Uint8Array');
     }
-    return given;
+    return read;
   }
 
   const format: EuiFormat = Object.freeze({
@@ -371,12 +381,16 @@ export function euiFormat(options: EuiFormatOptions = {}): EuiFormat {
       return scan(sliced(text, from, end), octets, undefined) === undefined;
     },
     write(given: Uint8Array): string {
-      if (checkedOctets(given).length !== octets) {
+      const read = checkedOctets(given);
+      if (read.length !== octets) {
         throw writeRefusal.unwritable(format, 'EUI_WIDTH');
       }
-      return text(given);
+      return text(read);
     },
     writeParts(address: bigint): string {
+      if (typeof address !== 'bigint') {
+        throw new TypeError('address must be a bigint');
+      }
       const read = octetsOfParts(address);
       if (read === undefined) {
         throw writeRefusal.unwritable(format, 'EUI_WIDTH');
@@ -389,14 +403,10 @@ export function euiFormat(options: EuiFormatOptions = {}): EuiFormat {
       return string;
     },
     isWritable(given: Uint8Array): boolean {
-      return checked(() => {
-        return checkedOctets(given).length === octets;
-      });
+      return octetsSnapshot(given)?.length === octets;
     },
     isWritableParts(address: bigint): boolean {
-      return checked(() => {
-        return octetsOfParts(address) !== undefined;
-      });
+      return typeof address === 'bigint' && octetsOfParts(address) !== undefined;
     },
     isWritableString(given: string): boolean {
       return typeof given === 'string' && scan(given, octets, undefined) === undefined;

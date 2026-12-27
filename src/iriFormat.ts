@@ -26,7 +26,6 @@ import {
   sliced,
   stringOf,
   type Mode,
-  checked,
 } from './format.js';
 import {
   asciiLowercase,
@@ -55,10 +54,10 @@ export type IriHoldsConstraint = Exclude<IriConstraint, LengthConstraint>;
 
 /**
  * Makes the value of a reference a read admits, from the text and the boundaries of its
- * components, each an index into `text`, -1 where the component is absent:
+ * components, each an index into `text`, `undefined` where the component is absent:
  *
  * - the scheme is `[from, schemeEnd)`, `schemeEnd` its `:`;
- * - an authority is present exactly when `hostFrom` is not -1; its userinfo ends at
+ * - an authority is present exactly when `hostFrom` is not `undefined`; its userinfo ends at
  *   `userinfoEnd`, its `@`; its host is `[hostFrom, hostTo)`, an IP literal without its brackets,
  *   of the form `hostKind`, `undefined` where there is no authority; its port follows the `:` at
  *   `portAt` up to `pathFrom`;
@@ -74,15 +73,15 @@ export type IriValue<T> = (
   text: string,
   from: number,
   to: number,
-  schemeEnd: number,
-  userinfoEnd: number,
-  hostFrom: number,
-  hostTo: number,
+  schemeEnd: number | undefined,
+  userinfoEnd: number | undefined,
+  hostFrom: number | undefined,
+  hostTo: number | undefined,
   hostKind: IriHostKind | undefined,
-  portAt: number,
+  portAt: number | undefined,
   pathFrom: number,
-  queryAt: number,
-  fragmentAt: number,
+  queryAt: number | undefined,
+  fragmentAt: number | undefined,
 ) => T;
 
 /**
@@ -115,7 +114,7 @@ export interface IriReadRefusal {
   ): Error;
   /**
    * The error for a reference that breaks `constraint`; its scheme, where it has one, is
-   * `[from, schemeEnd)`, and `schemeEnd` is -1 where it has none.
+   * `[from, schemeEnd)`, and `schemeEnd` is `undefined` where it has none.
    */
   constraint(
     text: string,
@@ -123,7 +122,7 @@ export interface IriReadRefusal {
     to: number,
     format: IriFormat,
     constraint: IriHoldsConstraint,
-    schemeEnd: number,
+    schemeEnd: number | undefined,
   ): Error;
 }
 
@@ -139,7 +138,7 @@ export interface IriWriteRefusal {
     text: string,
     format: IriFormat,
     constraint: IriHoldsConstraint,
-    schemeEnd: number,
+    schemeEnd: number | undefined,
   ): Error;
 }
 
@@ -179,31 +178,31 @@ export const IRI_READ_REFUSAL: IriReadRefusal = Object.freeze({
     _to: number,
     _format: IriFormat,
     constraint: LengthConstraint,
-    _count: number,
+    count: number,
     bound: number,
-  ) => new IriConstraintError(constraint, bound),
+  ) => new IriConstraintError(constraint, bound, count),
   constraint: (
     _text: string,
     _from: number,
     _to: number,
     _format: IriFormat,
     constraint: IriHoldsConstraint,
-    schemeEnd: number,
-  ) => new IriConstraintError(constraint, schemeEnd < 0),
+    schemeEnd: number | undefined,
+  ) => new IriConstraintError(constraint, schemeEnd === undefined),
 });
 
 /** The refusal a format writes with where it is given none, holding nothing of the value. */
 export const IRI_WRITE_REFUSAL: IriWriteRefusal = Object.freeze({
   syntax: (text: string, format: IriFormat, reason: IriSyntaxReason, index: number) =>
     iriSyntaxError(text, format.options.grammar, reason, index),
-  length: (_format: IriFormat, constraint: LengthConstraint, _count: number, bound: number) =>
-    new IriConstraintError(constraint, bound),
+  length: (_format: IriFormat, constraint: LengthConstraint, count: number, bound: number) =>
+    new IriConstraintError(constraint, bound, count),
   constraint: (
     _text: string,
     _format: IriFormat,
     constraint: IriHoldsConstraint,
-    schemeEnd: number,
-  ) => new IriConstraintError(constraint, schemeEnd < 0),
+    schemeEnd: number | undefined,
+  ) => new IriConstraintError(constraint, schemeEnd === undefined),
 });
 
 /**
@@ -425,6 +424,10 @@ export function iriFormat(options: IriFormatOptions = {}): IriFormat {
       : undefined;
   }
 
+  /** An index of the range moved into the text, `undefined` where the range has none, -1. */
+  const at = (index: number, from: number): number | undefined =>
+    index < 0 ? undefined : from + index;
+
   function judged(text: string, from: number, to: number, mode: Mode): string | typeof REFUSED {
     if (mode === 'quiet') {
       if (!isOfLengths(text, from, to, lengths)) return REFUSED;
@@ -449,18 +452,9 @@ export function iriFormat(options: IriFormatOptions = {}): IriFormat {
     if (why === undefined) return range;
     if (mode === 'quiet') return REFUSED;
     throw mode === 'read'
-      ? readRefusal.constraint(
-          text,
-          from,
-          to,
-          format,
-          why.constraint,
-          why.end < 0 ? -1 : from + why.end,
-        )
-      : writeRefusal.constraint(text, format, why.constraint, why.end);
+      ? readRefusal.constraint(text, from, to, format, why.constraint, at(why.end, from))
+      : writeRefusal.constraint(text, format, why.constraint, at(why.end, 0));
   }
-
-  const at = (index: number, from: number): number => (index < 0 ? -1 : from + index);
 
   const reads = readsOf(
     judged,
@@ -506,9 +500,7 @@ export function iriFormat(options: IriFormatOptions = {}): IriFormat {
       return string;
     },
     isWritable(value: Iri): boolean {
-      return checked(() => {
-        return judged(checkedIri(value), 0, value.length, 'quiet') !== REFUSED;
-      });
+      return isIriValue(value) && judged(value, 0, value.length, 'quiet') !== REFUSED;
     },
     isWritableString(text: string): boolean {
       return typeof text === 'string' && judged(text, 0, text.length, 'quiet') !== REFUSED;

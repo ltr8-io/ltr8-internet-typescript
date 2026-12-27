@@ -22,7 +22,6 @@ import {
   sliced,
   stringOf,
   type Mode,
-  checked,
 } from './format.js';
 
 /**
@@ -298,9 +297,7 @@ export function hostNameFormat(options: HostNameFormatOptions = {}): HostNameFor
       return string;
     },
     isWritable(name: HostName): boolean {
-      return checked(() => {
-        return isAsciiText(checkedName(name)) || allowIdn;
-      });
+      return isHostNameValue(name) && (allowIdn || isAsciiText(name));
     },
     isWritableString(text: string): boolean {
       return typeof text === 'string' && judged(text, 0, text.length, 'quiet') !== REFUSED;

@@ -91,7 +91,8 @@ is its canonical text, a string under a type of its own, so two are the same exa
 Every format has the same methods, each of a whole text or of a range `[from, to)` of a larger one:
 
 - `read` answers the value, and `tryRead` the value or `undefined`.
-- `readString` answers the canonical text of the value, and `tryReadString` it or `undefined`.
+- `readString` answers the text as given, the range read, once `read` would admit it, and
+  `tryReadString` it or `undefined`. It spells nothing again: `read` answers the value.
 - `readValue(text, value)` hands a function of the caller's the parts the format read, and answers
   what it makes; `tryReadValue` it or `undefined`.
 - `isValid` answers whether `read` would answer a value.
@@ -104,20 +105,21 @@ A format holds a value to its options when it writes it as when it reads it: wha
 its write refuses, for the same reason, index or constraint. `format.options` states each option in
 force.
 
-What `read` and `readString` answer, and where they coincide:
+What `read` answers, and where `readString`, which answers the text as given, coincides with it:
 
-| Format             | `read` answers                                                      | `readString` answers               | They coincide              |
-| ------------------ | ------------------------------------------------------------------- | ---------------------------------- | -------------------------- |
-| IPv4 address       | `Ipv4Address`, the dotted quad                                      | the dotted quad                    | always, as strings         |
-| IPv6 address       | `Ipv6Address`, RFC 5952's text                                      | RFC 5952's text                    | always, as strings         |
-| IPv4, IPv6 network | `Ipv4Network`, `Ipv6Network`, the prefix in its form, `/`, a length | the same text                      | always, as strings         |
-| EUI-48, EUI-64     | its octets, a `Uint8Array`                                          | upper-case hex, `-` between octets | never: octets and a text   |
-| Host name          | `HostName`, its U-labels, ASCII lower-case                          | the same text                      | always, as strings         |
-| Host               | `Host`, its member's text, an IPv6 address unbracketed              | the same text                      | always, as strings         |
-| Host and port      | `HostPort`, its text, an IPv6 address bracketed                     | the same text                      | always, as strings         |
-| Mailbox            | `Mailbox`, the text as written                                      | the text as written                | always, as strings         |
-| URI, IRI reference | `Uri` or `Iri`, the text as written                                 | the text as written                | always, as strings         |
-| URI Template       | `UriTemplate`, frozen: its text, level and variables' names         | its text                           | never: a record and a text |
+| Format             | `read` answers                                              | They coincide                          |
+| ------------------ | ----------------------------------------------------------- | -------------------------------------- |
+| IPv4 address       | `Ipv4Address`, the dotted quad                              | always: a dotted quad has one spelling |
+| IPv6 address       | `Ipv6Address`, RFC 5952's text                              | where the text given is RFC 5952's     |
+| IPv4 network       | `Ipv4Network`, the prefix as a dotted quad, `/`, a length   | always: it has one spelling            |
+| IPv6 network       | `Ipv6Network`, the prefix in RFC 5952's text, `/`, a length | where the prefix given is RFC 5952's   |
+| EUI-48, EUI-64     | its octets, a `Uint8Array`                                  | never: octets and a text               |
+| Host name          | `HostName`, its U-labels, ASCII lower-case                  | where the text given is in that form   |
+| Host               | `Host`, its member's text, an IPv6 address unbracketed      | where the text given is in that form   |
+| Host and port      | `HostPort`, its text, an IPv6 address bracketed             | where the text given is in that form   |
+| Mailbox            | `Mailbox`, the text as written                              | always                                 |
+| URI, IRI reference | `Uri` or `Iri`, the text as written                         | always                                 |
+| URI Template       | `UriTemplate`, frozen: its text, level and variables' names | never: a record and a text             |
 
 A figure is a `number` where every value it can take is a safe integer, and a `bigint` where not:
 
@@ -126,6 +128,13 @@ A figure is a `number` where every value it can take is a safe integer, and a `b
 - `number`: an IPv4 address's 32 bits; a prefix length; a port; a template's level; every index,
   every `count` and every `bound` of a refusal, a length's in code points; `minLength`,
   `maxLength`, `minPrefix`, `maxPrefix`, `minPort`, `maxPort` and `maxLevel`.
+
+A position that is absent is `undefined`, and never -1. A reference's value function, an
+`IriValue`, is handed `undefined` for `schemeEnd`, `userinfoEnd`, `hostFrom`, `hostTo`, `portAt`,
+`queryAt` and `fragmentAt` where the reference has no such part, and a reference's `constraint`
+refusal is handed `undefined` for the scheme's end where it has no scheme. A refusal whose reason
+names no place has no `index`: a host name's and a host's `NAME_TOO_LONG`, a host and port's `HOST_TOO_LONG`,
+and a mailbox's `LOCAL_PART_TOO_LONG` and `DOMAIN_TOO_LONG`.
 
 There is a format with options for every form but a host, which has none: addresses and networks
 of each family (`within`, `excluding` and, for a network, `minPrefix` and `maxPrefix`), EUIs
@@ -224,10 +233,12 @@ A text longer than the greatest bound is for a reader of one's own.
 A text past the bound is refused before any of it is read, so it may be of the format or not. It is
 refused for the constraint `MAX_LENGTH`: an `IriConstraintError`, a `UriTemplateConstraintError` or
 a `MailboxConstraintError`, whose `bound` is the `maxLength` it was held to, as its message
-states. A refusal of a caller's own is handed the bound and the text's length in code points, its
-`count`, by its `length`. `minLength` is 0 unless it is set, and refuses a shorter text as `MIN_LENGTH`, its
-`bound` the `minLength`. No other constraint has a `bound`. A write judges the length of the text it
-writes, so a value read by one format is refused by the write of another of a lesser bound.
+states, and whose `count` is the text's length in code points: of the range a read was given, or
+of the text a write would have written. A refusal of a caller's own is handed the same two figures,
+by its `length`. `minLength` is 0 unless it is set, and refuses a shorter text as `MIN_LENGTH`, its
+`bound` the `minLength`. No other constraint has a `bound` or a `count`. A write judges the length
+of the text it writes, so a value read by one format is refused by the write of another of a lesser
+bound.
 
 No option moves Punycode's bound, so a longer text passes a limit, and is refused by a
 `PunycodeLimitError`, a `RangeError`, with the `limit` `TOO_LONG`, the `bound` 256 and the `index`
@@ -318,7 +329,9 @@ A value a write is given that no text of the form spells is an `InternetTextErro
 with a `reason`: `EUI_WIDTH` for octets or a number of another width than the format's,
 `PREFIX_LENGTH` for a network's prefix length outside its family's, and `PORT` for a port outside 0
 to 65535. A value of the wrong type, `null` among them, is a `TypeError` from a write, and a check,
-`isWritable` and the rest, answers `false` of it: a check never throws for what it is given.
+`isWritable` and the rest, answers `false` of it. A check never throws for the value it is given,
+but what the caller's own code throws: a getter of the value, or a revoked proxy. A check and a
+write read each field of the value once, an array by index, and judge and spell what they read.
 
 Each family's kinds are one union, with a guard that stands for catching them all:
 

@@ -954,14 +954,18 @@ function judgeFormat<V, F extends Reading<V>>(
           `the write of the value the options refuse answered ${'value' in written ? JSON.stringify(written.value) : describeThrown(written.thrown)}, expected ${refusalText(c.refused)}`,
         );
       } else if (onText && 'thrown' in written) {
-        // The error holds the bound the read's does, and a caller's write refusal is handed
-        // `(format, constraint, count, bound)`, the count of the text written in code points.
-        const { bound, constraint } = written.thrown as { bound?: unknown; constraint?: unknown };
+        // The error holds the bound the read's does and the count of the text written in code
+        // points, and a caller's write refusal is handed `(format, constraint, count, bound)`.
+        const { bound, constraint, count } = written.thrown as {
+          bound?: unknown;
+          constraint?: unknown;
+          count?: unknown;
+        };
         const read2 = outcomeOf(() => format.read(text));
         const boundRead = 'thrown' in read2 ? (read2.thrown as { bound?: unknown }).bound : 'none';
-        if (bound !== boundRead || 'count' in (written.thrown as object)) {
+        if (bound !== boundRead || count !== codePointLength(text)) {
           out.push(
-            `the write was refused with the bound ${String(bound)}, expected ${String(boundRead)}, and no count`,
+            `the write was refused with the bound ${String(bound)} and the count ${String(count)}, expected ${String(boundRead)} and ${String(codePointLength(text))}`,
           );
         }
         const recorder = spec.recorded;
@@ -1565,21 +1569,24 @@ function referenceHanded(t: string, start: number, end: number): IriValue<Json> 
   ) => {
     const elsewhere = handedElsewhere(t, start, end, given, a, b);
     if (elsewhere !== undefined) return elsewhere;
-    const pathTo = queryAt >= 0 ? queryAt : fragmentAt >= 0 ? fragmentAt : b;
-    const authorityFrom = (schemeEnd >= 0 ? schemeEnd + 1 : a) + 2;
+    // A part the reference lacks has no position: `undefined`, and never -1.
+    const positions = [schemeEnd, userinfoEnd, hostFrom, hostTo, portAt, queryAt, fragmentAt];
+    if (positions.some((at) => at !== undefined && (!Number.isInteger(at) || at < 0))) {
+      return `a position was handed that is no index: ${JSON.stringify(positions)}`;
+    }
+    const pathTo = queryAt ?? fragmentAt ?? b;
+    const authorityFrom = (schemeEnd === undefined ? a : schemeEnd + 1) + 2;
     return {
-      ...(schemeEnd >= 0 ? { scheme: given.slice(a, schemeEnd) } : {}),
-      ...(userinfoEnd >= 0 ? { userinfo: given.slice(authorityFrom, userinfoEnd) } : {}),
-      ...(hostFrom >= 0 && kind !== undefined
+      ...(schemeEnd === undefined ? {} : { scheme: given.slice(a, schemeEnd) }),
+      ...(userinfoEnd === undefined ? {} : { userinfo: given.slice(authorityFrom, userinfoEnd) }),
+      ...(hostFrom !== undefined && kind !== undefined
         ? { host: given.slice(hostFrom, hostTo), host_kind: HOST_KINDS[kind] }
         : {}),
-      ...(portAt >= 0 ? { port: given.slice(portAt + 1, pathFrom) } : {}),
+      ...(portAt === undefined ? {} : { port: given.slice(portAt + 1, pathFrom) }),
       path: given.slice(pathFrom, pathTo),
-      ...(queryAt >= 0
-        ? { query: given.slice(queryAt + 1, fragmentAt >= 0 ? fragmentAt : b) }
-        : {}),
-      ...(fragmentAt >= 0 ? { fragment: given.slice(fragmentAt + 1, b) } : {}),
-      relative: schemeEnd < 0,
+      ...(queryAt === undefined ? {} : { query: given.slice(queryAt + 1, fragmentAt ?? b) }),
+      ...(fragmentAt === undefined ? {} : { fragment: given.slice(fragmentAt + 1, b) }),
+      relative: schemeEnd === undefined,
     };
   };
 }

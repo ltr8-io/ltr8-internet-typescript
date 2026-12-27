@@ -44,7 +44,8 @@ import {
   octetsOf16,
   octetsOf4,
   type Mode,
-  checked,
+  isIpv4Bits,
+  isIpv6Bits,
 } from './format.js';
 
 /**
@@ -524,14 +525,14 @@ function addressFormat(
       return string;
     },
     isWritable(address: InternetAddress): boolean {
-      return checked(() => {
-        return broken(checkedOctets(address)) === undefined;
-      });
+      const octets = addressValueOctets(family, address);
+      return octets !== undefined && broken(octets) === undefined;
     },
     isWritableParts(address: unknown): boolean {
-      return checked(() => {
-        return broken(partsOctets(address)) === undefined;
-      });
+      return (
+        (family === 'IPV4' ? isIpv4Bits(address) : isIpv6Bits(address)) &&
+        broken(partsOctets(address)) === undefined
+      );
     },
     isWritableString(text: string): boolean {
       return typeof text === 'string' && judged(text, 0, text.length, 'quiet') !== REFUSED;

@@ -364,17 +364,34 @@ describe('a value function', () => {
     expect(
       STANDARD_IRI_FORMAT.readValue('http://u@h:8/p?q#f', (...parts) => parts.slice(3)),
     ).toEqual([4, 8, 9, 10, 'REG_NAME', 10, 12, 14, 16]);
+    // A part the reference lacks has no position: `undefined`, never -1, whole and in a range.
     expect(STANDARD_IRI_FORMAT.readValue('p', (...parts) => parts.slice(3))).toEqual([
-      -1,
-      -1,
-      -1,
-      -1,
       undefined,
-      -1,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
       0,
-      -1,
-      -1,
+      undefined,
+      undefined,
     ]);
+    expect(STANDARD_IRI_FORMAT.readValue(`${BEFORE}p?q`, (...parts) => parts.slice(3), 3)).toEqual([
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      3,
+      4,
+      undefined,
+    ]);
+    expect(
+      STANDARD_IRI_FORMAT.readValue('http://h#f', (...parts) => parts.slice(3)).map(
+        (part) => part === -1,
+      ),
+    ).not.toContain(true);
     expect(STANDARD_URI_TEMPLATE_FORMAT.readValue('{+a}', (_t, _f, _e, level) => level)).toBe(2);
   });
 });
@@ -466,13 +483,56 @@ describe("a caller's refusal", () => {
     expect(read.handed).toEqual(['xyz{a}', 3, 6, shortTemplates, 'MAX_LENGTH', 3, 2]);
     expect(() => shortTemplates.write(STANDARD_URI_TEMPLATE_FORMAT.read('{a}'))).toThrow('length');
     expect(write.handed).toEqual([shortTemplates, 'MAX_LENGTH', 3, 2]);
-    for (const thrown of [
-      caught(() => STANDARD_URI_TEMPLATE_FORMAT.read('a'.repeat(8193))),
-      caught(() => mailboxFormat({ allowDotAtomDomain: true, maxLength: 3 }).read('a@b.c')),
-    ]) {
-      expect(Object.keys(thrown as object).sort()).toEqual(['bound', 'constraint', 'name']);
+
+    // The library's own error holds the same count, in code points, beside the bound: of a read,
+    // of a range, the text around it left out, and of the text a write would have written.
+    const astral = '\u{1F600}';
+    const shortIris = iriFormat({ maxLength: 4 });
+    const iri = `ab${astral}c${astral}`;
+    const shortMailboxes = mailboxFormat({
+      allowDotAtomDomain: true,
+      allowInternationalized: true,
+      maxLength: 4,
+    });
+    const mailbox = `${astral}@b.c`;
+    const longTemplates = uriTemplateFormat({ minLength: 8 });
+    const template = `{a}${astral}${astral}`;
+    const counted: readonly (readonly [() => unknown, string, number, number])[] = [
+      [() => shortIris.read(iri), 'MAX_LENGTH', 4, 5],
+      [() => shortIris.read(`${BEFORE}${iri}${BEFORE}`, 3, 3 + iri.length), 'MAX_LENGTH', 4, 5],
+      [() => shortIris.write(STANDARD_IRI_FORMAT.read(iri)), 'MAX_LENGTH', 4, 5],
+      [() => shortIris.writeString(iri), 'MAX_LENGTH', 4, 5],
+      [() => shortMailboxes.read(mailbox), 'MAX_LENGTH', 4, 5],
+      [() => shortMailboxes.read(`${BEFORE}${mailbox}`, 3), 'MAX_LENGTH', 4, 5],
+      [
+        () => shortMailboxes.write(mailboxFormat({ allowInternationalized: true }).read(mailbox)),
+        'MAX_LENGTH',
+        4,
+        5,
+      ],
+      [() => longTemplates.read(template), 'MIN_LENGTH', 8, 5],
+      [
+        () => longTemplates.read(`${BEFORE}${template}x`, 3, 3 + template.length),
+        'MIN_LENGTH',
+        8,
+        5,
+      ],
+      [() => longTemplates.write(STANDARD_URI_TEMPLATE_FORMAT.read(template)), 'MIN_LENGTH', 8, 5],
+    ];
+    for (const [refused, constraint, bound, count] of counted) {
+      const thrown = caught(refused);
+      expect(thrown).toMatchObject({ constraint, bound, count });
+      expect(Object.keys(thrown as object).sort()).toEqual([
+        'bound',
+        'constraint',
+        'count',
+        'name',
+      ]);
       expect((thrown as Error).message).not.toContain('it is');
     }
+    // A constraint that is no length has neither figure.
+    const relative = caught(() => iriFormat({ allowRelative: false }).read('a'));
+    expect('count' in (relative as object) || 'bound' in (relative as object)).toBe(false);
 
     const networks = ipv4NetworkFormat({
       minPrefix: 16,
@@ -504,7 +564,18 @@ describe("a caller's refusal", () => {
     expect(() => iris.read('http:x')).toThrow('constraint');
     expect(read.handed).toEqual(['http:x', 0, 6, iris, 'SCHEMES', 4]);
     expect(() => iris.read('x')).toThrow('constraint');
-    expect(read.handed).toEqual(['x', 0, 1, iris, 'SCHEMES', -1]);
+    expect(read.handed).toEqual(['x', 0, 1, iris, 'SCHEMES', undefined]);
+    expect(() => iris.read(`${BEFORE}http:x`, 3)).toThrow('constraint');
+    expect(read.handed).toEqual([`${BEFORE}http:x`, 3, 9, iris, 'SCHEMES', 7]);
+    // A write's constraint is handed the scheme's end of the text it would write, too.
+    const written = iriFormat({ schemes: ['https'], writeRefusal: write });
+    expect(() => written.write(STANDARD_IRI_FORMAT.read('http:x'))).toThrow('constraint');
+    expect(write.handed).toEqual(['http:x', written, 'SCHEMES', 4]);
+    expect(() => written.writeString('x')).toThrow('constraint');
+    expect(write.handed).toEqual(['x', written, 'SCHEMES', undefined]);
+    const absolute = iriFormat({ allowRelative: false, writeRefusal: write });
+    expect(() => absolute.write(STANDARD_IRI_FORMAT.read('a/b'))).toThrow('constraint');
+    expect(write.handed).toEqual(['a/b', absolute, 'ALLOW_RELATIVE', undefined]);
   });
 
   it('must hold every method, each a function', () => {
@@ -574,8 +645,8 @@ describe('a write of a value the options refuse', () => {
     ).toBeInstanceOf(CidrConstraintError);
     const short = iriFormat({ minLength: 3 });
     const refused = caught(() => short.write('ab' as Iri));
-    expect(refused).toEqual(new IriConstraintError('MIN_LENGTH', 3));
-    expect(Object.keys(refused as object).sort()).toEqual(['bound', 'constraint', 'name']);
+    expect(refused).toEqual(new IriConstraintError('MIN_LENGTH', 3, 2));
+    expect(Object.keys(refused as object).sort()).toEqual(['bound', 'constraint', 'count', 'name']);
   });
 });
 

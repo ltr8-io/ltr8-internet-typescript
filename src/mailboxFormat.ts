@@ -20,7 +20,6 @@ import {
   sliced,
   stringOf,
   type Mode,
-  checked,
 } from './format.js';
 import {
   isOfLengths,
@@ -115,9 +114,9 @@ export const MAILBOX_READ_REFUSAL: MailboxReadRefusal = Object.freeze({
     _to: number,
     _format: MailboxFormat,
     constraint: MailboxConstraint,
-    _count: number,
+    count: number,
     bound: number,
-  ) => new MailboxConstraintError(constraint, bound),
+  ) => new MailboxConstraintError(constraint, bound, count),
 });
 
 /** The refusal a format writes with where it is given none, holding nothing of the value. */
@@ -135,8 +134,8 @@ export const MAILBOX_WRITE_REFUSAL: MailboxWriteRefusal = Object.freeze({
       format.options.allowDotAtomDomain,
       format.options.allowInternationalized,
     ),
-  length: (_format: MailboxFormat, constraint: MailboxConstraint, _count: number, bound: number) =>
-    new MailboxConstraintError(constraint, bound),
+  length: (_format: MailboxFormat, constraint: MailboxConstraint, count: number, bound: number) =>
+    new MailboxConstraintError(constraint, bound, count),
 });
 
 /**
@@ -354,9 +353,7 @@ export function mailboxFormat(options: MailboxFormatOptions = {}): MailboxFormat
       return string;
     },
     isWritable(mailbox: Mailbox): boolean {
-      return checked(() => {
-        return judged(checkedMailbox(mailbox), 0, mailbox.length, 'quiet') !== REFUSED;
-      });
+      return isMailboxValue(mailbox) && judged(mailbox, 0, mailbox.length, 'quiet') !== REFUSED;
     },
     isWritableString(text: string): boolean {
       return typeof text === 'string' && judged(text, 0, text.length, 'quiet') !== REFUSED;

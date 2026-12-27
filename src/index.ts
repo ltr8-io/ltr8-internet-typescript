@@ -10,7 +10,7 @@
  * Each form is read and written by a format: `ipv4AddressFormat(options)` and the rest make one,
  * frozen, and `STANDARD_IPV4_ADDRESS_FORMAT` and the rest are each made with no option. A read
  * returns a value or refuses the text; it never rewrites the text into something it would accept.
- * Each format reads its host value (`read`, `tryRead`), the canonical text of it (`readString`,
+ * Each format reads its host value (`read`, `tryRead`), the text as given (`readString`,
  * `tryReadString`), a value of the caller's own from the parts it hands (`readValue`,
  * `tryReadValue`), and a boolean (`isValid`), each of a whole text or of a range `[from, to)` of a
  * larger one, an index then counted in the larger text. It writes the value (`write`), the parts
@@ -29,10 +29,10 @@
  * `...ConstraintError` naming the option, or the rule every network format holds a network to. A
  * reference and a URI Template outside the format's `minLength` and `maxLength`, by default more
  * than 8,192 code points, are refused so too, before the text is read, as is a mailbox with
- * `allowDotAtomDomain`, and the error carries the `bound`, a caller's refusal the `count` too. A value no text spells
- * is refused by an `InternetTextError`. Punycode of more than 256 code points passes a limit no
- * option moves, and is refused by a `PunycodeLimitError` carrying the `limit` and its `bound`. The
- * kinds of a family are one union, `...ParserError`, with a guard, `is...ParserError`. An option
+ * `allowDotAtomDomain`, and the error carries the `bound` and the `count`, in code points. A value
+ * no text spells is refused by an `InternetTextError`. Punycode of more than 256 code points
+ * passes a limit no option moves, and is refused by a `PunycodeLimitError` carrying the `limit`
+ * and its `bound`. The kinds of a family are one union, `...ParserError`, with a guard, `is...ParserError`. An option
  * that is a list is the set it holds: an empty list that admits (`within`, `schemes`) makes no
  * format, and an empty `excluding` excludes nothing. A refusal holds nothing of the text, so that
  * it is safe to log: no message, field or cause holds a character of it or a value read from it.

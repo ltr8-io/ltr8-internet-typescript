@@ -18,7 +18,6 @@ import {
   sliced,
   stringOf,
   type Mode,
-  checked,
 } from './format.js';
 import {
   isOfLengths,
@@ -137,9 +136,9 @@ export const URI_TEMPLATE_READ_REFUSAL: UriTemplateReadRefusal = Object.freeze({
     _to: number,
     _format: UriTemplateFormat,
     constraint: LengthConstraint,
-    _count: number,
+    count: number,
     bound: number,
-  ) => new UriTemplateConstraintError(constraint, bound),
+  ) => new UriTemplateConstraintError(constraint, bound, count),
   bound: (
     _text: string,
     _from: number,
@@ -162,9 +161,9 @@ export const URI_TEMPLATE_WRITE_REFUSAL: UriTemplateWriteRefusal = Object.freeze
   length: (
     _format: UriTemplateFormat,
     constraint: LengthConstraint,
-    _count: number,
+    count: number,
     bound: number,
-  ) => new UriTemplateConstraintError(constraint, bound),
+  ) => new UriTemplateConstraintError(constraint, bound, count),
   bound: (
     _text: string,
     _format: UriTemplateFormat,
@@ -299,12 +298,38 @@ export function uriTemplateOptionViolations(
   return Object.freeze(optionViolations(options));
 }
 
-/** `template`, which must be a template as a read answers one. */
-function checkedTemplate(template: UriTemplate): UriTemplate {
-  if (!isUriTemplateValue(template)) {
+/** The text of `template`, which must be a template as a read answers one. */
+function checkedTemplate(template: UriTemplate): string {
+  const text = templateText(template);
+  if (text === undefined) {
     throw new TypeError('template must be a UriTemplate');
   }
-  return template;
+  return text;
+}
+
+/**
+ * The text of `template` where it is a template by its shape, or `undefined`: an object whose
+ * `text` is a string the grammar reads, of at most 65,536 code points, to the `level` and the
+ * `variables` it holds. Each field is read once, and the variables by index over one read of
+ * their `length`, a hole being `undefined`; no iterator of the caller's is called. What the
+ * caller's own getters throw passes through.
+ */
+function templateText(template: unknown): string | undefined {
+  if (typeof template !== 'object' || template === null) return undefined;
+  const { text, level, variables } = template as Partial<Record<string, unknown>>;
+  if (typeof text !== 'string' || !Array.isArray(variables)) return undefined;
+  if (!isOfLengths(text, 0, text.length, { minLength: 0, maxLength: REFERENCE_LENGTHS.most })) {
+    return undefined;
+  }
+  const read = readTemplate(text);
+  if (isTemplateFault(read) || read.level !== level) return undefined;
+  const names = variables as readonly unknown[];
+  const count = names.length;
+  if (count !== read.variables.length) return undefined;
+  for (let i = 0; i < count; i++) {
+    if (names[i] !== read.variables[i]) return undefined;
+  }
+  return text;
 }
 
 /**
@@ -312,19 +337,7 @@ function checkedTemplate(template: UriTemplate): UriTemplate {
  * reads, of at most 65,536 code points, to the `level` and the `variables` it holds.
  */
 export function isUriTemplateValue(template: unknown): template is UriTemplate {
-  if (typeof template !== 'object' || template === null) return false;
-  const { text, level, variables } = template as Partial<Record<string, unknown>>;
-  if (typeof text !== 'string' || !Array.isArray(variables)) return false;
-  if (!isOfLengths(text, 0, text.length, { minLength: 0, maxLength: REFERENCE_LENGTHS.most })) {
-    return false;
-  }
-  const read = readTemplate(text);
-  return (
-    !isTemplateFault(read) &&
-    read.level === level &&
-    read.variables.length === variables.length &&
-    read.variables.every((name, i) => name === variables[i])
-  );
+  return templateText(template) !== undefined;
 }
 
 const METHODS = ['syntax', 'length', 'bound'] as const;
@@ -398,7 +411,7 @@ export function uriTemplateFormat(options: UriTemplateFormatOptions = {}): UriTe
       'read' | 'tryRead' | 'readValue' | 'tryReadValue' | 'readString' | 'tryReadString' | 'isValid'
     >),
     write(template: UriTemplate): string {
-      const { text } = checkedTemplate(template);
+      const text = checkedTemplate(template);
       judged(text, 0, text.length, 'write');
       return text;
     },
@@ -408,10 +421,8 @@ export function uriTemplateFormat(options: UriTemplateFormatOptions = {}): UriTe
       return string;
     },
     isWritable(template: UriTemplate): boolean {
-      return checked(() => {
-        const { text } = checkedTemplate(template);
-        return judged(text, 0, text.length, 'quiet') !== REFUSED;
-      });
+      const text = templateText(template);
+      return text !== undefined && judged(text, 0, text.length, 'quiet') !== REFUSED;
     },
     isWritableString(text: string): boolean {
       return typeof text === 'string' && judged(text, 0, text.length, 'quiet') !== REFUSED;

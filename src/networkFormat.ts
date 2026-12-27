@@ -45,7 +45,8 @@ import {
   stringOf,
   valueFunction,
   type Mode,
-  checked,
+  isIpv4Bits,
+  isIpv6Bits,
 } from './format.js';
 
 /** A network's constraint on a list: the networks it must be within, or must overlap none of. */
@@ -629,15 +630,14 @@ function networkFormat(
       return string;
     },
     isWritable(network: CidrNetwork): boolean {
-      return checked(() => {
-        return broken(checkedBits(network)) === undefined;
-      });
+      const bits = networkValueBits(family, network);
+      return bits !== undefined && broken(bits) === undefined;
     },
     isWritableParts(address: unknown, prefixLength: number): boolean {
-      return checked(() => {
-        const network = partsNetwork(address, prefixLength);
-        return network !== undefined && broken(network) === undefined;
-      });
+      if (family === 'IPV4' ? !isIpv4Bits(address) : !isIpv6Bits(address)) return false;
+      if (typeof prefixLength !== 'number') return false;
+      const network = partsNetwork(address, prefixLength);
+      return network !== undefined && broken(network) === undefined;
     },
     isWritableString(text: string): boolean {
       return typeof text === 'string' && judged(text, 0, text.length, 'quiet') !== REFUSED;

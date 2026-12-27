@@ -33,7 +33,8 @@ import {
   sliced,
   stringOf,
   type Mode,
-  checked,
+  isIpv4Bits,
+  isIpv6Bits,
 } from './format.js';
 import { checkHostValue } from './hostFormat.js';
 import { hostKind, type Host } from './host.js';
@@ -479,9 +480,14 @@ export function hostPortFormat(options: HostPortFormatOptions = {}): HostPortFor
     }
   }
 
+  /** Whether `port` is of a port's type, a number or `undefined`, whatever its figure. */
+  function isPortPart(port: unknown): port is number | undefined {
+    return port === undefined || typeof port === 'number';
+  }
+
   /** The value of an address's text and a port, or `undefined` where the port has no text. */
   function partsValue(host: Host, port: unknown): ReadHostPort | undefined {
-    if (port !== undefined && typeof port !== 'number') {
+    if (!isPortPart(port)) {
       throw new TypeError('port must be a number or undefined');
     }
     return port === undefined || isPort(port)
@@ -546,22 +552,21 @@ export function hostPortFormat(options: HostPortFormatOptions = {}): HostPortFor
       return string;
     },
     isWritable(value: HostPort): boolean {
-      return checked(() => {
-        if (!isHostPortValue(value)) {
-          throw new TypeError('value must be a HostPort');
-        }
-        return broken(judgeHostPort(value) as ReadHostPort) === undefined;
-      });
+      return isHostPortValue(value) && broken(judgeHostPort(value) as ReadHostPort) === undefined;
     },
     isWritableIpv4(address: number, port: number | undefined): boolean {
-      return checked(() => {
-        return writableParts(addressText('IPV4', octetsOf4(checkIpv4Bits(address))), port);
-      });
+      return (
+        isIpv4Bits(address) &&
+        isPortPart(port) &&
+        writableParts(addressText('IPV4', octetsOf4(address)), port)
+      );
     },
     isWritableIpv6(address: bigint, port: number | undefined): boolean {
-      return checked(() => {
-        return writableParts(addressText('IPV6', octetsOf16(checkIpv6Bits(address))), port);
-      });
+      return (
+        isIpv6Bits(address) &&
+        isPortPart(port) &&
+        writableParts(addressText('IPV6', octetsOf16(address)), port)
+      );
     },
     isWritableString(text: string): boolean {
       return typeof text === 'string' && judged(text, 0, text.length, 'quiet') !== REFUSED;

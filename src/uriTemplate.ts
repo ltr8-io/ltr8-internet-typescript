@@ -14,7 +14,7 @@
  * regular expressions suit it better.
  */
 
-import { isLongerThanCodePoints, nextCodePointIndex } from '@ltr8/unicode-units';
+import { codePointLength, isLongerThanCodePoints, nextCodePointIndex } from '@ltr8/unicode-units';
 import { isIprivate, isUcschar, type Iri, type Uri } from './iri.js';
 import type { IriFormat } from './iriFormat.js';
 import {
@@ -309,11 +309,16 @@ export function templateOf(text: string, read: Read): UriTemplate {
 function partsOf(template: UriTemplate): readonly Part[] {
   const known = PARTS.get(template);
   if (known !== undefined) return known;
-  requireString(template.text, 'template.text');
-  if (isLongerThanCodePoints(template.text, REFERENCE_LENGTHS.most)) {
-    throw new UriTemplateConstraintError('MAX_LENGTH', REFERENCE_LENGTHS.most);
+  const text: unknown = template.text;
+  requireString(text, 'template.text');
+  if (isLongerThanCodePoints(text, REFERENCE_LENGTHS.most)) {
+    throw new UriTemplateConstraintError(
+      'MAX_LENGTH',
+      REFERENCE_LENGTHS.most,
+      codePointLength(text),
+    );
   }
-  const read = readTemplate(template.text);
+  const read = readTemplate(text);
   if (isTemplateFault(read)) {
     throw new UriTemplateSyntaxError(read.reason, read.index);
   }

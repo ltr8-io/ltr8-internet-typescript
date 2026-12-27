@@ -23,7 +23,8 @@ import {
   sliced,
   stringOf,
   type Mode,
-  checked,
+  isIpv4Bits,
+  isIpv6Bits,
 } from './format.js';
 import { hostKind, judgeHost, type Host } from './host.js';
 import { isRefusal } from './hostName.js';
@@ -319,22 +320,13 @@ export function hostFormat(options: HostFormatOptions = {}): HostFormat {
       return string;
     },
     isWritable(host: Host): boolean {
-      return checked(() => {
-        format.write(host);
-        return true;
-      });
+      return isHostValue(host);
     },
     isWritableIpv4(address: number): boolean {
-      return checked(() => {
-        checkIpv4Bits(address);
-        return true;
-      });
+      return isIpv4Bits(address);
     },
     isWritableIpv6(address: bigint): boolean {
-      return checked(() => {
-        checkIpv6Bits(address);
-        return true;
-      });
+      return isIpv6Bits(address);
     },
     isWritableString(text: string): boolean {
       return typeof text === 'string' && judged(text, 0, text.length, 'quiet') !== REFUSED;

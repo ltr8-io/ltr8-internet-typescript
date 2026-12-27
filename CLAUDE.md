@@ -222,8 +222,15 @@ Each is easy to break silently; the test that holds it is named.
   refuses, its write refuses for the same reason, index, constraint and figures, a length included,
   the write judging the length of the text it writes. A write of a record, a URI Template, checks
   its shape and grammar structurally. `isWritable...` answers true exactly where the write answers a
-  text, calls no refusal, and answers `false` for what is no value, never throwing, where the write
-  throws `TypeError` (`format.test.ts`, `test/hub/internet.test.ts`).
+  text, calls no refusal, and answers `false` for what is no value, where the write throws
+  `TypeError`. A check tests the value's shape directly and catches nothing: it never throws for the
+  value it is given, but what the caller's own code throws. A check and a write read each field of
+  the value once, an array by index over one read of its `length`, into a snapshot, and judge and
+  spell the snapshot alone (`format.test.ts`, `test/hub/internet.test.ts`).
+- **An absent range bound is `undefined` alone**: `null` is no integer, and a `RangeError`
+  (`format.test.ts`).
+- **An absent position is `undefined`**, never -1: in a reference's value function and in the
+  scheme's end a `constraint` refusal is handed (`format.test.ts`).
 - **A refusal of a caller's own is handed what the shape says**: a read's the very text it was
   given, the range, the format and why; a write's the text it would have written, never the value;
   a write's `length` the format, the constraint, the count and the bound; `unwritable` the format
@@ -258,8 +265,8 @@ Each is easy to break silently; the test that holds it is named.
   with no value: a reference, a URI Template, and a mailbox with `allowDotAtomDomain`. A length
   counts code points, a lone surrogate one, so that every port refuses the same texts, and by
   default is at most 8,192, and 1,024 of a mailbox. The constraint carries the figure the length
-  was held to as its `bound`, and no other constraint has one; it holds no count, which a caller's
-  refusal is handed, in code points. Punycode is held to 256 code points,
+  was held to as its `bound`, and the text's length in code points as its `count`, the figures a
+  caller's refusal is handed; no other constraint has either. Punycode is held to 256 code points,
   read and written, a limit no option moves: a read past it throws a `PunycodeLimitError` of
   `limit` `TOO_LONG`, `bound` 256 and `index` 0, and `encodePunycode` answers `undefined`
   (`length.test.ts`, `idna.test.ts`, `kinds.test.ts`).

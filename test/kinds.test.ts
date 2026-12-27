@@ -142,17 +142,19 @@ describe("a constraint's bound", () => {
     expect(refusalOf(STANDARD_IRI_FORMAT, long)).toStrictEqual({
       constraint: 'MAX_LENGTH',
       bound: 8192,
+      count: 8193,
     });
     expect(refusalOf(STANDARD_URI_FORMAT, long)).toStrictEqual({
       constraint: 'MAX_LENGTH',
       bound: 8192,
+      count: 8193,
     });
     expect(STANDARD_IRI_FORMAT.tryRead(long)).toBeUndefined();
     expect(STANDARD_URI_FORMAT.tryRead(long)).toBeUndefined();
     expect(STANDARD_IRI_FORMAT.isValid(long)).toBe(false);
     expect(STANDARD_URI_FORMAT.isValid(long)).toBe(false);
     const parser = iriFormat({ minLength: 3, maxLength: 4 });
-    expect(refusalOf(parser, 'ab')).toStrictEqual({ constraint: 'MIN_LENGTH', bound: 3 });
+    expect(refusalOf(parser, 'ab')).toStrictEqual({ constraint: 'MIN_LENGTH', bound: 3, count: 2 });
     expect(thrownBy(() => parser.read('ab'))).toMatchObject({
       constraint: 'MIN_LENGTH',
       bound: 3,
@@ -160,6 +162,7 @@ describe("a constraint's bound", () => {
     expect(refusalOf(parser, 'abcde')).toStrictEqual({
       constraint: 'MAX_LENGTH',
       bound: 4,
+      count: 5,
     });
   });
 
@@ -169,6 +172,7 @@ describe("a constraint's bound", () => {
     expect(refusalOf(STANDARD_URI_TEMPLATE_FORMAT, long)).toStrictEqual({
       constraint: 'MAX_LENGTH',
       bound: 8192,
+      count: 8193,
     });
     expect(STANDARD_URI_TEMPLATE_FORMAT.tryRead(long)).toBeUndefined();
     expect(STANDARD_URI_TEMPLATE_FORMAT.isValid(long)).toBe(false);
@@ -186,6 +190,7 @@ describe("a constraint's bound", () => {
     expect(refusalOf(parser, 'a@b.c')).toStrictEqual({
       constraint: 'MIN_LENGTH',
       bound: 7,
+      count: 5,
     });
     expect(thrownBy(() => parser.read('aaaaaa@b.c'))).toMatchObject({
       name: 'MailboxConstraintError',
