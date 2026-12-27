@@ -33,6 +33,7 @@ import {
   sliced,
   stringOf,
   type Mode,
+  checked,
 } from './format.js';
 import { checkHostValue } from './hostFormat.js';
 import { hostKind, type Host } from './host.js';
@@ -280,20 +281,19 @@ export interface HostPortFormat {
   readonly writeString: (text: string) => string;
   /**
    * Whether {@link write} would write the value. No refusal is called and no error made.
-   *
-   * @throws TypeError where {@link write} does: for what is no `HostPort`
+   * It answers `false` for what is no value of the form, where {@link write} throws `TypeError`.
    */
   readonly isWritable: (value: HostPort) => boolean;
   /**
    * Whether {@link writeIpv4} would write the parts.
    *
-   * @throws TypeError or RangeError where {@link writeIpv4} does
+   * It answers `false` where {@link writeIpv4} throws `TypeError` or `RangeError`.
    */
   readonly isWritableIpv4: (address: number, port: number | undefined) => boolean;
   /**
    * Whether {@link writeIpv6} would write the parts.
    *
-   * @throws TypeError or RangeError where {@link writeIpv6} does
+   * It answers `false` where {@link writeIpv6} throws `TypeError` or `RangeError`.
    */
   readonly isWritableIpv6: (address: bigint, port: number | undefined) => boolean;
   /** Whether {@link writeString} would write `text`: what {@link isValid} answers of it. */
@@ -546,16 +546,22 @@ export function hostPortFormat(options: HostPortFormatOptions = {}): HostPortFor
       return string;
     },
     isWritable(value: HostPort): boolean {
-      if (!isHostPortValue(value)) {
-        throw new TypeError('value must be a HostPort');
-      }
-      return broken(judgeHostPort(value) as ReadHostPort) === undefined;
+      return checked(() => {
+        if (!isHostPortValue(value)) {
+          throw new TypeError('value must be a HostPort');
+        }
+        return broken(judgeHostPort(value) as ReadHostPort) === undefined;
+      });
     },
     isWritableIpv4(address: number, port: number | undefined): boolean {
-      return writableParts(addressText('IPV4', octetsOf4(checkIpv4Bits(address))), port);
+      return checked(() => {
+        return writableParts(addressText('IPV4', octetsOf4(checkIpv4Bits(address))), port);
+      });
     },
     isWritableIpv6(address: bigint, port: number | undefined): boolean {
-      return writableParts(addressText('IPV6', octetsOf16(checkIpv6Bits(address))), port);
+      return checked(() => {
+        return writableParts(addressText('IPV6', octetsOf16(checkIpv6Bits(address))), port);
+      });
     },
     isWritableString(text: string): boolean {
       return typeof text === 'string' && judged(text, 0, text.length, 'quiet') !== REFUSED;

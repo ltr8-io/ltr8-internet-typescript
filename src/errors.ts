@@ -6,7 +6,8 @@
  * - a `...ConstraintError`, a `RangeError`, for a text or a value of the form that a format's
  *   options refuse, which an option moves. It carries the `constraint`: the option's name in upper
  *   snake case (`ALLOW_IDN` for `allowIdn`), or the rule's where the format holds every value to
- *   one no option sets; and, for a length, the `count` of the text and the `bound` it was held to.
+ *   one no option sets; and, for a length, the `bound` the text was held to. A caller's own
+ *   refusal is handed the text's length too, its `count`; the library's error does not keep it.
  * - an {@link InternetTextError}, a `RangeError`, for a value a write is given that no text of the
  *   form spells. It carries the `reason`.
  * - a `...LimitError`, a `RangeError`, for a text past a bound of the library's own that no option
@@ -788,41 +789,24 @@ export class IriConstraintError extends RangeError {
    */
   declare readonly bound?: number;
 
-  /**
-   * The text's length in code points, for `MIN_LENGTH` and `MAX_LENGTH` where the refusal counted
-   * it, as the library's own refusal does. Absent otherwise, and then the error has no such
-   * property.
-   */
-  declare readonly count?: number;
-
-  /**
-   * @param bound the figure the length was held to
-   * @param count the text's length in code points
-   */
-  constructor(constraint: LengthConstraint, bound: number, count?: number);
+  /** @param bound the figure the length was held to */
+  constructor(constraint: LengthConstraint, bound: number);
   /** @param noScheme for `SCHEMES`, whether the reference has no scheme */
   constructor(constraint: Exclude<IriConstraint, LengthConstraint>, noScheme?: boolean);
-  constructor(constraint: IriConstraint, about?: boolean | number, count?: number) {
-    super(iriConstraintText(constraint, about, count));
+  constructor(constraint: IriConstraint, about?: boolean | number) {
+    super(iriConstraintText(constraint, about));
     this.constraint = constraint;
     if (typeof about === 'number') {
       this.bound = about;
-      if (count !== undefined) {
-        this.count = count;
-      }
     }
   }
 }
 
-function iriConstraintText(
-  constraint: IriConstraint,
-  about: boolean | number | undefined,
-  count: number | undefined,
-): string {
+function iriConstraintText(constraint: IriConstraint, about: boolean | number | undefined): string {
   switch (constraint) {
     case 'MIN_LENGTH':
     case 'MAX_LENGTH':
-      return `the text ${brokenLengthText(constraint, typeof about === 'number' ? about : undefined, count)}`;
+      return `the text ${brokenLengthText(constraint, typeof about === 'number' ? about : undefined)}`;
     case 'ALLOW_RELATIVE':
       return 'the reference is relative, and a scheme is required';
     case 'SCHEMES':
@@ -965,23 +949,11 @@ export class MailboxConstraintError extends RangeError {
    */
   declare readonly bound?: number;
 
-  /**
-   * The text's length in code points where the refusal counted it, as the library's own refusal
-   * does. Absent otherwise, and then the error has no such property.
-   */
-  declare readonly count?: number;
-
-  /**
-   * @param bound the figure the length was held to
-   * @param count the text's length in code points
-   */
-  constructor(constraint: MailboxConstraint, bound: number, count?: number) {
-    super(`the text ${brokenLengthText(constraint, bound, count)}`);
+  /** @param bound the figure the length was held to */
+  constructor(constraint: MailboxConstraint, bound: number) {
+    super(`the text ${brokenLengthText(constraint, bound)}`);
     this.constraint = constraint;
     this.bound = bound;
-    if (count !== undefined) {
-      this.count = count;
-    }
   }
 }
 
@@ -1195,35 +1167,22 @@ export class UriTemplateConstraintError extends RangeError {
   declare readonly bound?: number;
 
   /**
-   * The text's length in code points, for `MIN_LENGTH` and `MAX_LENGTH` where the refusal counted
-   * it, as the library's own refusal does. Absent otherwise, and then the error has no such
-   * property.
-   */
-  declare readonly count?: number;
-
-  /**
    * @param level the template's level
    * @param maxLevel the option's value
    */
   constructor(constraint: 'MAX_LEVEL', level: UriTemplateLevel, maxLevel: UriTemplateLevel);
-  /**
-   * @param bound the figure the length was held to
-   * @param count the text's length in code points
-   */
-  constructor(constraint: LengthConstraint, bound: number, count?: number);
-  constructor(constraint: UriTemplateConstraint, levelOrBound: number, other?: number) {
+  /** @param bound the figure the length was held to */
+  constructor(constraint: LengthConstraint, bound: number);
+  constructor(constraint: UriTemplateConstraint, levelOrBound: number, maxLevel?: number) {
     super(
       constraint === 'MAX_LEVEL'
         ? `the template is of level ${String(levelOrBound)}, above the maximum, level ` +
-            String(other)
-        : `the text ${brokenLengthText(constraint, levelOrBound, other)}`,
+            String(maxLevel)
+        : `the text ${brokenLengthText(constraint, levelOrBound)}`,
     );
     this.constraint = constraint;
     if (constraint !== 'MAX_LEVEL') {
       this.bound = levelOrBound;
-      if (other !== undefined) {
-        this.count = other;
-      }
     }
   }
 }

@@ -151,7 +151,7 @@ function expectErrorHoldsNothing(error: Error, text: string): void {
 function expectedKeys(refusal: object, also: readonly string[]): string[] {
   if ('constraint' in refusal) {
     const length = refusal.constraint === 'MIN_LENGTH' || refusal.constraint === 'MAX_LENGTH';
-    return length ? ['bound', 'constraint', 'count'] : ['constraint'];
+    return length ? ['bound', 'constraint'] : ['constraint'];
   }
   if ('limit' in refusal) return ['bound', 'index', 'limit'];
   return [

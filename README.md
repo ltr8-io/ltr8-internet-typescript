@@ -119,6 +119,14 @@ What `read` and `readString` answer, and where they coincide:
 | URI, IRI reference | `Uri` or `Iri`, the text as written                                 | the text as written                | always, as strings         |
 | URI Template       | `UriTemplate`, frozen: its text, level and variables' names         | its text                           | never: a record and a text |
 
+A figure is a `number` where every value it can take is a safe integer, and a `bigint` where not:
+
+- `bigint`: an IPv6 address's 128 bits, in `readValue`, `writeParts` and a host's `writeIpv6`;
+  an EUI's bits, 48 or 64 of them, one type for both widths, since an EUI-64 passes 2^53 - 1.
+- `number`: an IPv4 address's 32 bits; a prefix length; a port; a template's level; every index,
+  every `count` and every `bound` of a refusal, a length's in code points; `minLength`,
+  `maxLength`, `minPrefix`, `maxPrefix`, `minPort`, `maxPort` and `maxLevel`.
+
 There is a format with options for every form but a host, which has none: addresses and networks
 of each family (`within`, `excluding` and, for a network, `minPrefix` and `maxPrefix`), EUIs
 (`width`), host names (`allowIdn`), hosts with a port (`allowIdn`, `allowNoPort`, `minPort`,
@@ -207,7 +215,7 @@ import { iriFormat, STANDARD_URI_FORMAT } from '@ltr8/internet';
 
 const long = `https://example.com/?q=${'a'.repeat(10_000)}`;
 STANDARD_URI_FORMAT.read(long); // throws IriConstraintError, MAX_LENGTH:
-// 'the text is longer than maxLength, 8192 code points: it is 10023'
+// 'the text is longer than maxLength, 8192 code points'
 iriFormat({ grammar: 'URI', maxLength: 16_384 }).isValid(long); // true
 ```
 
@@ -215,9 +223,9 @@ A text longer than the greatest bound is for a reader of one's own.
 
 A text past the bound is refused before any of it is read, so it may be of the format or not. It is
 refused for the constraint `MAX_LENGTH`: an `IriConstraintError`, a `UriTemplateConstraintError` or
-a `MailboxConstraintError`, whose `count` is the text's length and whose `bound` is the `maxLength`
-it was held to, and whose message states both. A refusal of a caller's own is handed them, by its
-`length`. `minLength` is 0 unless it is set, and refuses a shorter text as `MIN_LENGTH`, its
+a `MailboxConstraintError`, whose `bound` is the `maxLength` it was held to, as its message
+states. A refusal of a caller's own is handed the bound and the text's length in code points, its
+`count`, by its `length`. `minLength` is 0 unless it is set, and refuses a shorter text as `MIN_LENGTH`, its
 `bound` the `minLength`. No other constraint has a `bound`. A write judges the length of the text it
 writes, so a value read by one format is refused by the write of another of a lesser bound.
 
@@ -301,7 +309,7 @@ A refusal is of one of three kinds, by what its receiver must do:
   position, an `index` in UTF-16 units, as `String.prototype.at` takes it.
 - **A constraint**, an option moves it. A value that a format's options refuse is a `RangeError` of
   the library's, `IriConstraintError` and its like, with the `constraint`; a text of a length they
-  refuse is one too, and has its `count` and the `bound` it was held to.
+  refuse is one too, and has the `bound` it was held to.
 - **A limit**, no option moves it, and the text is stored another way or read by another reader.
   Punycode past 256 code points is a `PunycodeLimitError`, a `RangeError`, with the `limit`, its
   `bound` and the `index`.
@@ -309,8 +317,8 @@ A refusal is of one of three kinds, by what its receiver must do:
 A value a write is given that no text of the form spells is an `InternetTextError`, a `RangeError`,
 with a `reason`: `EUI_WIDTH` for octets or a number of another width than the format's,
 `PREFIX_LENGTH` for a network's prefix length outside its family's, and `PORT` for a port outside 0
-to 65535. A value of the wrong type, `null` among them, is a `TypeError`, from a write and from a
-check alike.
+to 65535. A value of the wrong type, `null` among them, is a `TypeError` from a write, and a check,
+`isWritable` and the rest, answers `false` of it: a check never throws for what it is given.
 
 Each family's kinds are one union, with a guard that stands for catching them all:
 

@@ -1,5 +1,4 @@
 import { readFileSync } from 'node:fs';
-import { codePointLength } from '@ltr8/unicode-units';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   IriConstraintError,
@@ -121,21 +120,21 @@ describe.each(FORMATS)('the length of $name', (format) => {
     around[0] + 'a'.repeat(length - around[0].length - around[1].length) + around[1];
 
   /**
-   * Holds each read to refusing `text` for `constraint`, with no value and no index, the figure
-   * the length was held to as its `bound`, and the text's length in code points as its `count`.
+   * Holds each read to refusing `text` for `constraint`, with no value and no index, and the figure
+   * the length was held to as its `bound`. The error holds no count: a caller's refusal is handed
+   * it (`format.test.ts`).
    */
   function expectRefused(reads: Reads, text: string, constraint: string, bound: number): void {
     const answered = refusalOf(reads, text);
-    const count = codePointLength(text);
-    expect(answered).toStrictEqual({ constraint, bound, count });
+    expect(answered).toStrictEqual({ constraint, bound });
     expect(Object.isFrozen(answered)).toBe(true);
     expect(reads.tryRead(text)).toBeUndefined();
     expect(reads.isValid(text)).toBe(false);
     const error = thrownBy(() => reads.read(text));
     expect(error).toBeInstanceOf(format.constraint);
     expect(error).toBeInstanceOf(RangeError);
-    expect(error).toMatchObject({ name: format.constraint.name, constraint, bound, count });
-    expect(Object.keys(error as object).sort()).toEqual(['bound', 'constraint', 'count', 'name']);
+    expect(error).toMatchObject({ name: format.constraint.name, constraint, bound });
+    expect(Object.keys(error as object).sort()).toEqual(['bound', 'constraint', 'name']);
   }
 
   it('is at most the usual where no other is given', () => {
@@ -175,10 +174,10 @@ describe.each(FORMATS)('the length of $name', (format) => {
 
   it('is stated by the message, with nothing of the text', () => {
     expect(thrownBy(() => format.parser().read(ofLength(usual + 1)))).toMatchObject({
-      message: `the text is longer than maxLength, ${String(usual)} code points: it is ${String(usual + 1)}`,
+      message: `the text is longer than maxLength, ${String(usual)} code points`,
     });
     expect(thrownBy(() => format.parser({ minLength: 5 }).read(ofLength(3)))).toMatchObject({
-      message: 'the text is shorter than minLength, 5 code points: it is 3',
+      message: 'the text is shorter than minLength, 5 code points',
     });
   });
 
@@ -265,7 +264,6 @@ describe('a length beside the other options', () => {
     expect(refusalOf(references, 'a/b#cdefg')).toStrictEqual({
       constraint: 'MAX_LENGTH',
       bound: 8,
-      count: 9,
     });
     expect(refusalOf(references, 'a/b#cdef')).toStrictEqual({ constraint: 'ALLOW_RELATIVE' });
     expect(references.isWritable(STANDARD_IRI_FORMAT.read('https://example.com/a'))).toBe(false);
@@ -273,14 +271,12 @@ describe('a length beside the other options', () => {
     expect(thrownBy(() => references.write(STANDARD_IRI_FORMAT.read('a/b#cdefg')))).toMatchObject({
       constraint: 'MAX_LENGTH',
       bound: 8,
-      count: 9,
     });
 
     const templates = uriTemplateFormat({ maxLength: 4, maxLevel: 1 });
     expect(refusalOf(templates, '{+ab}')).toStrictEqual({
       constraint: 'MAX_LENGTH',
       bound: 4,
-      count: 5,
     });
     expect(refusalOf(templates, '{+a}')).toStrictEqual({ constraint: 'MAX_LEVEL' });
     expect(templates.isWritable(STANDARD_URI_TEMPLATE_FORMAT.read('/{abcdef}'))).toBe(false);
@@ -307,7 +303,6 @@ describe('a length beside the other options', () => {
     expect(refusalOf(uriFormat({ maxLength: 0 }), 'a')).toStrictEqual({
       constraint: 'MAX_LENGTH',
       bound: 0,
-      count: 1,
     });
   });
 });
@@ -324,7 +319,6 @@ describe('a text of more UTF-8 bytes than code points', () => {
       expect(refusalOf(format, `${text}a`)).toStrictEqual({
         constraint: 'MAX_LENGTH',
         bound: 8192,
-        count: 8193,
       });
     }
     expect(iriFormat({ maxLength: 65_536 }).read(astral.repeat(65_536))).toHaveLength(131_072);
@@ -333,7 +327,6 @@ describe('a text of more UTF-8 bytes than code points', () => {
     expect(refusalOf(mailboxes, `${'é'.repeat(1021)}@b.c`)).toStrictEqual({
       constraint: 'MAX_LENGTH',
       bound: 1024,
-      count: 1025,
     });
   });
 });
@@ -463,6 +456,6 @@ describe('README.md', () => {
     );
     expect(row('Punycode, read or written')).toEqual(['256', '256']);
     expect(iriFormat().options.maxLength).toBe(REFERENCE.usual);
-    expect(readme).toContain('the text is longer than maxLength, 8192 code points: it is 10023');
+    expect(readme).toContain('the text is longer than maxLength, 8192 code points');
   });
 });

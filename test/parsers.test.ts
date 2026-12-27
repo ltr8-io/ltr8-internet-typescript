@@ -387,7 +387,8 @@ describe('a host name parser', () => {
       { constraint: 'ALLOW_IDN' },
     );
     expect(ASCII_NAMES.isWritable(STANDARD_HOST_NAME_FORMAT.read('example.com'))).toBe(true);
-    expect(() => ASCII_NAMES.isWritable(null as unknown as never)).toThrow(TypeError);
+    expect(ASCII_NAMES.isWritable(null as unknown as never)).toBe(false);
+    expect(() => ASCII_NAMES.write(null as unknown as never)).toThrow(TypeError);
   });
 
   it('with no option set reads every host name', () => {
@@ -433,7 +434,8 @@ describe('a reference parser', () => {
       constraint: 'ALLOW_RELATIVE',
     });
     expect(WEB.isWritable(STANDARD_URI_FORMAT.read('http://h/'))).toBe(true);
-    expect(() => WEB.isWritable(null as unknown as never)).toThrow(TypeError);
+    expect(WEB.isWritable(null as unknown as never)).toBe(false);
+    expect(() => WEB.write(null as unknown as never)).toThrow(TypeError);
   });
 
   it('the grammar is an option, and the formats of each are typed apart', () => {

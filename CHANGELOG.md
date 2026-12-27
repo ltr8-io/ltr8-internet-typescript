@@ -33,7 +33,8 @@ gives each removed name its replacement.
   writes, where 1.0's `parser.violation` judged no length. A write takes only a value of its form's
   shape and grammar, as a read makes one, and any other is a `TypeError`: 1.0's `violation` of a
   reference or a template judged neither. A check, `isWritable` and the rest, answers whether the
-  write would answer a text, calls no refusal, and throws `TypeError` where the write does.
+  write would answer a text, calls no refusal, and answers `false` for what is no value, where the
+  write throws `TypeError`.
 - `readRefusal` and `writeRefusal`, options of a caller's own: what a format throws in place of
   what it refuses. `IPV4_ADDRESS_READ_REFUSAL`, `IPV4_ADDRESS_WRITE_REFUSAL` and the like are the
   library's, which a caller spreads to keep some of them. A read's refusal is handed the text, the
@@ -51,8 +52,6 @@ gives each removed name its replacement.
   mailbox's `minLength` 0 and `maxLength` 1,024 without `allowDotAtomDomain` too. An empty
   `excluding` is unset, and absent, as is an unset `within` or `schemes`. The message of options
   that make no format says "format" where it said "parser".
-- `IriConstraintError`, `MailboxConstraintError` and `UriTemplateConstraintError` of a length carry
-  `count`, the text's length in code points, and the message states it.
 - A host name's and a host's syntax error read from a range names a label in its `detail` by its
   index in the text given, as its `index` is. The `cause` of a network's, a host and port's and a
   mailbox's syntax error counts its index, and its detail's, from its part's start, in a range as in

@@ -25,6 +25,7 @@ import {
   stringOf,
   valueFunction,
   type Mode,
+  checked,
 } from './format.js';
 
 /** A digit of another script, a fullwidth one among them, is no digit here. */
@@ -244,14 +245,13 @@ export interface MacAddressFormat {
   readonly writeString: (text: string) => string;
   /**
    * Whether {@link write} would write the octets. No refusal is called and no error made.
-   *
-   * @throws TypeError if `octets` is not a `Uint8Array`, as {@link write} does
+   * It answers `false` for what is no value of the form, where {@link write} throws `TypeError`.
    */
   readonly isWritable: (octets: Uint8Array) => boolean;
   /**
    * Whether {@link writeParts} would write the number.
    *
-   * @throws TypeError if `address` is not a bigint, as {@link writeParts} does
+   * It answers `false` for what is no bigint, where {@link writeParts} throws `TypeError`.
    */
   readonly isWritableParts: (address: bigint) => boolean;
   /** Whether {@link writeString} would write `text`: what {@link isValid} answers of it. */
@@ -399,10 +399,14 @@ export function macAddressFormat(options: MacAddressFormatOptions = {}): MacAddr
       return string;
     },
     isWritable(given: Uint8Array): boolean {
-      return checkedOctets(given).length === octets;
+      return checked(() => {
+        return checkedOctets(given).length === octets;
+      });
     },
     isWritableParts(address: bigint): boolean {
-      return octetsOfParts(address) !== undefined;
+      return checked(() => {
+        return octetsOfParts(address) !== undefined;
+      });
     },
     isWritableString(given: string): boolean {
       return typeof given === 'string' && scan(given, octets, undefined) === undefined;

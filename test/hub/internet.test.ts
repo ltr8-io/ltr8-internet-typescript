@@ -676,6 +676,16 @@ function constraintAt(
       if (text !== larger || start !== from || end !== to || handed !== format) {
         return 'a constraint refusal handed another text, range or format';
       }
+      if (thrown.method === 'length') {
+        // A length is handed the range's count in code points and the bound the format holds.
+        const [count, bound] = thrown.handed.slice(5);
+        const options = (format as { options: { minLength: number; maxLength: number } }).options;
+        const held = named === 'MIN_LENGTH' ? options.minLength : options.maxLength;
+        const counted = codePointLength(larger.slice(from, to));
+        if (count !== counted || bound !== held) {
+          return `a length refusal handed the count ${String(count)} and the bound ${String(bound)}, expected ${String(counted)} and ${String(held)}`;
+        }
+      }
       return stated(c.format, named) ?? `unlisted ${named}`;
     }
     return undefined;
@@ -944,12 +954,32 @@ function judgeFormat<V, F extends Reading<V>>(
           `the write of the value the options refuse answered ${'value' in written ? JSON.stringify(written.value) : describeThrown(written.thrown)}, expected ${refusalText(c.refused)}`,
         );
       } else if (onText && 'thrown' in written) {
-        const { count, bound } = written.thrown as { count?: unknown; bound?: unknown };
+        // The error holds the bound the read's does, and a caller's write refusal is handed
+        // `(format, constraint, count, bound)`, the count of the text written in code points.
+        const { bound, constraint } = written.thrown as { bound?: unknown; constraint?: unknown };
         const read2 = outcomeOf(() => format.read(text));
         const boundRead = 'thrown' in read2 ? (read2.thrown as { bound?: unknown }).bound : 'none';
-        if (count !== codePointLength(text) || bound !== boundRead) {
+        if (bound !== boundRead || 'count' in (written.thrown as object)) {
           out.push(
-            `the write was refused with the count ${String(count)} and the bound ${String(bound)}, expected ${String(codePointLength(text))} and ${String(boundRead)}`,
+            `the write was refused with the bound ${String(bound)}, expected ${String(boundRead)}, and no count`,
+          );
+        }
+        const recorder = spec.recorded;
+        const handed =
+          recorder === undefined ? undefined : outcomeOf(() => recorder.write(read.value));
+        const expected = [recorder, constraint, codePointLength(text), boundRead];
+        if (
+          handed !== undefined &&
+          !(
+            'thrown' in handed &&
+            handed.thrown instanceof Recorded &&
+            handed.thrown.method === 'length' &&
+            handed.thrown.handed.length === 4 &&
+            handed.thrown.handed.every((given, i) => given === expected[i])
+          )
+        ) {
+          out.push(
+            `the recording write of the value the options refuse was not handed (format, ${String(constraint)}, ${String(codePointLength(text))}, ${String(boundRead)})`,
           );
         }
       }

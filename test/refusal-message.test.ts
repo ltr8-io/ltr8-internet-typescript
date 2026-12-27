@@ -156,17 +156,17 @@ describe('the message of a refusal', () => {
     [
       'a reference longer than is read, which may hold anything',
       () => STANDARD_IRI_FORMAT.read(`\n[INFO]\u202E${'\n'.repeat(8192)}`),
-      'the text is longer than maxLength, 8192 code points: it is 8200',
+      'the text is longer than maxLength, 8192 code points',
     ],
     [
       'a URI Template longer than is read',
       () => uriTemplateFormat({ maxLength: 1 }).read('"\u2028'),
-      'the text is longer than maxLength, 1 code points: it is 2',
+      'the text is longer than maxLength, 1 code points',
     ],
     [
       'a mailbox shorter than is read',
       () => mailboxFormat({ allowDotAtomDomain: true, minLength: 9 }).read('\n@b'),
-      'the text is shorter than minLength, 9 code points: it is 3',
+      'the text is shorter than minLength, 9 code points',
     ],
     [
       'a reference an option refuses',

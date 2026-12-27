@@ -26,6 +26,7 @@ import {
   sliced,
   stringOf,
   type Mode,
+  checked,
 } from './format.js';
 import {
   asciiLowercase,
@@ -178,9 +179,9 @@ export const IRI_READ_REFUSAL: IriReadRefusal = Object.freeze({
     _to: number,
     _format: IriFormat,
     constraint: LengthConstraint,
-    count: number,
+    _count: number,
     bound: number,
-  ) => new IriConstraintError(constraint, bound, count),
+  ) => new IriConstraintError(constraint, bound),
   constraint: (
     _text: string,
     _from: number,
@@ -195,8 +196,8 @@ export const IRI_READ_REFUSAL: IriReadRefusal = Object.freeze({
 export const IRI_WRITE_REFUSAL: IriWriteRefusal = Object.freeze({
   syntax: (text: string, format: IriFormat, reason: IriSyntaxReason, index: number) =>
     iriSyntaxError(text, format.options.grammar, reason, index),
-  length: (_format: IriFormat, constraint: LengthConstraint, count: number, bound: number) =>
-    new IriConstraintError(constraint, bound, count),
+  length: (_format: IriFormat, constraint: LengthConstraint, _count: number, bound: number) =>
+    new IriConstraintError(constraint, bound),
   constraint: (
     _text: string,
     _format: IriFormat,
@@ -295,8 +296,7 @@ export interface IriFormat<R extends Iri = Iri> {
   readonly writeString: (text: string) => string;
   /**
    * Whether {@link write} would write the reference. No refusal is called and no error made.
-   *
-   * @throws TypeError where {@link write} does: for what is no `Iri`
+   * It answers `false` for what is no value of the form, where {@link write} throws `TypeError`.
    */
   readonly isWritable: (iri: Iri) => boolean;
   /** Whether {@link writeString} would write `text`: what {@link isValid} answers of it. */
@@ -506,7 +506,9 @@ export function iriFormat(options: IriFormatOptions = {}): IriFormat {
       return string;
     },
     isWritable(value: Iri): boolean {
-      return judged(checkedIri(value), 0, value.length, 'quiet') !== REFUSED;
+      return checked(() => {
+        return judged(checkedIri(value), 0, value.length, 'quiet') !== REFUSED;
+      });
     },
     isWritableString(text: string): boolean {
       return typeof text === 'string' && judged(text, 0, text.length, 'quiet') !== REFUSED;

@@ -297,3 +297,18 @@ export function movedDetail(detail: string, from: number): string {
         (_whole, words: string, at: string) => `${words}${String(Number(at) + from)}`,
       );
 }
+
+/**
+ * What `check` answers, or `false` where what it was given is no value, no parts or no text of the
+ * form: a check answers whether its write would answer a text, and never throws for what it is
+ * given, where the write throws `TypeError` or `RangeError` for it. Any other error, as of a
+ * runtime too old to judge a host name, is thrown.
+ */
+export function checked(check: () => boolean): boolean {
+  try {
+    return check();
+  } catch (error) {
+    if (error instanceof TypeError || error instanceof RangeError) return false;
+    throw error;
+  }
+}

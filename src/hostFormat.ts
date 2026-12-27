@@ -23,6 +23,7 @@ import {
   sliced,
   stringOf,
   type Mode,
+  checked,
 } from './format.js';
 import { hostKind, judgeHost, type Host } from './host.js';
 import { isRefusal } from './hostName.js';
@@ -199,19 +200,19 @@ export interface HostFormat {
   /**
    * Whether {@link write} would write the host, which it does of every `Host`.
    *
-   * @throws TypeError where {@link write} does: for what is no `Host`
+   * It answers `false` for what is no `Host`, where {@link write} throws `TypeError`.
    */
   readonly isWritable: (host: Host) => boolean;
   /**
    * Whether {@link writeIpv4} would write the bits.
    *
-   * @throws TypeError or RangeError where {@link writeIpv4} does
+   * It answers `false` where {@link writeIpv4} throws `TypeError` or `RangeError`.
    */
   readonly isWritableIpv4: (address: number) => boolean;
   /**
    * Whether {@link writeIpv6} would write the bits.
    *
-   * @throws TypeError or RangeError where {@link writeIpv6} does
+   * It answers `false` where {@link writeIpv6} throws `TypeError` or `RangeError`.
    */
   readonly isWritableIpv6: (address: bigint) => boolean;
   /** Whether {@link writeString} would write `text`: what {@link isValid} answers of it. */
@@ -318,16 +319,22 @@ export function hostFormat(options: HostFormatOptions = {}): HostFormat {
       return string;
     },
     isWritable(host: Host): boolean {
-      format.write(host);
-      return true;
+      return checked(() => {
+        format.write(host);
+        return true;
+      });
     },
     isWritableIpv4(address: number): boolean {
-      checkIpv4Bits(address);
-      return true;
+      return checked(() => {
+        checkIpv4Bits(address);
+        return true;
+      });
     },
     isWritableIpv6(address: bigint): boolean {
-      checkIpv6Bits(address);
-      return true;
+      return checked(() => {
+        checkIpv6Bits(address);
+        return true;
+      });
     },
     isWritableString(text: string): boolean {
       return typeof text === 'string' && judged(text, 0, text.length, 'quiet') !== REFUSED;

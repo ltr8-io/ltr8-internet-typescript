@@ -44,6 +44,7 @@ import {
   octetsOf16,
   octetsOf4,
   type Mode,
+  checked,
 } from './format.js';
 
 /**
@@ -310,14 +311,13 @@ export interface AddressFormat<A extends InternetAddress, N extends CidrNetwork,
   readonly writeString: (text: string) => string;
   /**
    * Whether {@link write} would write the address. No refusal is called and no error made.
-   *
-   * @throws TypeError where {@link write} does: for what is no address of the family
+   * It answers `false` for what is no value of the form, where {@link write} throws `TypeError`.
    */
   readonly isWritable: (address: A) => boolean;
   /**
    * Whether {@link writeParts} would write the bits.
    *
-   * @throws TypeError or RangeError where {@link writeParts} does
+   * It answers `false` where {@link writeParts} throws `TypeError` or `RangeError`.
    */
   readonly isWritableParts: (address: P) => boolean;
   /** Whether {@link writeString} would write `text`: what {@link isValid} answers of it. */
@@ -524,10 +524,14 @@ function addressFormat(
       return string;
     },
     isWritable(address: InternetAddress): boolean {
-      return broken(checkedOctets(address)) === undefined;
+      return checked(() => {
+        return broken(checkedOctets(address)) === undefined;
+      });
     },
     isWritableParts(address: unknown): boolean {
-      return broken(partsOctets(address)) === undefined;
+      return checked(() => {
+        return broken(partsOctets(address)) === undefined;
+      });
     },
     isWritableString(text: string): boolean {
       return typeof text === 'string' && judged(text, 0, text.length, 'quiet') !== REFUSED;

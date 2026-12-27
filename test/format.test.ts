@@ -154,11 +154,121 @@ describe.each(FORMATS)('the format of %s', (_name, format, good, bad) => {
     expect((written as Error).constructor).toBe((read as Error).constructor);
   });
 
-  it('throws TypeError from a write and a check of what is no value', () => {
-    for (const no of [null, undefined, 7, {}]) {
+  it('answers false from a check of what is no value, where the write throws TypeError', () => {
+    for (const no of NO_VALUES) {
+      expect(format.isWritable(no as never)).toBe(false);
       expect(() => format.write(no as never)).toThrow(TypeError);
-      expect(() => format.isWritable(no as never)).toThrow(TypeError);
     }
+  });
+});
+
+/** What is no value of any form: no string, no octets, no template. */
+const NO_VALUES: readonly unknown[] = [undefined, null, 7, 7n, {}, [], () => 'a'];
+
+/**
+ * Of each format, values of the right shape with a wrong part: a string the form does not spell
+ * canonically, octets of another type, a template whose level or variables its text has not.
+ */
+const FORGED: readonly (readonly [string, Reading, readonly unknown[]])[] = [
+  ['an IPv4 address', STANDARD_IPV4_ADDRESS_FORMAT, ['192.0.2.01', '::1', ['192.0.2.1']]],
+  ['an IPv6 address', STANDARD_IPV6_ADDRESS_FORMAT, ['2001:DB8::1', '1.2.3.4']],
+  ['an IPv4 network', STANDARD_IPV4_NETWORK_FORMAT, ['10.0.0.0/33', '10.0.0.0/08']],
+  ['an IPv6 network', STANDARD_IPV6_NETWORK_FORMAT, ['2001:DB8::/32']],
+  ['an EUI-48', STANDARD_MAC_ADDRESS_FORMAT, [new Uint16Array(6), [0, 1, 2, 3, 4, 5]]],
+  ['a host name', STANDARD_HOST_NAME_FORMAT, ['A..B', 'Example.com']],
+  ['a host', STANDARD_HOST_FORMAT, ['[::1]', 'Example.com']],
+  ['a host and port', STANDARD_HOST_PORT_FORMAT, ['Example.com:80', 'h:080']],
+  ['a mailbox', STANDARD_MAILBOX_FORMAT, ['a b@c']],
+  ['an IRI reference', STANDARD_IRI_FORMAT, ['a b']],
+  [
+    'a URI Template',
+    STANDARD_URI_TEMPLATE_FORMAT,
+    [
+      { text: '{a}', level: 2, variables: ['a'] },
+      { text: '{a}', level: 1, variables: ['b'] },
+      { text: '{a}', level: 1, variables: 'a' },
+    ],
+  ],
+];
+
+describe.each(FORGED)('a forged value of %s', (_name, format, forged) => {
+  it('is no value: the check answers false and the write throws TypeError', () => {
+    for (const value of forged) {
+      expect(format.isWritable(value as never)).toBe(false);
+      expect(() => format.write(value as never)).toThrow(TypeError);
+    }
+  });
+});
+
+describe('a check of parts', () => {
+  it('answers false for parts of no value, where the write throws', () => {
+    const cases: readonly (readonly [() => boolean, () => unknown, ErrorConstructor])[] = [
+      [
+        () => STANDARD_IPV4_ADDRESS_FORMAT.isWritableParts('1' as never),
+        () => STANDARD_IPV4_ADDRESS_FORMAT.writeParts('1' as never),
+        TypeError,
+      ],
+      [
+        () => STANDARD_IPV4_ADDRESS_FORMAT.isWritableParts(1n as never),
+        () => STANDARD_IPV4_ADDRESS_FORMAT.writeParts(1n as never),
+        TypeError,
+      ],
+      [
+        () => STANDARD_IPV4_ADDRESS_FORMAT.isWritableParts(2 ** 32),
+        () => STANDARD_IPV4_ADDRESS_FORMAT.writeParts(2 ** 32),
+        RangeError,
+      ],
+      [
+        () => STANDARD_IPV6_ADDRESS_FORMAT.isWritableParts(1 as never),
+        () => STANDARD_IPV6_ADDRESS_FORMAT.writeParts(1 as never),
+        TypeError,
+      ],
+      [
+        () => STANDARD_IPV6_ADDRESS_FORMAT.isWritableParts(-1n),
+        () => STANDARD_IPV6_ADDRESS_FORMAT.writeParts(-1n),
+        RangeError,
+      ],
+      [
+        () => STANDARD_IPV4_NETWORK_FORMAT.isWritableParts(1, '8' as never),
+        () => STANDARD_IPV4_NETWORK_FORMAT.writeParts(1, '8' as never),
+        TypeError,
+      ],
+      [
+        () => STANDARD_MAC_ADDRESS_FORMAT.isWritableParts(1 as never),
+        () => STANDARD_MAC_ADDRESS_FORMAT.writeParts(1 as never),
+        TypeError,
+      ],
+      [
+        () => STANDARD_HOST_FORMAT.isWritableIpv4('x' as never),
+        () => STANDARD_HOST_FORMAT.writeIpv4('x' as never),
+        TypeError,
+      ],
+      [
+        () => STANDARD_HOST_FORMAT.isWritableIpv6(1 as never),
+        () => STANDARD_HOST_FORMAT.writeIpv6(1 as never),
+        TypeError,
+      ],
+      [
+        () => STANDARD_HOST_PORT_FORMAT.isWritableIpv4(1, '80' as never),
+        () => STANDARD_HOST_PORT_FORMAT.writeIpv4(1, '80' as never),
+        TypeError,
+      ],
+      [
+        () => STANDARD_HOST_PORT_FORMAT.isWritableIpv6(1 as never, 80),
+        () => STANDARD_HOST_PORT_FORMAT.writeIpv6(1 as never, 80),
+        TypeError,
+      ],
+    ];
+    for (const [check, write, thrown] of cases) {
+      expect(check()).toBe(false);
+      expect(write).toThrow(thrown);
+    }
+    // A value no text spells answers false too, and its write is refused as unwritable.
+    expect(STANDARD_IPV4_NETWORK_FORMAT.isWritableParts(0, 33)).toBe(false);
+    expect(STANDARD_HOST_PORT_FORMAT.isWritableIpv4(1, 65536)).toBe(false);
+    expect(caught(() => STANDARD_HOST_PORT_FORMAT.writeIpv4(1, 65536))).toBeInstanceOf(
+      InternetTextError,
+    );
   });
 });
 
@@ -331,6 +441,38 @@ describe("a caller's refusal", () => {
     expect(write.handed).toEqual([references, 'MAX_LENGTH', 5, 4]);
     expect(() => references.writeString('a^')).toThrow('syntax');
     expect(write.handed).toEqual(['a^', references, 'CHARACTER', 1]);
+    // A mailbox's and a template's length are counted so too, of a read, a range and a write; the
+    // library's error holds the bound alone.
+    const mailboxes = mailboxFormat({
+      allowDotAtomDomain: true,
+      minLength: 8,
+      readRefusal: read,
+      writeRefusal: write,
+    });
+    expect(() => mailboxes.read('\u{1F600}@b.c')).toThrow('length');
+    expect(read.handed).toEqual(['\u{1F600}@b.c', 0, 6, mailboxes, 'MIN_LENGTH', 5, 8]);
+    expect(() => mailboxes.read('xyz\u{1F600}@b.cxyz', 3, 9)).toThrow('length');
+    expect(read.handed).toEqual(['xyz\u{1F600}@b.cxyz', 3, 9, mailboxes, 'MIN_LENGTH', 5, 8]);
+    expect(() => mailboxes.write(STANDARD_MAILBOX_FORMAT.read('a@b.c'))).toThrow('length');
+    expect(write.handed).toEqual([mailboxes, 'MIN_LENGTH', 5, 8]);
+    const shortTemplates = uriTemplateFormat({
+      maxLength: 2,
+      readRefusal: read,
+      writeRefusal: write,
+    });
+    expect(() => shortTemplates.read('{\u{1F600}}')).toThrow('length');
+    expect(read.handed).toEqual(['{\u{1F600}}', 0, 4, shortTemplates, 'MAX_LENGTH', 3, 2]);
+    expect(() => shortTemplates.read('xyz{a}', 3, 6)).toThrow('length');
+    expect(read.handed).toEqual(['xyz{a}', 3, 6, shortTemplates, 'MAX_LENGTH', 3, 2]);
+    expect(() => shortTemplates.write(STANDARD_URI_TEMPLATE_FORMAT.read('{a}'))).toThrow('length');
+    expect(write.handed).toEqual([shortTemplates, 'MAX_LENGTH', 3, 2]);
+    for (const thrown of [
+      caught(() => STANDARD_URI_TEMPLATE_FORMAT.read('a'.repeat(8193))),
+      caught(() => mailboxFormat({ allowDotAtomDomain: true, maxLength: 3 }).read('a@b.c')),
+    ]) {
+      expect(Object.keys(thrown as object).sort()).toEqual(['bound', 'constraint', 'name']);
+      expect((thrown as Error).message).not.toContain('it is');
+    }
 
     const networks = ipv4NetworkFormat({
       minPrefix: 16,
@@ -431,9 +573,9 @@ describe('a write of a value the options refuse', () => {
       caught(() => STANDARD_IPV4_NETWORK_FORMAT.write(parseIpv4Network('10.1.0.0/8'))),
     ).toBeInstanceOf(CidrConstraintError);
     const short = iriFormat({ minLength: 3 });
-    expect(caught(() => short.write('ab' as Iri))).toEqual(
-      new IriConstraintError('MIN_LENGTH', 3, 2),
-    );
+    const refused = caught(() => short.write('ab' as Iri));
+    expect(refused).toEqual(new IriConstraintError('MIN_LENGTH', 3));
+    expect(Object.keys(refused as object).sort()).toEqual(['bound', 'constraint', 'name']);
   });
 });
 

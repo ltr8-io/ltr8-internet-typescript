@@ -29,7 +29,7 @@
  * `...ConstraintError` naming the option, or the rule every network format holds a network to. A
  * reference and a URI Template outside the format's `minLength` and `maxLength`, by default more
  * than 8,192 code points, are refused so too, before the text is read, as is a mailbox with
- * `allowDotAtomDomain`, and the error carries the `count` and the `bound`. A value no text spells
+ * `allowDotAtomDomain`, and the error carries the `bound`, a caller's refusal the `count` too. A value no text spells
  * is refused by an `InternetTextError`. Punycode of more than 256 code points passes a limit no
  * option moves, and is refused by a `PunycodeLimitError` carrying the `limit` and its `bound`. The
  * kinds of a family are one union, `...ParserError`, with a guard, `is...ParserError`. An option

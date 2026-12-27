@@ -20,6 +20,7 @@ import {
   sliced,
   stringOf,
   type Mode,
+  checked,
 } from './format.js';
 import {
   isOfLengths,
@@ -114,9 +115,9 @@ export const MAILBOX_READ_REFUSAL: MailboxReadRefusal = Object.freeze({
     _to: number,
     _format: MailboxFormat,
     constraint: MailboxConstraint,
-    count: number,
+    _count: number,
     bound: number,
-  ) => new MailboxConstraintError(constraint, bound, count),
+  ) => new MailboxConstraintError(constraint, bound),
 });
 
 /** The refusal a format writes with where it is given none, holding nothing of the value. */
@@ -134,8 +135,8 @@ export const MAILBOX_WRITE_REFUSAL: MailboxWriteRefusal = Object.freeze({
       format.options.allowDotAtomDomain,
       format.options.allowInternationalized,
     ),
-  length: (_format: MailboxFormat, constraint: MailboxConstraint, count: number, bound: number) =>
-    new MailboxConstraintError(constraint, bound, count),
+  length: (_format: MailboxFormat, constraint: MailboxConstraint, _count: number, bound: number) =>
+    new MailboxConstraintError(constraint, bound),
 });
 
 /**
@@ -233,8 +234,7 @@ export interface MailboxFormat {
   readonly writeString: (text: string) => string;
   /**
    * Whether {@link write} would write the mailbox. No refusal is called and no error made.
-   *
-   * @throws TypeError where {@link write} does: for what is no `Mailbox`
+   * It answers `false` for what is no value of the form, where {@link write} throws `TypeError`.
    */
   readonly isWritable: (mailbox: Mailbox) => boolean;
   /** Whether {@link writeString} would write `text`: what {@link isValid} answers of it. */
@@ -354,7 +354,9 @@ export function mailboxFormat(options: MailboxFormatOptions = {}): MailboxFormat
       return string;
     },
     isWritable(mailbox: Mailbox): boolean {
-      return judged(checkedMailbox(mailbox), 0, mailbox.length, 'quiet') !== REFUSED;
+      return checked(() => {
+        return judged(checkedMailbox(mailbox), 0, mailbox.length, 'quiet') !== REFUSED;
+      });
     },
     isWritableString(text: string): boolean {
       return typeof text === 'string' && judged(text, 0, text.length, 'quiet') !== REFUSED;

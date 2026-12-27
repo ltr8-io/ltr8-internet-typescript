@@ -22,6 +22,7 @@ import {
   sliced,
   stringOf,
   type Mode,
+  checked,
 } from './format.js';
 
 /**
@@ -205,8 +206,7 @@ export interface HostNameFormat {
   readonly writeString: (text: string) => string;
   /**
    * Whether {@link write} would write the name. No refusal is called and no error made.
-   *
-   * @throws TypeError where {@link write} does: for what is no `HostName`
+   * It answers `false` for what is no value of the form, where {@link write} throws `TypeError`.
    */
   readonly isWritable: (name: HostName) => boolean;
   /** Whether {@link writeString} would write `text`: what {@link isValid} answers of it. */
@@ -298,7 +298,9 @@ export function hostNameFormat(options: HostNameFormatOptions = {}): HostNameFor
       return string;
     },
     isWritable(name: HostName): boolean {
-      return isAsciiText(checkedName(name)) || allowIdn;
+      return checked(() => {
+        return isAsciiText(checkedName(name)) || allowIdn;
+      });
     },
     isWritableString(text: string): boolean {
       return typeof text === 'string' && judged(text, 0, text.length, 'quiet') !== REFUSED;

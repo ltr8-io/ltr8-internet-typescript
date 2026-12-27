@@ -45,6 +45,7 @@ import {
   stringOf,
   valueFunction,
   type Mode,
+  checked,
 } from './format.js';
 
 /** A network's constraint on a list: the networks it must be within, or must overlap none of. */
@@ -245,14 +246,13 @@ export interface NetworkFormat<N extends CidrNetwork, P> {
   readonly writeString: (text: string) => string;
   /**
    * Whether {@link write} would write the network. No refusal is called and no error made.
-   *
-   * @throws TypeError where {@link write} does: for what is no network of the family
+   * It answers `false` for what is no value of the form, where {@link write} throws `TypeError`.
    */
   readonly isWritable: (network: N) => boolean;
   /**
    * Whether {@link writeParts} would write the parts.
    *
-   * @throws TypeError or RangeError where {@link writeParts} does
+   * It answers `false` where {@link writeParts} throws `TypeError` or `RangeError`.
    */
   readonly isWritableParts: (address: P, prefixLength: number) => boolean;
   /** Whether {@link writeString} would write `text`: what {@link isValid} answers of it. */
@@ -629,11 +629,15 @@ function networkFormat(
       return string;
     },
     isWritable(network: CidrNetwork): boolean {
-      return broken(checkedBits(network)) === undefined;
+      return checked(() => {
+        return broken(checkedBits(network)) === undefined;
+      });
     },
     isWritableParts(address: unknown, prefixLength: number): boolean {
-      const network = partsNetwork(address, prefixLength);
-      return network !== undefined && broken(network) === undefined;
+      return checked(() => {
+        const network = partsNetwork(address, prefixLength);
+        return network !== undefined && broken(network) === undefined;
+      });
     },
     isWritableString(text: string): boolean {
       return typeof text === 'string' && judged(text, 0, text.length, 'quiet') !== REFUSED;

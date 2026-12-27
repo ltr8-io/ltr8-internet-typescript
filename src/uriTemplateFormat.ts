@@ -18,6 +18,7 @@ import {
   sliced,
   stringOf,
   type Mode,
+  checked,
 } from './format.js';
 import {
   isOfLengths,
@@ -136,9 +137,9 @@ export const URI_TEMPLATE_READ_REFUSAL: UriTemplateReadRefusal = Object.freeze({
     _to: number,
     _format: UriTemplateFormat,
     constraint: LengthConstraint,
-    count: number,
+    _count: number,
     bound: number,
-  ) => new UriTemplateConstraintError(constraint, bound, count),
+  ) => new UriTemplateConstraintError(constraint, bound),
   bound: (
     _text: string,
     _from: number,
@@ -161,9 +162,9 @@ export const URI_TEMPLATE_WRITE_REFUSAL: UriTemplateWriteRefusal = Object.freeze
   length: (
     _format: UriTemplateFormat,
     constraint: LengthConstraint,
-    count: number,
+    _count: number,
     bound: number,
-  ) => new UriTemplateConstraintError(constraint, bound, count),
+  ) => new UriTemplateConstraintError(constraint, bound),
   bound: (
     _text: string,
     _format: UriTemplateFormat,
@@ -256,8 +257,7 @@ export interface UriTemplateFormat {
   readonly writeString: (text: string) => string;
   /**
    * Whether {@link write} would write the template. No refusal is called and no error made.
-   *
-   * @throws TypeError where {@link write} does: for what is no template
+   * It answers `false` for what is no value of the form, where {@link write} throws `TypeError`.
    */
   readonly isWritable: (template: UriTemplate) => boolean;
   /** Whether {@link writeString} would write `text`: what {@link isValid} answers of it. */
@@ -408,8 +408,10 @@ export function uriTemplateFormat(options: UriTemplateFormatOptions = {}): UriTe
       return string;
     },
     isWritable(template: UriTemplate): boolean {
-      const { text } = checkedTemplate(template);
-      return judged(text, 0, text.length, 'quiet') !== REFUSED;
+      return checked(() => {
+        const { text } = checkedTemplate(template);
+        return judged(text, 0, text.length, 'quiet') !== REFUSED;
+      });
     },
     isWritableString(text: string): boolean {
       return typeof text === 'string' && judged(text, 0, text.length, 'quiet') !== REFUSED;
