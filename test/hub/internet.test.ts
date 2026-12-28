@@ -351,6 +351,29 @@ describe.skipIf(HUB === undefined)('the reader of ltr8-internet, given a wrong a
     expect(planted(first(kind('ipv6')), 'isWritableIpv6', answering(false))).not.toEqual([]);
   });
 
+  it('fails a value read handed whether the name is internationalized wrongly', () => {
+    const c = first((o) => o.format === 'host-name' && accepted(o));
+    // The value function follows the text, and whether the name is an IDN is its fourth argument.
+    const flipped =
+      (original: Member) =>
+      (...args: unknown[]) => {
+        const [text, fn, ...range] = args as [unknown, (...handed: unknown[]) => unknown];
+        const handed = (...given: unknown[]) => fn(...given.map((g, n) => (n === 3 ? !g : g)));
+        return original(text, handed, ...range);
+      };
+    expect(
+      planted(
+        c,
+        'readValue',
+        (original) =>
+          (...args) =>
+            original(...args),
+      ),
+    ).toEqual([]);
+    expect(planted(c, 'readValue', flipped)).not.toEqual([]);
+    expect(planted(c, 'tryReadValue', flipped)).not.toEqual([]);
+  });
+
   it('fails a write of a value refused for another constraint, or written', () => {
     const c = first(
       (o) => o.format === 'ipv4' && o.value !== undefined && o.refused?.constraint === 'within',
