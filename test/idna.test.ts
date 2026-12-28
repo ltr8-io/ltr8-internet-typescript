@@ -173,6 +173,28 @@ describe('Punycode (RFC 3492)', () => {
     expect(decodePunycode(encodePunycode(longest) ?? '')).toBe(longest);
   });
 
+  it('writes no text holding a lone surrogate, after its count and before its Punycode', () => {
+    // The hub's punycode.value.14 to .16: a text a read gives back has no lone surrogate.
+    for (const text of ['\uD800', 'a\uDFFF', 'a\uD800b', '\uDC00\uD800', 'é\uDBFF']) {
+      expect(encodePunycode(text)).toBeUndefined();
+    }
+    // 1.0 wrote U+D800 as `ib9b`, which every read refuses for the code point it decodes to.
+    expect(punycodeRefusal('ib9b')).toEqual({ reason: 'CODE_POINT', index: 0 });
+    // A pair is no lone surrogate.
+    expect(encodePunycode('\u{1F600}')).toBe('e28h');
+    // punycode.value.17: 257 code points, the last a surrogate, past the count first.
+    expect(encodePunycode(`${'a'.repeat(256)}\uD800`)).toBeUndefined();
+    // punycode.value.18: 101 code points whose Punycode would be 284, refused for the surrogate,
+    // and punycode.length.value.2: 256 code points and none, refused for the Punycode's length.
+    const steps = Array.from({ length: 100 }, (_, i) => String.fromCodePoint(0x4e00 + 37 * i));
+    expect(encodePunycode(`${steps.join('')}\uD800`)).toBeUndefined();
+    expect(encodePunycode(steps.join(''))).toBeUndefined();
+    expect(encodePunycode('a'.repeat(256))).toBeUndefined();
+    // The surrogate is found wherever it stands, and the rest of the text is still written.
+    expect(encodePunycode(steps.slice(0, 10).join(''))).toBeTypeOf('string');
+    expect(encodePunycode(`\uD800${steps.slice(0, 10).join('')}`)).toBeUndefined();
+  });
+
   it('encodes no text of more than 256 characters, however long', () => {
     const at = performance.now();
     for (const text of ['a', 'é', '\u{10ffff}']) {

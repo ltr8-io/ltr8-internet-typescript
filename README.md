@@ -249,7 +249,9 @@ bound.
 No option moves Punycode's bound, so a longer text passes a limit, and is refused by a
 `PunycodeLimitError`, a `RangeError`, with the `limit` `TOO_LONG`, the `bound` 256 and the `index`
 0: `{ limit: 'TOO_LONG', bound: 256, index: 0 }` as data. `encodePunycode` answers `undefined` for
-a text whose Punycode would be longer.
+a text of more than 256 code points, then for a text holding a lone surrogate, whose Punycode every
+read refuses, before any of it is encoded, then for a text whose Punycode would be longer. It gives
+no reason for any of the three.
 
 Every other format has the length its standard gives it and no option: a host name 63 octets a label
 and 253 in all, a mailbox without `allowDotAtomDomain` 64 octets before the `@` and a host name

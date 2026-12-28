@@ -281,7 +281,10 @@ Each is easy to break silently; the test that holds it is named.
   caller's refusal is handed; no other constraint has either. Punycode is held to 256 code points,
   read and written, a limit no option moves: a read past it throws a `PunycodeLimitError` of
   `limit` `TOO_LONG`, `bound` 256 and `index` 0, and `encodePunycode` answers `undefined`
-  (`length.test.ts`, `idna.test.ts`, `kinds.test.ts`).
+  (`length.test.ts`, `idna.test.ts`, `kinds.test.ts`). It answers `undefined` too for a text
+  holding a lone surrogate, whose Punycode every read refuses: judged after the count of code
+  points and before any of the text is encoded, then the Punycode's length, the hub's order
+  (`idna.test.ts`).
 - **A refusal is of three kinds, by what its receiver must do**: a syntax error, the text must
   change; a constraint, an option moves it; a limit, nothing moves it. Each family that shares a
   syntax error is one union, `...ParserError`, whose guard, `is...ParserError`, is true of each of

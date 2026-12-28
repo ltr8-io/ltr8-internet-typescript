@@ -1799,7 +1799,10 @@ function punycodeRefusedAs(
       : reasonAs(c, answer.reason, codePointIndex(text, placed(answer.index, text)));
 }
 
-/** The library's Punycode writer, which answers `undefined` for a text it refuses for its size. */
+/**
+ * The library's Punycode writer, which answers `undefined` for a text it refuses: for its size, or
+ * for a lone surrogate.
+ */
 function writePunycode(text: string): string {
   const written = encodePunycode(text);
   if (written === undefined) throw new WriterRefused('encodePunycode answered nothing');
