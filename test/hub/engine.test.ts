@@ -5020,9 +5020,9 @@ describe("each figure a refusal's message may write, which a string of the value
     // wides.9's value is {kind: 'name', digits: '4321'}: its kind is a fixed name, which the
     // refusal's own words hold.
     const digits = {
-      valueTexts: (c: HubCase) => {
-        const held = (c.value ?? c.accepted) as { digits?: string } | undefined;
-        return held?.digits === undefined ? [] : [held.digits];
+      valueTexts: (_c: HubCase, value: Json) => {
+        const held = (value as { digits?: string } | undefined)?.digits;
+        return held === undefined ? [] : [held];
       },
     };
     const named = { ...limit(), message: 'the host name is too wide' };
@@ -5043,21 +5043,27 @@ describe("each figure a refusal's message may write, which a string of the value
     expect(judged(9, named, { valueTexts: () => ['nope'] })).toContain(
       'wideFormat.write: valueTexts states "nope", no string or key of the value',
     );
-    // The notes name each string set aside, with the cases that hold it: the key digits of the
-    // five values wide reads and the nine it writes, and the key kind of wides.9 and its name.
+    // The notes name each string set aside over the refused writes, with the cases that hold it:
+    // the key digits of the eight cases whose write is refused, and wides.9's key kind and name.
     const asideOf = (more: Partial<FormatAdapter>) =>
       adapterNotes(opened(9, named, more)).filter((n) => n.includes('valueTexts'));
     const head = 'wide: valueTexts sets aside';
     const tail = "strings of its cases' values, keys among them, as no text a caller gave:";
     expect(asideOf(digits)).toEqual([
-      `${head} 3 ${tail} "digits" (14 cases), "kind" (1 case), "name" (1 case)`,
+      `${head} 3 ${tail} "digits" (8 cases), "kind" (1 case), "name" (1 case)`,
     ]);
-    // A claim that no string is a caller's shows every string of the value.
+    // A claim of every string of each value and the key kind sets aside the key digits alone.
+    const strings = (value: Json): readonly string[] =>
+      typeof value === 'object' && !Array.isArray(value) ? Object.values(value).map(String) : [];
+    expect(asideOf({ valueTexts: (_c, value) => [...strings(value), 'kind'] })).toEqual([
+      `${head} 1 string of its cases' values, keys among them, as no text a caller gave: ` +
+        '"digits" (8 cases)',
+    ]);
+    // A claim that no string is a caller's shows every string of the values written: of a
+    // case's value, and of the fields a read again gave.
     expect(asideOf({ valueTexts: () => [] })).toEqual([
-      `${head} 14 ${tail} "100" (2 cases), "${DIGITS_66}" (2 cases), "12" (1 case), ` +
-        '"4242" (1 case), "4321" (1 case), "5151" (1 case), "777" (1 case), "800" (1 case), ' +
-        '"99000" (1 case), "999" (1 case), "9999999000" (2 cases), "digits" (14 cases), ' +
-        '"kind" (1 case), "name" (1 case)',
+      `${head} 7 ${tail} "${DIGITS_66}" (3 cases), "4321" (1 case), "99000" (1 case), ` +
+        '"9999999000" (3 cases), "digits" (8 cases), "kind" (1 case), "name" (1 case)',
     ]);
   });
 
@@ -5068,7 +5074,11 @@ describe("each figure a refusal's message may write, which a string of the value
       many: family(
         'many',
         'wide',
-        many.map((digits) => ({ value: { digits }, written: digits })),
+        many.map((digits) => ({
+          options: { max_length: 2 },
+          value: { digits },
+          refused: { constraint: 'max_length', count: 4 },
+        })),
       ),
     });
     const adapter: Adapter = {
@@ -5078,11 +5088,11 @@ describe("each figure a refusal's message may write, which a string of the value
     const hub = openHub(adapter, join(root, 'conformance', 'cases'));
     if ('faults' in hub) throw new Error(hub.faults.map((f) => f.fault).join('; '));
     const note = adapterNotes(hub).find((n) => n.includes('valueTexts')) ?? '';
-    // Wide's own values hold four strings and the key digits; the 45 add one each.
-    expect(note).toContain("wide: valueTexts sets aside 50 strings of its cases' values");
+    // Wide's refused writes hold three strings and the key digits; the 45 add one each.
+    expect(note).toContain("wide: valueTexts sets aside 49 strings of its cases' values");
     expect(note).toContain('"1000" (1 case), ');
     expect(note).not.toContain('"digits"');
-    expect(note.endsWith(', and 10 more, past the first 40')).toBe(true);
+    expect(note.endsWith(', and 9 more, past the first 40')).toBe(true);
     expect(note.match(/\(\d+ cases?\)/gu)?.length).toBe(40);
   });
 
@@ -5107,5 +5117,100 @@ describe("a read's refusal under a constraint, whose message is the same for eve
       }),
     );
     expect(judgeCase({ ...HUB, adapter: fixed }, byId('wides.5')).join('\n')).toBe('');
+  });
+});
+
+describe("a write again's refusal, held to the value the read again gave", () => {
+  /** wide, its write's library refusals given `message` of the digits, and `more`. */
+  const told = (message: (digits: string) => string, more: Partial<FormatAdapter> = {}) => {
+    const planted = plantedAdapter(ADAPTER, 'wide', (made) =>
+      withMember(made, 'write', (original) => (held: unknown) => {
+        try {
+          return original(held);
+        } catch (thrown) {
+          if (thrown instanceof ToyError && thrown.caller === undefined) {
+            throw Object.assign(thrown, {
+              message: message((held as { digits: string }).digits),
+            });
+          }
+          throw thrown;
+        }
+      }),
+    );
+    const wide = planted.formats.wide;
+    if (wide === undefined) throw new Error('no wide');
+    const adapter: Adapter = {
+      ...planted,
+      formats: { ...planted.formats, wide: { ...wide, ...more } },
+    };
+    // wides.5 reads 9999999k, refused for max, and writes again the digits it read past max_length.
+    return judgeCase({ ...HUB, adapter }, byId('wides.5')).join('\n');
+  };
+  const fault = "wideFormat.write again's refusal message holds a string of the value";
+  const digits = {
+    valueTexts: (_c: HubCase, value: Json) => {
+      const held = (value as { digits?: string } | undefined)?.digits;
+      return held === undefined ? [] : [held];
+    },
+  };
+
+  it('holds the strings valueTexts names of the fields read, and not a fixed name', () => {
+    const writing = (d: string) => `cannot write ${d}`;
+    expect(told(writing)).toContain(fault);
+    expect(told(writing, digits)).toContain(fault);
+    expect(told(writing, { valueTexts: () => [] })).not.toContain(fault);
+    // The key digits is a fixed name of the value, which valueTexts does not name.
+    expect(told(() => 'cannot write so many digits', digits)).toBe('');
+  });
+});
+
+describe('the notes of a format that states valueTexts', () => {
+  it('are those of the format without it, but for its one line', () => {
+    // Two plants of wide that the judging of every case for its valueTexts finds, and the notes'
+    // own judging of one case does not: a method of a write's refusal that takes arguments, and
+    // a caller refusal of the empty text, wides.9, that keeps nothing it was handed.
+    const method = Object.create(ToyError.prototype, {
+      explain: { value: (_why: unknown) => '' },
+    }) as object;
+    const planted = plantedAdapter(ADAPTER, 'wide', (made) =>
+      withMember(made, 'write', (original) => (held: unknown) => {
+        try {
+          return original(held);
+        } catch (thrown) {
+          if (thrown instanceof ToyError && thrown.caller === undefined) {
+            Object.setPrototypeOf(thrown, method);
+          }
+          throw thrown;
+        }
+      }),
+    );
+    const wide = planted.formats.wide;
+    if (wide === undefined) throw new Error('no wide');
+    const notes = (more: Partial<FormatAdapter>) =>
+      adapterNotes({
+        ...HUB,
+        adapter: {
+          ...planted,
+          formats: {
+            ...planted.formats,
+            wide: {
+              ...wide,
+              // A caller refusal keeps what it is handed, but of the empty text.
+              refusal: (thrown: unknown) => {
+                const port = wide.refusal(thrown);
+                if (port?.caller === undefined) return port;
+                if (port.name !== 'EMPTY') return { ...port, handed: port.handed ?? {} };
+                const { handed: _handed, ...kept } = port;
+                return kept;
+              },
+              ...more,
+            },
+          },
+        },
+      });
+    const without = notes({});
+    const stating = notes({ valueTexts: () => [] });
+    expect(stating.filter((n) => !n.startsWith('wide: valueTexts sets aside'))).toEqual(without);
+    expect(stating).toHaveLength(without.length + 1);
   });
 });

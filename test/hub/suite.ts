@@ -168,10 +168,12 @@
  *    constraint's included. No altered text is asked.
  * 49. A writer's reason whose README row begins `no case:` needs no `uncased` entry; the notes
  *    name it.
- * 50. `valueTexts` names the strings of a case's value that are text a caller gave, a key of it
- *    among them, which alone a write's refusal is held not to hold; each it names must be a
- *    string or a key of the value. The notes name each string it sets aside, sorted, with the
- *    cases that hold it: the first 40, and how many more.
+ * 50. `valueTexts` names the strings of the value a write is of that are text a caller gave, a
+ *    key of it among them, which alone the write's refusal is held not to hold; each it names
+ *    must be a string or a key of that value. It is handed that value: the case's, or the fields
+ *    the read again gave. The notes judge each case of a format that states it, and name each
+ *    string it sets aside over every write, sorted, with the cases that hold it: the first 40,
+ *    and how many more.
  *
  * The README's tables of reasons are held per format only where each names its formats in an Of
  * column; the reasons tables of ltr8-datetime, ltr8-http, ltr8-internet, ltr8-bytes, ltr8-number
@@ -588,12 +590,14 @@ export interface FormatAdapter {
   /** What else a case asks of the library beside its format, each difference a string. */
   readonly more?: (c: HubCase) => readonly string[];
   /**
-   * The strings of the case's value that are text a caller gave, which a write's refusal must not
-   * hold, a key of the value among them; unset, every string of the value and none of its keys.
-   * A value holds fixed names beside them, such as a `kind`, which a refusal's own words may
-   * hold. It can only narrow: a string it states that is no string or key of the value is a fault.
+   * The strings of `value` that are text a caller gave, which a write's refusal must not hold, a
+   * key of the value among them; unset, every string of the value and none of its keys. `value`
+   * is the value as the hub writes it that the write is of: the case's, or the fields the read
+   * again gave. A value holds fixed names beside them, such as a `kind`, which a refusal's own
+   * words may hold. It can only narrow: a string it states that is no string or key of `value` is
+   * a fault.
    */
-  readonly valueTexts?: (c: HubCase) => readonly string[];
+  readonly valueTexts?: (c: HubCase, value: Json) => readonly string[];
   /**
    * The functions of the package the adapter calls through {@link recorded} for a case, by their
    * names, of every case's shape, one refused for its options among them: those {@link more}
@@ -3953,6 +3957,60 @@ function boundFigures(hub: Hub, c: HubCase, port: PortRefusal): ReadonlySet<stri
 /** How many of the strings `valueTexts` sets aside the notes name, in their order. */
 const VALUE_TEXTS_SHOWN = 40;
 
+/**
+ * While the notes judge the cases of a format that states `valueTexts`, each string it set aside
+ * of each format object, by the cases whose writes hold it; `undefined` at any other time.
+ */
+const ASIDE: { recording?: Map<FormatAdapter, Map<string, Set<string>>> | undefined } = {};
+
+/**
+ * The strings each object of the format `name` sets aside by `valueTexts`, over the writes of
+ * every case of the format, each judged again for it; `undefined` where none states it. What the
+ * notes gathered of the refusals before is kept as it was.
+ */
+function valueTextsAside(
+  hub: Hub,
+  name: string,
+  main: FormatAdapter,
+): ReadonlyMap<FormatAdapter, ReadonlyMap<string, ReadonlySet<string>>> | undefined {
+  if (![main, ...(main.also ?? [])].some((fa) => fa.valueTexts !== undefined)) return undefined;
+  const methods = new Set(REFUSAL_METHODS);
+  const unhanded = new Set(UNHANDED);
+  const recording = new Map<FormatAdapter, Map<string, Set<string>>>();
+  ASIDE.recording = recording;
+  try {
+    for (const file of hub.suite.files) {
+      for (const c of file.cases) if (c.format === name) judgeCase(hub, c);
+    }
+  } finally {
+    ASIDE.recording = undefined;
+  }
+  REFUSAL_METHODS.clear();
+  for (const one of methods) REFUSAL_METHODS.add(one);
+  UNHANDED.clear();
+  for (const one of unhanded) UNHANDED.add(one);
+  return recording;
+}
+
+/** Records the strings of `own` that `given` sets aside, of a write of `c` by `fa`. */
+function recordAside(
+  fa: FormatAdapter,
+  c: HubCase,
+  own: readonly string[],
+  given: readonly string[],
+): void {
+  const recording = ASIDE.recording;
+  if (recording === undefined) return;
+  const of = recording.get(fa) ?? new Map<string, Set<string>>();
+  recording.set(fa, of);
+  for (const text of own) {
+    if (given.includes(text)) continue;
+    const cases = of.get(text) ?? new Set<string>();
+    cases.add(c.id);
+    of.set(text, cases);
+  }
+}
+
 /** Each string a value holds, its keys among them, each once. */
 function textsOf(value: Json): readonly string[] {
   const out = new Set<string>(stringsOf(value));
@@ -4306,8 +4364,9 @@ function judgeWrite(
     // nothing of its text: no string of the value, and not the text it would have written.
     // Of them, only the text a caller gave, where the adapter states it.
     const strings = stringsOf(fields);
-    const given = fa.valueTexts?.(c);
-    const own = textsOf(c.value ?? c.accepted ?? fields);
+    const given = fa.valueTexts?.(c, fields);
+    const own = textsOf(fields);
+    if (given !== undefined) recordAside(fa, c, own, given);
     for (const one of given ?? []) {
       if (!own.includes(one)) {
         out.push(
@@ -4315,8 +4374,7 @@ function judgeWrite(
         );
       }
     }
-    const texts =
-      given === undefined ? strings : textsOf(fields).filter((one) => given.includes(one));
+    const texts = given === undefined ? strings : own.filter((one) => given.includes(one));
     const wholes = [
       ...texts.map((one) => ({ text: one, as: 'a string of the value' })),
       ...(c.written === undefined ? [] : [{ text: c.written, as: 'the text written' }]),
@@ -5723,6 +5781,7 @@ export function adapterNotes(hub: Hub): readonly string[] {
           `${String(altered.accepted)} are accepted so, and their messages are compared with none`,
       );
     }
+    const recorded = valueTextsAside(hub, name, main);
     for (const fa of [main, ...(main.also ?? [])]) {
       const of = fa === main ? name : `${name} (${fa.factory})`;
       const format = hub.formats[name];
@@ -5740,23 +5799,16 @@ export function adapterNotes(hub: Hub): readonly string[] {
       }
       if (fa.valueTexts !== undefined) {
         // Each string set aside, by the cases that hold it, so that a wrong claim is seen.
-        const valueTexts = fa.valueTexts;
-        const aside = new Map<string, number>();
-        for (const one of all) {
-          if (one.format !== name || (one.value ?? one.accepted) === undefined) continue;
-          const given = valueTexts(one);
-          for (const text of textsOf(one.value ?? one.accepted ?? [])) {
-            if (!given.includes(text)) aside.set(text, (aside.get(text) ?? 0) + 1);
-          }
-        }
+        const aside = recorded?.get(fa) ?? new Map<string, Set<string>>();
         const named = [...aside.keys()].sort();
         const shown = named.slice(0, VALUE_TEXTS_SHOWN).map((text) => {
-          const cases = aside.get(text) ?? 0;
+          const cases = aside.get(text)?.size ?? 0;
           return `${JSON.stringify(text)} (${String(cases)} ${cases === 1 ? 'case' : 'cases'})`;
         });
         const rest = named.length - shown.length;
         out.push(
-          `${of}: valueTexts sets aside ${String(named.length)} strings of its cases' values, ` +
+          `${of}: valueTexts sets aside ${String(named.length)} ` +
+            `${named.length === 1 ? 'string' : 'strings'} of its cases' values, ` +
             `keys among them, as no text a caller gave: ${shown.length === 0 ? 'none' : shown.join(', ')}` +
             (rest > 0
               ? `, and ${String(rest)} more, past the first ${String(VALUE_TEXTS_SHOWN)}`
