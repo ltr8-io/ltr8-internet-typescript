@@ -111,6 +111,7 @@ import {
   type UriTemplateValue,
   type UriTemplateWriteRefusal,
 } from '../../src/index.js';
+import * as PACKAGE from '../../src/index.js';
 import { punycodeWriteRefusal, type PunycodeWriteRefusal } from '../../src/punycode.js';
 import {
   type Adapter,
@@ -120,9 +121,11 @@ import {
   type HubCase,
   isFields,
   type Json,
-  noteAsked,
+  type PackageExports,
   type Listing,
   octetsOf,
+  recorded,
+  refusalFigures,
   type Options,
   type PortRefusal,
   type ReadEntry,
@@ -413,18 +416,13 @@ function refusalOf(classes: Classes): (thrown: unknown) => PortRefusal | undefin
       readonly reason?: string;
       readonly constraint?: string;
       readonly limit?: string;
-      readonly index?: number;
-      readonly count?: number;
-      readonly bound?: number;
     };
     const name =
       kind === 'constraint' ? held.constraint : kind === 'limit' ? held.limit : held.reason;
     return {
       kind,
       name: name ?? '',
-      ...(held.index === undefined ? {} : { index: held.index }),
-      ...(held.count === undefined ? {} : { count: held.count }),
-      ...(held.bound === undefined ? {} : { bound: held.bound }),
+      ...refusalFigures(thrown),
       caller: false,
     };
   };
@@ -471,63 +469,11 @@ function strings(options: Options, name: string): readonly string[] | undefined 
   return held;
 }
 
-/**
- * The functions of the package the adapter calls itself, beside a format's members the reader
- * asks: to make a case's value, to state a value read as a case does, and to read an option's
- * networks. Each is told to the tally by its own name and then called, so that one the adapter
- * respells by hand, or calls and does not use, changes a figure the reader holds.
- */
-function recorded<T extends Readonly<Record<string, (...args: never[]) => unknown>>>(
-  functions: T,
-): T {
-  const out: Record<string, (...args: never[]) => unknown> = {};
-  for (const [key, fn] of Object.entries(functions)) {
-    out[key] = (...args: never[]) => {
-      noteAsked(fn.name);
-      return fn(...args);
-    };
-  }
-  return Object.freeze(out) as T;
-}
-
-const LIB = recorded({
-  hostKind,
-  hostNameAscii,
-  hostPort,
-  hostPortHost,
-  hostPortPort,
-  ipv4AddressFromBytes,
-  ipv4AddressToBytes,
-  ipv4Network,
-  ipv6AddressFromBytes,
-  ipv6AddressToBytes,
-  ipv6Network,
-  iriComponents,
-  isIdnHostName,
-  isRelativeIri,
-  mailboxDomain,
-  mailboxLocalPart,
-  networkPrefix,
-  networkPrefixLength,
-  parseIpv4Network,
-  parseIpv6Network,
-});
-
-const STANDARD_NAME_READ_NAME = 'STANDARD_HOST_NAME_FORMAT.read';
-const WIDEST_MAILBOX_NAME = 'mailboxFormat(widest).read';
-const WIDEST_IRI_NAME = 'iriFormat(widest).read';
-const WIDEST_TEMPLATE_NAME = 'uriTemplateFormat(widest).read';
-const STANDARD_TEMPLATE_READ_NAME = 'STANDARD_URI_TEMPLATE_FORMAT.read';
-
-/** The read of `format` the adapter calls itself, told to the tally as `name`. */
-function recordedRead<T>(
-  name: string,
-  format: { readonly read: (text: string, from?: number, to?: number) => T },
-): (text: string, from?: number, to?: number) => T {
-  return (text, from, to) => {
-    noteAsked(name);
-    return from === undefined ? format.read(text) : format.read(text, from, to);
-  };
+/** The read of `format` the adapter calls itself: a format's member, which is no export. */
+function readOf<T>(format: {
+  readonly read: (text: string, from?: number, to?: number) => T;
+}): (text: string, from?: number, to?: number) => T {
+  return (text, from, to) => (from === undefined ? format.read(text) : format.read(text, from, to));
 }
 
 // What a case asks of those functions, by its shape: each name the tally must hold of the case,
@@ -567,23 +513,10 @@ function hostAsked(kind: string | undefined, read: boolean): readonly string[] {
     case 'ipv6':
       return [ipv6AddressToBytes.name];
     case 'name':
-      return read
-        ? [STANDARD_NAME_READ_NAME, hostNameAscii.name, isIdnHostName.name]
-        : [hostNameAscii.name];
+      return read ? [hostNameAscii.name, isIdnHostName.name] : [hostNameAscii.name];
     default:
       return [];
   }
-}
-
-/**
- * The kind of the host a host and port's text holds, as the case's shape tells it where no value
- * is stated: an IP literal is IPv6's, four dotted runs of digits IPv4's, and any other a name's.
- */
-function hostKindOfText(given: string): string {
-  if (given.startsWith('[')) return 'ipv6';
-  const colon = given.lastIndexOf(':');
-  const host = colon < 0 ? given : given.slice(0, colon);
-  return /^[0-9]+(?:\.[0-9]+){3}$/u.test(host) ? 'ipv4' : 'name';
 }
 
 /** The kind of the host a case's fields state, of a host or of a host and port. */
@@ -605,7 +538,7 @@ function set<V>(name: string, held: V | undefined): Record<string, V> {
  */
 function networks(options: Options, name: string): readonly CidrNetwork[] | undefined {
   return strings(options, name)?.map((text) =>
-    text.includes(':') ? LIB.parseIpv6Network(text) : LIB.parseIpv4Network(text),
+    text.includes(':') ? recorded(parseIpv6Network, text) : recorded(parseIpv4Network, text),
   );
 }
 
@@ -770,9 +703,9 @@ interface Family {
 const IPV4: Family = {
   width: 4,
   bits: (octets) => Number(octetsBits(octets)),
-  toBytes: LIB.ipv4AddressToBytes,
-  fromBytes: LIB.ipv4AddressFromBytes,
-  network: LIB.ipv4Network,
+  toBytes: (address) => recorded(ipv4AddressToBytes, address),
+  fromBytes: (octets) => recorded(ipv4AddressFromBytes, octets),
+  network: (prefix, length) => recorded(ipv4Network, prefix, length),
   named: {
     toBytes: ipv4AddressToBytes.name,
     fromBytes: ipv4AddressFromBytes.name,
@@ -783,9 +716,9 @@ const IPV4: Family = {
 const IPV6: Family = {
   width: 16,
   bits: octetsBits,
-  toBytes: LIB.ipv6AddressToBytes,
-  fromBytes: LIB.ipv6AddressFromBytes,
-  network: LIB.ipv6Network,
+  toBytes: (address) => recorded(ipv6AddressToBytes, address),
+  fromBytes: (octets) => recorded(ipv6AddressFromBytes, octets),
+  network: (prefix, length) => recorded(ipv6Network, prefix, length),
   named: {
     toBytes: ipv6AddressToBytes.name,
     fromBytes: ipv6AddressFromBytes.name,
@@ -844,8 +777,8 @@ function address(
 function networkFields(family: Family, held: unknown): Json {
   const network = held as CidrNetwork;
   return {
-    address: base16(family.toBytes(LIB.networkPrefix(network) as never)),
-    prefix_length: LIB.networkPrefixLength(network),
+    address: base16(family.toBytes(recorded(networkPrefix, network) as never)),
+    prefix_length: recorded(networkPrefixLength, network),
   };
 }
 
@@ -996,28 +929,28 @@ function eui(width: 'EUI_48' | 'EUI_64'): FormatAdapter {
 
 /** A host name as a case states one: its A-labels, and its U-labels, which is the name. */
 function nameFields(name: HostName): Fields {
-  return { ascii: LIB.hostNameAscii(name), unicode: name };
+  return { ascii: recorded(hostNameAscii, name), unicode: name };
 }
 
 /**
  * A name's parts as a value function is handed them, as the case states the name: its range read
  * by the standard format, and whether it is internationalized, which it is held to.
  */
-const STANDARD_NAME_READ = recordedRead(STANDARD_NAME_READ_NAME, STANDARD_HOST_NAME_FORMAT);
+const STANDARD_NAME_READ = readOf(STANDARD_HOST_NAME_FORMAT);
 
 function nameHanded(given: string, from: number, to: number, idn: boolean): Json {
   const name = STANDARD_NAME_READ(given, from, to);
-  return idn === LIB.isIdnHostName(name)
+  return idn === recorded(isIdnHostName, name)
     ? nameFields(name)
     : `a name handed idn ${String(idn)}, and isIdnHostName answers ${String(!idn)}`;
 }
 
 function hostFields(host: Host): Fields {
-  switch (LIB.hostKind(host)) {
+  switch (recorded(hostKind, host)) {
     case 'IPV4':
-      return { kind: 'ipv4', octets: base16(LIB.ipv4AddressToBytes(host as Ipv4Address)) };
+      return { kind: 'ipv4', octets: base16(recorded(ipv4AddressToBytes, host as Ipv4Address)) };
     case 'IPV6':
-      return { kind: 'ipv6', octets: base16(LIB.ipv6AddressToBytes(host as Ipv6Address)) };
+      return { kind: 'ipv6', octets: base16(recorded(ipv6AddressToBytes, host as Ipv6Address)) };
     case 'HOST_NAME':
       return { kind: 'name', ...nameFields(host as HostName) };
   }
@@ -1027,9 +960,9 @@ function hostFields(host: Host): Fields {
 function hostOf(fields: Fields): Host {
   switch (fields.kind) {
     case 'ipv4':
-      return LIB.ipv4AddressFromBytes(octetsOf(text(fields, 'octets')));
+      return recorded(ipv4AddressFromBytes, octetsOf(text(fields, 'octets')));
     case 'ipv6':
-      return LIB.ipv6AddressFromBytes(octetsOf(text(fields, 'octets')));
+      return recorded(ipv6AddressFromBytes, octetsOf(text(fields, 'octets')));
     case 'name':
       return text(fields, 'unicode') as HostName;
     default:
@@ -1084,8 +1017,8 @@ function HOST_OF_ASKED(kind: string | undefined): readonly string[] {
 const HOST_PORT_FIELDS_ASKED = [hostKind.name, hostPortHost.name, hostPortPort.name];
 
 function hostPortFields(value: HostPort): Fields {
-  const held = LIB.hostPortPort(value);
-  return { host: hostFields(LIB.hostPortHost(value)), ...set('port', held) };
+  const held = recorded(hostPortPort, value);
+  return { host: hostFields(recorded(hostPortHost, value)), ...set('port', held) };
 }
 
 const HOST_PORT_HANDED: HostPortValue<Json> = {
@@ -1206,17 +1139,17 @@ const HOST_PORT: FormatAdapter = {
   }),
   value: (fields) => {
     const held = fieldsOf(fields);
-    return LIB.hostPort(hostOf(fieldsOf(held.host ?? 'no host')), port(held));
+    return recorded(hostPort, hostOf(fieldsOf(held.host ?? 'no host')), port(held));
   },
   valueFields: (held) => hostPortFields(held as HostPort),
   around: AROUND,
-  moreRequired: (c) =>
+  moreRequired: (c, again) =>
     c.value !== undefined
       ? [hostPort.name, ...HOST_OF_ASKED(kindOf(c.value, true))]
       : c.accepted !== undefined
         ? [...HOST_PORT_FIELDS_ASKED, ...hostAsked(kindOf(c.accepted, true), true)]
         : refusedOf(c)
-          ? [...HOST_PORT_FIELDS_ASKED, ...hostAsked(hostKindOfText(c.input ?? ''), false)]
+          ? [...HOST_PORT_FIELDS_ASKED, ...hostAsked(kindOf(again, true), false)]
           : [],
   readsOctets: false,
 };
@@ -1233,13 +1166,15 @@ function textValue(widest: (text: string) => unknown): (fields: Json) => unknown
 }
 
 /** The widest read of a mailbox, which gives the value of every text the type holds. */
-const WIDEST_MAILBOX = recordedRead(
-  WIDEST_MAILBOX_NAME,
+const WIDEST_MAILBOX = readOf(
   mailboxFormat({ allowDotAtomDomain: true, allowInternationalized: true, maxLength: 8192 }),
 );
 
 function mailboxFields(mailbox: Mailbox): Fields {
-  return { domain: LIB.mailboxDomain(mailbox), local_part: LIB.mailboxLocalPart(mailbox) };
+  return {
+    domain: recorded(mailboxDomain, mailbox),
+    local_part: recorded(mailboxLocalPart, mailbox),
+  };
 }
 
 const MAILBOX: FormatAdapter = {
@@ -1283,13 +1218,8 @@ const MAILBOX: FormatAdapter = {
   valueFields: (held) => mailboxFields(held as Mailbox),
   around: AROUND,
   readsOctets: false,
-  // A refused text's write is asked of the value of the text, which the widest read gives.
   moreRequired: (c) =>
-    c.accepted !== undefined
-      ? [mailboxDomain.name, mailboxLocalPart.name]
-      : c.refused?.reason !== undefined || refusedOf(c)
-        ? [WIDEST_MAILBOX_NAME]
-        : [],
+    c.accepted !== undefined ? [mailboxDomain.name, mailboxLocalPart.name] : [],
 };
 
 const HOST_KINDS = {
@@ -1301,7 +1231,7 @@ const HOST_KINDS = {
 
 /** A reference's components, as a case states them. */
 function referenceFields(iri: Iri): Fields {
-  const { scheme, authority, path, query, fragment } = LIB.iriComponents(iri);
+  const { scheme, authority, path, query, fragment } = recorded(iriComponents, iri);
   return {
     ...set('scheme', scheme),
     ...set('userinfo', authority?.userinfo),
@@ -1312,7 +1242,7 @@ function referenceFields(iri: Iri): Fields {
     path,
     ...set('query', query),
     ...set('fragment', fragment),
-    relative: LIB.isRelativeIri(iri),
+    relative: recorded(isRelativeIri, iri),
   };
 }
 
@@ -1359,7 +1289,7 @@ const REFERENCE_HANDED: IriValue<Json> = (
 };
 
 /** The widest read of an IRI reference, which gives the value of every text the type holds. */
-const WIDEST_IRI = recordedRead(WIDEST_IRI_NAME, iriFormat({ maxLength: 65_536 }));
+const WIDEST_IRI = readOf(iriFormat({ maxLength: 65_536 }));
 
 function reference(uri: boolean): FormatAdapter {
   const [standardName, standard] = uri
@@ -1387,18 +1317,14 @@ function reference(uri: boolean): FormatAdapter {
     moreRequired: (c) =>
       c.accepted !== undefined
         ? REFERENCE_FIELDS_ASKED
-        : [
-            ...(c.refused?.reason !== undefined || refusedOf(c) ? [WIDEST_IRI_NAME] : []),
-            ...(refusedOf(c, VALUE_REFERENCE_CONSTRAINTS) ? REFERENCE_FIELDS_ASKED : []),
-          ],
+        : refusedOf(c, VALUE_REFERENCE_CONSTRAINTS)
+          ? REFERENCE_FIELDS_ASKED
+          : [],
   };
 }
 
 /** The widest read of a URI Template, which gives the value of every text the type holds. */
-const WIDEST_TEMPLATE = recordedRead(
-  WIDEST_TEMPLATE_NAME,
-  uriTemplateFormat({ maxLength: 65_536 }),
-);
+const WIDEST_TEMPLATE = readOf(uriTemplateFormat({ maxLength: 65_536 }));
 
 function templateFields(template: UriTemplate): Fields {
   return { level: template.level, variables: [...template.variables] };
@@ -1444,12 +1370,6 @@ const URI_TEMPLATE: FormatAdapter = {
   valueFields: (held) => templateFields(held as UriTemplate),
   around: AROUND,
   readsOctets: false,
-  // The value read is handed the variables of the widest read of its range; a refused text's
-  // write is asked of the value of the text, which the widest read gives.
-  moreRequired: (c) =>
-    c.accepted !== undefined || c.refused?.reason !== undefined || refusedOf(c)
-      ? [WIDEST_TEMPLATE_NAME]
-      : [],
 };
 
 // ── Punycode, and the expansion of a template ───────────────────────────────────────────────
@@ -1489,7 +1409,8 @@ export function punycode(functions: object = PUNYCODE_FUNCTIONS): FormatAdapter 
       constraints: [],
       writes: true,
     },
-    factory: 'Punycode',
+    // Punycode has no factory: its read of a text stands for one, as the export it is.
+    factory: 'parsePunycode',
     make: (_options, asCaller) => noCaller(asCaller, made),
     callerRefusals: false,
     refusesOptions,
@@ -1547,10 +1468,7 @@ interface Expansion {
   readonly variables: ReadonlyMap<string, UriTemplateValue>;
 }
 
-const STANDARD_TEMPLATE_READ = recordedRead(
-  STANDARD_TEMPLATE_READ_NAME,
-  STANDARD_URI_TEMPLATE_FORMAT,
-);
+const STANDARD_TEMPLATE_READ = readOf(STANDARD_URI_TEMPLATE_FORMAT);
 
 const EXPANSION_FUNCTIONS = Object.freeze({ expandUriTemplate });
 
@@ -1583,7 +1501,6 @@ const EXPANSION: FormatAdapter = {
   },
   around: AROUND,
   readsOctets: false,
-  moreRequired: () => [STANDARD_TEMPLATE_READ_NAME],
 };
 
 // ── the library ─────────────────────────────────────────────────────────────────────────────
@@ -1608,6 +1525,63 @@ const OWN = {
   },
 };
 
+/**
+ * The package's exports the reader does not ask, each with why: a constant, a refusal's class or
+ * its guard, or a function a named test of the port's own asks.
+ */
+/**
+ * Why a function of the package that `cidr4`, `cidr6` or `punycode` is made of is set aside: it is
+ * asked as a member of that format, the package's functions with no format, which the reader's
+ * check of the exports counts by the factory alone.
+ */
+const PLAIN_MEMBER = 'a member of the plain functions asked as the format cidr4, cidr6 or punycode';
+
+const EXPORTS: PackageExports = {
+  index: PACKAGE,
+  setAside: {
+    ALL_IPV4_NETWORK: 'a constant (cidr.test.ts)',
+    ALL_IPV6_NETWORK: 'a constant (cidr.test.ts)',
+    ...Object.fromEntries(
+      Object.keys(PACKAGE)
+        .filter((name) => /_(READ|WRITE)_REFUSAL$/u.test(name))
+        .map((name) => [name, "the library's refusals, which a format made with none takes"]),
+    ),
+    ...Object.fromEntries(
+      Object.keys(PACKAGE)
+        .filter((name) => name.endsWith('Error'))
+        .map((name) => [name, "a refusal's class, by which the adapter tells its kind"]),
+    ),
+    ...Object.fromEntries(
+      Object.keys(PACKAGE)
+        .filter((name) => /^is[A-Za-z]+ParserError$/u.test(name))
+        .map((name) => [name, "a guard of a refusal's class (kinds.test.ts)"]),
+    ),
+    idnaBidiViolation: 'IDNA2008 itself (idna.test.ts)',
+    idnaCharacterViolation: 'IDNA2008 itself (idna.test.ts)',
+    idnaHasRightToLeft: 'IDNA2008 itself (idna.test.ts)',
+    idnaPermitted: 'IDNA2008 itself (idna.test.ts)',
+    idnaProperty: 'IDNA2008 itself (idna.test.ts)',
+    idnaUnicodeVersion: 'the Unicode version IDNA2008 is judged by (idna.test.ts)',
+    isUcschar: "RFC 3987's ucschar (iri.test.ts)",
+    ...Object.fromEntries(
+      [
+        'tryParseIpv4Network',
+        'isValidIpv4Network',
+        'tryParseIpv6Network',
+        'isValidIpv6Network',
+        'decodePunycode',
+        'punycodeRefusal',
+        'encodePunycode',
+      ].map((name) => [name, PLAIN_MEMBER]),
+    ),
+    networkContains: "a network's arithmetic (cidr.test.ts)",
+    networkFamilyBits: "a network's arithmetic (cidr.test.ts)",
+    networkHalves: "a network's arithmetic (cidr.test.ts)",
+    networkHostBitsAreZero: "a network's arithmetic (cidr.test.ts)",
+    networkOverlaps: "a network's arithmetic (cidr.test.ts)",
+  },
+};
+
 /** The capabilities this port lacks, as the hub's `docs/differences.md` states them. */
 const DECLARED = {
   octets: 'every read takes a string, and none takes octets',
@@ -1618,35 +1592,32 @@ const DECLARED = {
  * it, every format a case is asked of counted. It changes with the pin.
  */
 const ASKED: Readonly<Record<string, number>> = {
-  'STANDARD_HOST_NAME_FORMAT.read': 5460,
-  'STANDARD_URI_TEMPLATE_FORMAT.read': 1334,
   'decodePunycode(string)': 162,
   encodePunycode: 146,
   expandUriTemplate: 667,
   hostKind: 3145,
   hostNameAscii: 11934,
-  hostPort: 309,
+  hostPort: 65,
   hostPortFormat: 12,
   hostPortHost: 2137,
   hostPortOptionViolations: 429,
   hostPortPort: 2137,
   ipv4AddressFormat: 12,
-  ipv4AddressFromBytes: 860,
+  ipv4AddressFromBytes: 398,
   ipv4AddressOptionViolations: 359,
   ipv4AddressToBytes: 1988,
-  ipv4Network: 383,
+  ipv4Network: 173,
   ipv4NetworkFormat: 22,
   ipv4NetworkOptionViolations: 113,
   ipv6AddressFormat: 12,
-  ipv6AddressFromBytes: 836,
+  ipv6AddressFromBytes: 335,
   ipv6AddressOptionViolations: 372,
   ipv6AddressToBytes: 2683,
-  ipv6Network: 234,
+  ipv6Network: 109,
   ipv6NetworkFormat: 22,
   ipv6NetworkOptionViolations: 64,
   iriComponents: 9179,
   iriFormat: 32,
-  'iriFormat(widest).read': 1592,
   iriOptionViolations: 1491,
   isIdnHostName: 5460,
   isRelativeIri: 9179,
@@ -1665,7 +1636,6 @@ const ASKED: Readonly<Record<string, number>> = {
   isWritableString: 15944,
   mailboxDomain: 2746,
   mailboxFormat: 24,
-  'mailboxFormat(widest).read': 758,
   mailboxLocalPart: 2746,
   networkPrefix: 1114,
   networkPrefixLength: 1114,
@@ -1694,7 +1664,6 @@ const ASKED: Readonly<Record<string, number>> = {
   'tryReadValue(a range of a string)': 15944,
   'tryReadValue(string)': 15944,
   uriTemplateFormat: 20,
-  'uriTemplateFormat(widest).read': 7414,
   uriTemplateOptionViolations: 954,
   write: 8492,
   'write again': 628,
@@ -1770,6 +1739,7 @@ export function internetAdapter(punycodeFunctions: object = PUNYCODE_FUNCTIONS):
       'host-port': HOST_PORT,
     },
     declared: DECLARED,
+    exports: EXPORTS,
     own: OWN,
     counts: COUNTS,
     // Punycode of more than 256 code points, read: the one limit, and its bound.

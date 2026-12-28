@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 
-import * as index from '../../src/index.js';
 import {
   HostSyntaxError,
   InternetAddressConstraintError,
@@ -32,7 +31,7 @@ import {
 
 describeHubSuite(internetAdapter());
 describeHubSuite({ ...internetAdapter(), counts: { ...COUNTS, run: COUNTS.run - 1 } }, true);
-describeReaderProofs(internetAdapter());
+describeReaderProofs(internetAdapter(), ['octets']);
 
 const SUITE = hubCases('ltr8-internet');
 const OPENED = 'directory' in SUITE ? openHub(internetAdapter(), SUITE.directory) : undefined;
@@ -179,9 +178,7 @@ describe.skipIf(HUB === undefined)('the reader of ltr8-internet, given a wrong a
     ).not.toEqual([]);
   });
 
-  // The shared reader compares no index of a constraint refusal, though the README's constraint
-  // refusal names none: this fails until it does.
-  it.fails('fails a constraint refusal of the library that names an index', () => {
+  it('fails a constraint refusal of the library that names an index', () => {
     const c = first(
       (o) =>
         o.format === 'ipv4' &&
@@ -425,6 +422,9 @@ describe.skipIf(HUB === undefined)('the reader of ltr8-internet, given a wrong a
     expect(planted(long, 'punycodeWriteRefusal', reason('CODE_POINT'))).not.toEqual([]);
     expect(planted(surrogate, 'punycodeWriteRefusal', reason('TOO_LONG'))).not.toEqual([]);
     expect(planted(long, 'punycodeWriteRefusal', answering(undefined))).not.toEqual([]);
+    expect(planted(long, 'punycodeWriteRefusal', answering({ reason: 'TOO_LONG' }))).not.toEqual(
+      [],
+    );
     // The adapter of another Punycode is the one asked.
     if (HUB === undefined) return;
     const wrong = internetAdapter({ ...PUNYCODE_FUNCTIONS, encodePunycode: () => undefined });
@@ -442,95 +442,5 @@ describe.skipIf(HUB === undefined)("the README's list of limits", () => {
       expect(reads, refusal).toEqual(['punycode']);
     }
     expect(limits.map((l) => l.refusal).sort()).toEqual(Object.keys(PUNYCODE_LIMITS).sort());
-  });
-});
-
-/**
- * The package's exports the reader does not ask, each with why: a constant, a refusal's class or
- * its guard, or a function a named test of the port's own asks.
- */
-const SET_ASIDE: Readonly<Record<string, string>> = {
-  ALL_IPV4_NETWORK: 'a constant (cidr.test.ts)',
-  ALL_IPV6_NETWORK: 'a constant (cidr.test.ts)',
-  ...Object.fromEntries(
-    Object.keys(index)
-      .filter((name) => /_(READ|WRITE)_REFUSAL$/u.test(name))
-      .map((name) => [name, "the library's refusals, which a format made with none takes"]),
-  ),
-  ...Object.fromEntries(
-    Object.keys(index)
-      .filter((name) => name.endsWith('Error'))
-      .map((name) => [name, "a refusal's class, by which the adapter tells its kind"]),
-  ),
-  ...Object.fromEntries(
-    Object.keys(index)
-      .filter((name) => /^is[A-Za-z]+ParserError$/u.test(name))
-      .map((name) => [name, "a guard of a refusal's class (kinds.test.ts)"]),
-  ),
-  idnaBidiViolation: 'IDNA2008 itself (idna.test.ts)',
-  idnaCharacterViolation: 'IDNA2008 itself (idna.test.ts)',
-  idnaHasRightToLeft: 'IDNA2008 itself (idna.test.ts)',
-  idnaPermitted: 'IDNA2008 itself (idna.test.ts)',
-  idnaProperty: 'IDNA2008 itself (idna.test.ts)',
-  idnaUnicodeVersion: 'the Unicode version IDNA2008 is judged by (idna.test.ts)',
-  isUcschar: "RFC 3987's ucschar (iri.test.ts)",
-  networkContains: "a network's arithmetic (cidr.test.ts)",
-  networkFamilyBits: "a network's arithmetic (cidr.test.ts)",
-  networkHalves: "a network's arithmetic (cidr.test.ts)",
-  networkHostBitsAreZero: "a network's arithmetic (cidr.test.ts)",
-  networkOverlaps: "a network's arithmetic (cidr.test.ts)",
-};
-
-/** The package's exports the tally names, as asked of the library or of the formats it makes. */
-function askedExports(): readonly string[] {
-  const exported = new Set(Object.keys(index));
-  const named = Object.keys(COUNTS.asked).map((entry) =>
-    entry
-      .replace(/ again$/u, '')
-      .replace(/\(.*\)$/u, '')
-      .replace(/\(widest\)\.read$/u, '')
-      .replace(/\.read$/u, ''),
-  );
-  // Each format is made by its factory, and the standard one is asked beside it.
-  const made = Object.values(internetAdapter().formats).flatMap((fa) => [
-    fa.factory,
-    ...(fa.standard === undefined ? [] : [fa.standard.name]),
-  ]);
-  return [...new Set([...named, ...made])].filter((name) => exported.has(name)).sort();
-}
-
-describe('the exports of the package', () => {
-  it('are each asked by the reader, or set aside by name with why, and not both', () => {
-    const asked = askedExports();
-    expect([...asked, ...Object.keys(SET_ASIDE)].sort()).toEqual(Object.keys(index).sort());
-    expect(asked.filter((name) => name in SET_ASIDE)).toEqual([]);
-  });
-
-  it('hold every name the reader asks that is no member of a format', () => {
-    const members = new Set(
-      Object.values(internetAdapter().formats).flatMap((fa) => [
-        ...fa.reads.map((entry) => entry.name),
-        ...(fa.writes ?? []).flatMap((entry) => [
-          entry.name,
-          ...(entry.check === undefined ? [] : [entry.check]),
-        ]),
-        ...(fa.writeText === undefined ? [] : [fa.writeText.name, fa.writeText.check ?? '']),
-      ]),
-    );
-    const own = new Set(['read back', 'read again', 'read again, nothing read', 'Punycode']);
-    const unexported = Object.keys(COUNTS.asked)
-      .map((entry) => entry.replace(/ again$/u, '').replace(/\(.*\)$/u, ''))
-      .map((name) => name.replace(/\(widest\)\.read$/u, '').replace(/\.read$/u, ''))
-      .filter((name) => !own.has(name) && !(name in index) && !members.has(name));
-    expect([...new Set(unexported)]).toEqual([]);
-    // Why a Punycode write refuses is a member of Punycode's, from src/, which is not exported.
-    expect(members.has('punycodeWriteRefusal')).toBe(true);
-    expect('punycodeWriteRefusal' in index).toBe(false);
-  });
-});
-
-describe('the capabilities this port declares lacking', () => {
-  it('are octets alone', () => {
-    expect(Object.keys(internetAdapter().declared ?? {})).toEqual(['octets']);
   });
 });

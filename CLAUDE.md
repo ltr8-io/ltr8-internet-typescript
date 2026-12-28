@@ -321,7 +321,7 @@ Each is easy to break silently; the test that holds it is named.
   template have no format, and are asked as objects of the library's functions, which take no caller
   refusal; why a Punycode write refuses is asked of `punycodeWriteRefusal`, which `src/punycode.ts`
   gives and the package does not export. The package's functions the adapter calls itself, to make a
-  case's value or to state one read, go through a recorder, each with its figure, and every export
-  is asked by the reader or set aside by name with why (`SET_ASIDE` in `test/hub/internet.test.ts`).
-  A failing case is a defect of the library or of the case, and either is an issue at the hub:
-  neither the reader nor the case is bent to pass.
+  case's value or to state one read, go through the shared reader's `recorded`, each with its
+  figure, and the reader holds every export asked or set aside by name with why (`EXPORTS` in
+  `test/hub/internet.ts`). A failing case is a defect of the library or of the case, and either is
+  an issue at the hub: neither the reader nor the case is bent to pass.
