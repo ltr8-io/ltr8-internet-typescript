@@ -81,12 +81,17 @@ the README's list of marks a version changed. Until then a runtime of it is judg
 and the tests that compare with the data skip there, which `npm run check:unicode` warns of.
 
 `test/hub/` asks the library every case of the hub's conformance suite but those of octets, which it
-skips, through every entry point it gives the case's format; `test/hub/suite.ts` reads a suite to
-the contract in its `README.md`, and is the same file in every TypeScript port whose hub holds
-stated cases. It finds the hub where `LTR8_HUB_INTERNET` names a checkout, or in the directory
-`LTR8_HUBS` names, or in `.references/hubs/`, or beside this repository. **A hub that is not found
-reads green**: its cases skip unless `LTR8_REQUIRE_HUB_VECTORS` is set, as CI and the release set
-it. The commit is pinned in `scripts/fetch-references.sh`, and moving it is a change like any other.
+skips, through every entry point it gives the case's format. `test/hub/suite.ts` reads a suite of
+version 3 of the case format to the contract in its `README.md`, and judges each case through an
+adapter; it, `suite.test.ts` and `engine.test.ts` are the same files in every TypeScript port, made
+in ltr8-datetime-typescript and copied unchanged, the copies parting until every port has moved to
+version 3. `test/hub/internet.ts` is this library's adapter: what the hub's README lists of each of
+the seventeen formats, how each is made from a case's options, with the library's refusals and the
+reader's, and what each read and write answers as a case states it. It finds the hub where
+`LTR8_HUB_INTERNET` names a checkout, or in the directory `LTR8_HUBS` names, or in
+`.references/hubs/`, or beside this repository. **A hub that is not found reads green**: its cases
+skip unless `LTR8_REQUIRE_HUB_VECTORS` is set, as CI and the release set it. The commit is pinned in
+`scripts/fetch-references.sh`, and moving it is a change like any other.
 
 Packing builds first (`prepack`), so an archive made by `npm pack` or any publish holds the source
 at hand, never a `dist/` left from an earlier build.
@@ -310,6 +315,13 @@ Each is easy to break silently; the test that holds it is named.
   text quotes it with ltr8-unicode-units' `quote` (`no-input.test.ts`, `refusal-message.test.ts`).
 - **Every case of the hub's suite runs and passes, but those of octets that are no UTF-8**, which
   are skipped (`test/hub/internet.test.ts`). Every read takes a `string`, so the port declares that
-  it lacks the capability `octets`, and no other. The test asserts how many cases run and how many
-  are skipped. A failing case is a defect of the library or of the case, and either is an issue at
-  the hub: neither the reader nor the case is bent to pass.
+  it lacks the capability `octets`, and no other. The test asserts how many cases run, how many are
+  skipped, and how many times each entry point is asked (`COUNTS` in `test/hub/internet.ts`), each
+  figure of the pinned commit. Punycode, the plain reads of a network and the expansion of a
+  template have no format, and are asked as objects of the library's functions, which take no caller
+  refusal; why a Punycode write refuses is asked of `punycodeWriteRefusal`, which `src/punycode.ts`
+  gives and the package does not export. The package's functions the adapter calls itself, to make a
+  case's value or to state one read, go through a recorder, each with its figure, and every export
+  is asked by the reader or set aside by name with why (`SET_ASIDE` in `test/hub/internet.test.ts`).
+  A failing case is a defect of the library or of the case, and either is an issue at the hub:
+  neither the reader nor the case is bent to pass.
