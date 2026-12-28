@@ -84,15 +84,45 @@ function threshold(k: number, bias: number): number {
  * @throws TypeError if `text` is not a string
  */
 export function encodePunycode(text: string): string | undefined {
+  const encoded = encode(text);
+  return typeof encoded === 'string' ? encoded : undefined;
+}
+
+/**
+ * Why a text has no Punycode written, as data: `TOO_LONG` where the text or its Punycode would pass
+ * 256 code points, and `CODE_POINT` where it holds a lone surrogate. Internal: no part of the
+ * package, and what the hub's reader holds a refused write's reason to.
+ */
+export interface PunycodeWriteRefusal {
+  readonly reason: 'TOO_LONG' | 'CODE_POINT';
+}
+
+const WRITE_TOO_LONG: PunycodeWriteRefusal = Object.freeze({ reason: 'TOO_LONG' });
+const WRITE_CODE_POINT: PunycodeWriteRefusal = Object.freeze({ reason: 'CODE_POINT' });
+
+/**
+ * Why {@link encodePunycode} answers `undefined` for `text`, as frozen data, or `undefined` where
+ * it writes the text's Punycode: the same judgement, in the same order. Internal: the package does
+ * not export it, and the hub's reader asks it for the reason a write gives.
+ *
+ * @throws TypeError if `text` is not a string
+ */
+export function punycodeWriteRefusal(text: string): PunycodeWriteRefusal | undefined {
+  const encoded = encode(text);
+  return typeof encoded === 'string' ? undefined : encoded;
+}
+
+/** `text`'s Punycode, or why it has none written, in the order {@link encodePunycode} judges. */
+function encode(text: string): string | PunycodeWriteRefusal {
   requireString(text);
   // A code point is at most two units, so a longer text has more than 256 code points.
-  if (text.length > 2 * MAX_CODE_POINTS) return undefined;
+  if (text.length > 2 * MAX_CODE_POINTS) return WRITE_TOO_LONG;
   const input = Array.from(text, (c) => c.codePointAt(0) ?? 0);
-  if (input.length > MAX_CODE_POINTS) return undefined;
+  if (input.length > MAX_CODE_POINTS) return WRITE_TOO_LONG;
   // A lone surrogate has Punycode, which every read refuses for the code point it decodes to, so
   // it is not written: judged after the count and before any of the text is encoded.
   for (const codePoint of input) {
-    if (codePoint >= 0xd800 && codePoint <= 0xdfff) return undefined;
+    if (codePoint >= 0xd800 && codePoint <= 0xdfff) return WRITE_CODE_POINT;
   }
   let output = '';
   for (const codePoint of input) {
@@ -131,7 +161,7 @@ export function encodePunycode(text: string): string | undefined {
     delta += 1;
     n += 1;
   }
-  return output.length > MAX_CODE_POINTS ? undefined : output;
+  return output.length > MAX_CODE_POINTS ? WRITE_TOO_LONG : output;
 }
 
 /** What a decoding answers: the code points decoded, or why and where the text is refused. */
