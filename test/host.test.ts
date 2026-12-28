@@ -372,6 +372,12 @@ describe('a host refusal', () => {
       expect(violation, way).toBeDefined();
       expect(Object.isFrozen(violation), way).toBe(true);
     }
+    // A caller's own error freezes a copy, and leaves the object it is given as it was.
+    const given = { rule: 'DISALLOWED_CHARACTER' as const, index: 0, message: "a caller's words" };
+    const made = new HostSyntaxError('a host name', 'CHARACTER_NOT_PERMITTED', 0, 'words', given);
+    expect(made.idnaViolation).toEqual(given);
+    expect(Object.isFrozen(made.idnaViolation)).toBe(true);
+    expect(Object.isFrozen(given)).toBe(false);
   });
 
   it('an index counts UTF-16 units', () => {

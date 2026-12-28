@@ -633,7 +633,7 @@ export class HostSyntaxError extends SyntaxError {
     }
     this.detail = detail;
     if (idnaViolation !== undefined) {
-      this.idnaViolation = Object.freeze(idnaViolation);
+      this.idnaViolation = Object.freeze({ ...idnaViolation });
     }
   }
 }
