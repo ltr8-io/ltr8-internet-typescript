@@ -10,6 +10,8 @@ import {
   UriTemplateExpansionError,
   type PunycodeLimit,
 } from '../../src/index.js';
+import * as PACKAGE from '../../src/index.js';
+import { punycodeWriteRefusal } from '../../src/punycode.js';
 import {
   CallerRefusal,
   COUNTS,
@@ -496,5 +498,74 @@ describe.skipIf(HUB === undefined)("the README's list of limits", () => {
       expect(reads, refusal).toEqual(['punycode']);
     }
     expect(limits.map((l) => l.refusal).sort()).toEqual(Object.keys(PUNYCODE_LIMITS).sort());
+  });
+});
+
+describe("the adapter's plain functions", () => {
+  it("are the package's own, and Punycode's write refusal the library's", () => {
+    const formats = internetAdapter().formats;
+    let held = 0;
+    for (const name of ['cidr4', 'cidr6', 'punycode', 'uri-template-expansion']) {
+      const made = formats[name]?.make(undefined, false) ?? {};
+      for (const [key, member] of Object.entries(made)) {
+        const own: unknown =
+          key === 'punycodeWriteRefusal' ? punycodeWriteRefusal : Reflect.get(PACKAGE, key);
+        expect(member, `${name}.${key}`).toBe(own);
+        held += 1;
+      }
+    }
+    // cidr4 and cidr6 of four each, Punycode of five, the expansion of one.
+    expect(held).toBe(14);
+  });
+});
+
+describe.skipIf(HUB === undefined)("the README's defaults and ceilings of max_length", () => {
+  it("are each format's, the ceiling made and one past it refused; a width held", () => {
+    const formats = internetAdapter().formats;
+    const rows = HUB?.readme.lengthDefaults ?? [];
+    const listed: string[] = [];
+    for (const row of rows) {
+      const given = Object.fromEntries(row.with.map((o) => [o, true]));
+      for (const name of row.formats) {
+        const fa = formats[name];
+        if (fa === undefined) throw new Error(`no format ${name}`);
+        listed.push(name);
+        const options = (o: object): unknown =>
+          Reflect.get(fa.make({ ...given, ...o }, false), 'options');
+        expect(options({}), name).toMatchObject({ maxLength: row.default });
+        if (row.with.length === 0) {
+          expect(Reflect.get(fa.standard?.format ?? {}, 'options'), name).toMatchObject({
+            maxLength: row.default,
+          });
+        }
+        expect(options({ max_length: row.ceiling }), name).toMatchObject({
+          maxLength: row.ceiling,
+        });
+        let thrown: unknown;
+        try {
+          fa.make({ ...given, max_length: row.ceiling + 1 }, false);
+        } catch (e) {
+          thrown = e;
+        }
+        expect(thrown, `${name} past its ceiling`).toBeDefined();
+        expect(fa.refusesOptions(thrown), name).toBe(true);
+      }
+    }
+    // Every format whose options hold a maximum length is of a row.
+    const bounded = Object.entries(formats)
+      .filter(([, fa]) => {
+        const made: unknown = fa.make(undefined, false);
+        return 'maxLength' in (Reflect.get(made as object, 'options') ?? {});
+      })
+      .map(([name]) => name);
+    expect(listed.sort()).toEqual(bounded.sort());
+    // An EUI format holds its width, the standard format the narrower.
+    expect(Reflect.get(formats.eui48?.make(undefined, false) ?? {}, 'options')).toEqual({
+      width: 'EUI_48',
+    });
+    expect(Reflect.get(formats.eui64?.make(undefined, false) ?? {}, 'options')).toEqual({
+      width: 'EUI_64',
+    });
+    expect(PACKAGE.STANDARD_EUI_FORMAT.options).toEqual({ width: 'EUI_48' });
   });
 });

@@ -1616,6 +1616,11 @@ interface Expansion {
 
 const STANDARD_TEMPLATE_READ = readOf(STANDARD_URI_TEMPLATE_FORMAT);
 
+/**
+ * The expansion the reader asks: `expandUriTemplate(template, variables)`, the form with no
+ * format, which takes no caller's refusal. The form with a format is set aside, beside
+ * {@link EXPORTS}.
+ */
 const EXPANSION_FUNCTIONS = Object.freeze({ expandUriTemplate });
 
 const EXPANSION: FormatAdapter = {
@@ -1674,6 +1679,13 @@ const OWN = {
 /**
  * The package's exports the reader does not ask, each with why: a constant, a refusal's class or
  * its guard, or a function a named test of the port's own asks.
+ *
+ * One form of an export the reader asks is set aside here by name, since the reader's check of
+ * the exports sees a name and not its forms: `expandUriTemplate(template, variables, format)`,
+ * which reads the expansion by a reference format given and answers the reference it reads. No
+ * case states an expansion read by a format, so the reader asks the form with none; the port's
+ * own `uriTemplate.test.ts` asks this one ('judges the expansion by a reference parser given
+ * one'). It is the one way an expansion takes a caller's refusal, through the format given.
  */
 /**
  * Why a function of the package that `cidr4`, `cidr6` or `punycode` is made of is set aside: it is
