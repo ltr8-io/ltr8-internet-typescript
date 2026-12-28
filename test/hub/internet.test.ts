@@ -25,6 +25,7 @@ import {
   type Hub,
   hubCases,
   type HubCase,
+  type Json,
   judgeCase,
   openHub,
   plantedAdapter,
@@ -551,3 +552,92 @@ describe.skipIf(HUB === undefined)("the README's defaults and ceilings of max_le
     expect(PACKAGE.STANDARD_EUI_FORMAT.options).toEqual({ width: 'EUI_48' });
   });
 });
+
+/**
+ * A write's refusal that holds a string of the value it is of, planted in each format that states
+ * `valueTexts`: one leak of each kind of text a caller gives, of a case's `value` and of the value
+ * a refused text's read again gives, each faulted by the reader only where `valueTexts` names the
+ * string. No refused write is of a case's `accepted`, so no leak is planted of one. A case is
+ * respelled where the suite holds no string of the kind of three code points or more, the reader's
+ * floor; each respelled case is refused as the one it is made from.
+ */
+describe.skipIf(HUB === undefined)(
+  "the reader's valueTexts, given a refusal that holds the value",
+  () => {
+    const byId = (id: string): HubCase => {
+      const found = ALL.find((c) => c.id === id);
+      if (found === undefined) throw new Error(`the suite holds no case ${id}`);
+      return found;
+    };
+    const respelled = (id: string, value: Json): HubCase => ({ ...byId(id), value });
+    const prefixList = respelled('uri-template-expansion.prefix-of-composite.1', {
+      template: '{v:1}',
+      variables: { v: ['alpha', 'beta'], x: 'x' },
+    });
+    const prefixMap = respelled('uri-template-expansion.prefix-of-composite.2', {
+      template: '{v:1}',
+      variables: { v: [['kkk', 'valuevalue']], x: 'x' },
+    });
+    // [what leaks, the case, the member that refuses, the string it leaks]
+    const leaks: readonly (readonly [string, HubCase, string, string])[] = [
+      ["an address's octets", byId('writing-options.ipv4.1'), 'write', '09ffffff'],
+      ["a network's address", byId('writing-options.cidr4-network.2'), 'write', '0a000001'],
+      ["a host name's unicode", byId('writing-options.host-name.7'), 'write', 'bücher.example'],
+      [
+        "a host name's ascii",
+        byId('writing-options.host-name.7'),
+        'write',
+        'xn--bcher-kva.example',
+      ],
+      ["a host and port's unicode", byId('writing-options.host-port.3'), 'write', 'bücher.example'],
+      [
+        "a host and port's ascii",
+        byId('writing-options.host-port.3'),
+        'write',
+        'xn--bcher-kva.example',
+      ],
+      ["a host and port's octets", byId('writing-options.host-port.15'), 'write', 'c0000201'],
+      [
+        'a template',
+        byId('uritemplate-test.negative.expansion.1'),
+        'expandUriTemplate',
+        '{keys:1}',
+      ],
+      [
+        "a variable's name",
+        byId('uritemplate-test.negative.expansion.1'),
+        'expandUriTemplate',
+        'keys',
+      ],
+      ['a list value', prefixList, 'expandUriTemplate', 'alpha'],
+      ["a map pair's name", prefixMap, 'expandUriTemplate', 'kkk'],
+      ["a map pair's value", prefixMap, 'expandUriTemplate', 'valuevalue'],
+      ["a write again's address", byId('address-options.ipv4.3'), 'write', '09ffffff'],
+      ["a write again's network", byId('cidr-options.v4.18'), 'write', '0a000000'],
+      ["a write again's unicode", byId('host-port-options.options.9'), 'write', 'bücher.example'],
+      [
+        "a write again's ascii",
+        byId('host-port-options.options.9'),
+        'write',
+        'xn--bcher-kva.example',
+      ],
+      ["a write again's octets", byId('host-port-options.options.71'), 'write', 'c0000201'],
+    ];
+    it.each(leaks)('faults %s', (_what, c, member, leaked) => {
+      if (HUB === undefined) return;
+      expect(judgeCase(HUB, c), c.id).toEqual([]);
+      const found = planted(c, member, (original) => (...args) => {
+        try {
+          return original(...args);
+        } catch (error) {
+          if (error instanceof Error) error.message = `${error.message} (${leaked})`;
+          throw error;
+        }
+      });
+      expect(
+        found.some((line) => line.includes('message holds a string of the value')),
+        `${c.id}: ${found.join('; ')}`,
+      ).toBe(true);
+    });
+  },
+);

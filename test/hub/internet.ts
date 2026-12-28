@@ -2022,17 +2022,16 @@ function stringsHeld(value: unknown, out: string[] = []): string[] {
 }
 
 /**
- * The strings of a case's value, or of the value its read accepts, that are text a caller gave,
- * which a write's refusal holds none of: an address's text, a network's address, an EUI's text,
- * a host name's ASCII and Unicode forms, a host and port's host in the same forms or its octets,
- * Punycode's text, and an expansion's template, the strings its variables hold and the
- * variables' names. The keys of the hub's records are its fixed names, and so is a host and
- * port's host's `kind`, `name`, `ipv4` or `ipv6`, which no caller writes and a refusal's fixed
- * words may hold: each is left out. A figure, a prefix length or a port, is no string.
+ * The strings of the value a write is of, as the hub writes it, that are text a caller gave, which
+ * the write's refusal holds none of: an address's text, a network's address, an EUI's text, a
+ * host name's ASCII and Unicode forms, a host and port's host in the same forms or its octets,
+ * Punycode's text, and an expansion's template, the strings its variables hold and the variables'
+ * names. The keys of the hub's records are its fixed names, and so is a host and port's host's
+ * `kind`, `name`, `ipv4` or `ipv6`, which no caller writes and a refusal's fixed words may hold:
+ * each is left out. A figure, a prefix length or a port, is no string.
  */
-export function valueTexts(c: HubCase): readonly string[] {
-  const value: unknown = c.value ?? c.accepted;
-  if (c.format === 'host-port' && typeof value === 'object' && value !== null) {
+export function valueTexts(c: HubCase, value: Json): readonly string[] {
+  if (c.format === 'host-port' && typeof value === 'object') {
     const host: unknown = Reflect.get(value, 'host');
     if (typeof host !== 'object' || host === null) return [];
     const given: unknown[] = Object.entries(host).flatMap(([key, one]: [string, unknown]) =>
@@ -2040,7 +2039,7 @@ export function valueTexts(c: HubCase): readonly string[] {
     );
     return stringsHeld(given);
   }
-  if (c.format === 'uri-template-expansion' && typeof value === 'object' && value !== null) {
+  if (c.format === 'uri-template-expansion' && typeof value === 'object') {
     // A variable's name is text the caller gave, though the hub writes it as a key.
     const variables: unknown = Reflect.get(value, 'variables');
     const names = typeof variables === 'object' && variables !== null ? Object.keys(variables) : [];
