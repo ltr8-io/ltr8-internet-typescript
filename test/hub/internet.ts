@@ -460,11 +460,12 @@ type Refusing = (...given: never[]) => CallerRefusal;
  *
  * - A read's refusal states what it is handed, `handed`, which the shared reader holds to the
  *   very text, the range and the format the read was given.
- * - A write's refusal states the format it is handed, which the reader holds the same way; and
- *   where it is handed a text, this holds the text to the text written, which the reader does
- *   not: a text's own, the write of the same value by `standard`, or, where that refuses it, the
- *   value's own text, which every value of this library is held as. One handed another answers a
- *   refusal no case states, which fails the case.
+ * - A write's refusal states the format it is handed, which the reader holds the same way; a
+ *   write of a text's states the text too, which the reader holds to the text `writeString` was
+ *   given. A write of a value's refusal is handed the value's text, which the reader does not
+ *   hold: this holds it to the write of the same value by `standard`, or, where that refuses it,
+ *   the value's own text, which every value of this library is held as. One handed another
+ *   answers a refusal no case states, which fails the case.
  *
  * Each member of the format records what it is given, for the text a write's refusal is held to,
  * and calls the library's own, which the library's format is handed as itself. {@link HANDING}
@@ -484,7 +485,6 @@ function callerMade(
   // The library hands its own format, which the reader knows as the format made here.
   const asMade = (format: unknown): unknown => (format === made.library ? made.format : format);
   const written = (): string | undefined => {
-    if (made.member === 'writeString') return made.args?.[0] as string;
     const member: unknown = Reflect.get(standard, made.member ?? '');
     if (typeof member !== 'function') return undefined;
     try {
@@ -526,6 +526,10 @@ function callerMade(
           // Another text than any written: the very text, a space after it.
           const t = wrongly === 'another written text' ? `${String(text)} ` : text;
           const m = asMade(wrongly === 'another format' ? standard : format);
+          if (made.member === 'writeString') {
+            const { refusal } = answer(...([t, m, ...rest] as never[]));
+            return new CallerRefusal({ ...refusal, handed: { ...refusal.handed, text: t } });
+          }
           const want = written();
           if (typeof t !== 'string' || (want !== undefined && t !== want)) {
             return writeSyntax(m, 'the refusal was handed another text', undefined);
@@ -561,6 +565,11 @@ interface Classes {
   readonly constraint?: ErrorClass;
   readonly unwritable?: ErrorClass;
   readonly limit?: ErrorClass;
+  /**
+   * The class of the library's own refusal an error of the format holds as its `cause`: a
+   * network's `ADDRESS` the address's, a mailbox's `DOMAIN` and a host and port's host the host's.
+   */
+  readonly cause?: ErrorClass;
 }
 
 /**
@@ -578,7 +587,17 @@ function refusalOf(classes: Classes): (thrown: unknown) => PortRefusal | undefin
   return (thrown) => {
     if (thrown instanceof CallerRefusal) return thrown.refusal;
     const kind = kinds.find(([, of]) => of !== undefined && thrown instanceof of)?.[0];
-    if (kind === undefined) return undefined;
+    if (kind === undefined) {
+      // A cause, the library's own refusal, which the reader holds as it holds the error. Its
+      // name is of its class, so that one thrown in place of the format's own fails its case.
+      if (classes.cause === undefined || !(thrown instanceof classes.cause)) return undefined;
+      const cause = thrown as Error & { readonly reason?: string };
+      return {
+        kind: 'syntax',
+        name: `${cause.name} ${cause.reason ?? ''}`,
+        ...refusalFigures(thrown),
+      };
+    }
     const held = thrown as {
       readonly reason?: string;
       readonly constraint?: string;
@@ -1027,7 +1046,7 @@ function plainNetwork(family: Family, functions: Record<string, unknown>): Forma
         },
       },
     ],
-    refusal: refusalOf({ syntax: CidrSyntaxError }),
+    refusal: refusalOf({ syntax: CidrSyntaxError, cause: InternetAddressSyntaxError }),
     value: (fields) => networkOf(family, fieldsOf(fields)),
     valueFields: (held) => networkFields(family, held),
     around: AROUND,
@@ -1073,6 +1092,7 @@ function network(
       syntax: CidrSyntaxError,
       constraint: CidrConstraintError,
       unwritable: InternetTextError,
+      cause: InternetAddressSyntaxError,
     }),
     value: (fields) => networkOf(family, fieldsOf(fields)),
     valueFields: (held) => networkFields(family, held),
@@ -1338,6 +1358,7 @@ const HOST_PORT: FormatAdapter = {
     syntax: HostPortSyntaxError,
     constraint: HostPortConstraintError,
     unwritable: InternetTextError,
+    cause: HostSyntaxError,
   }),
   value: (fields) => {
     const held = fieldsOf(fields);
@@ -1419,7 +1440,11 @@ const MAILBOX: FormatAdapter = {
   })),
   writes: writes(),
   writeText: WRITE_TEXT,
-  refusal: refusalOf({ syntax: MailboxSyntaxError, constraint: MailboxConstraintError }),
+  refusal: refusalOf({
+    syntax: MailboxSyntaxError,
+    constraint: MailboxConstraintError,
+    cause: HostSyntaxError,
+  }),
   value: textValue(WIDEST_MAILBOX),
   valueFields: (held) => mailboxFields(held as Mailbox),
   around: AROUND,
@@ -1825,10 +1850,10 @@ const DECLARED = {
 const ASKED: Readonly<Record<string, number>> = {
   decodePunycode: 162,
   'decodePunycode(string)': 162,
-  encodePunycode: 292,
-  expandUriTemplate: 1334,
+  encodePunycode: 146,
+  expandUriTemplate: 667,
   hostKind: 3145,
-  hostNameAscii: 11938,
+  hostNameAscii: 11934,
   hostPort: 65,
   hostPortFormat: 12,
   hostPortHost: 2137,
@@ -1838,20 +1863,20 @@ const ASKED: Readonly<Record<string, number>> = {
   ipv4AddressFromBytes: 467,
   ipv4AddressOptionViolations: 364,
   ipv4AddressToBytes: 1988,
-  ipv4Network: 138,
+  ipv4Network: 69,
   ipv4NetworkFormat: 32,
   ipv4NetworkOptionViolations: 118,
   ipv6AddressFormat: 12,
   ipv6AddressFromBytes: 364,
   ipv6AddressOptionViolations: 378,
   ipv6AddressToBytes: 2738,
-  ipv6Network: 58,
+  ipv6Network: 29,
   ipv6NetworkFormat: 24,
   ipv6NetworkOptionViolations: 69,
   iriComponents: 9179,
   iriFormat: 32,
   iriOptionViolations: 1491,
-  isIdnHostName: 5464,
+  isIdnHostName: 5460,
   isRelativeIri: 9179,
   'isValid(a range of a string)': 15964,
   'isValid(string)': 15964,
@@ -1921,8 +1946,8 @@ export const PIN = '99f10ce3ac7bdf94b97640c8f8b66fa9241b2658';
 /**
  * The own fields of the library's refusals beside `message` and `stack`, each with what it holds.
  * `idnaViolation`, of a host name refused for `CHARACTER_NOT_PERMITTED` or `BIDI_RULE`, is a
- * frozen record of the IDNA2008 rule broken, its index and fixed words; it is listed as words
- * until the reader holds a record.
+ * frozen record of the IDNA2008 rule broken, one of the library's `IdnaRule` names, its index and
+ * fixed words. A `cause` is the library's own refusal, which the reader holds in turn.
  */
 const REFUSAL_FIELDS = {
   name: 'name',
@@ -1933,7 +1958,49 @@ const REFUSAL_FIELDS = {
   count: 'figure',
   bound: 'bound',
   detail: 'words',
-  idnaViolation: 'words',
+  idnaViolation: {
+    record: {
+      rule: {
+        names: [
+          'DISALLOWED_CHARACTER',
+          'UNASSIGNED_CHARACTER',
+          'CHARACTER_OUT_OF_CONTEXT',
+          'BIDI_RULE_1',
+          'BIDI_RULE_2',
+          'BIDI_RULE_3',
+          'BIDI_RULE_4',
+          'BIDI_RULE_5',
+          'BIDI_RULE_6',
+        ],
+      },
+      index: 'figure',
+      message: 'words',
+    },
+  },
+} as const;
+
+/**
+ * What the README's listing gives a format that no case of it states, with why. A host reads every
+ * host name, and refuses one for its reason, which the suite states of the host name alone. The
+ * README gives `uri-reference` and `iri-reference` one table of reasons, of which each grammar
+ * gives some alone: a character beyond ASCII is `NON_ASCII` under the URI grammar, and
+ * `PRIVATE_USE` or `NOT_UCSCHAR` under the IRI grammar only.
+ */
+const HOST_NAME_ALONE = 'a host name refused so, stated of host-name and of no host';
+const UNCASED = {
+  host: {
+    BIDI_RULE: HOST_NAME_ALONE,
+    LEADING_COMBINING_MARK: HOST_NAME_ALONE,
+    NAME_TOO_LONG: HOST_NAME_ALONE,
+    NOT_AN_A_LABEL: HOST_NAME_ALONE,
+  },
+  'uri-reference': {
+    NOT_UCSCHAR: 'of the IRI grammar alone: the URI grammar refuses the character as NON_ASCII',
+    PRIVATE_USE: 'of the IRI grammar alone: the URI grammar refuses the character as NON_ASCII',
+  },
+  'iri-reference': {
+    NON_ASCII: 'of the URI grammar alone: the IRI grammar reads a ucschar and judges the rest',
+  },
 } as const;
 
 /**
@@ -2040,6 +2107,7 @@ function internetFormats(punycodeFunctions: object): Adapter {
     // its detail, in fixed words.
     refusalFields: REFUSAL_FIELDS,
     untabled: UNTABLED,
+    uncased: UNCASED,
     // Punycode of more than 256 code points, read: the one limit, and its bound.
     limitBounds: (format, limit) => (format === 'punycode' && limit === 'TOO_LONG' ? [256] : []),
   };

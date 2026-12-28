@@ -311,6 +311,9 @@ Each is easy to break silently; the test that holds it is named.
 - **An index is in UTF-16 units, and a refusal that names no position has no `index` field at all**
   (`refusal.test.ts`).
 - **Punycode's refusal as data is the one the error carries** (`idna.test.ts`).
+- **A host's syntax error holds its IDNA violation frozen**, however the error is made: by a host
+  name's or a host's read or write, or as the cause of a host and port's or a mailbox's
+  (`host.test.ts`).
 - **A refusal holds nothing of the input**, by the owner's ruling (ltr8-io/ltr8-internet#49), so
   that it is safe to log: its message, every field, a `detail` and an IDNA violation's `message`
   among them, and every cause hold no character of the text, quoted, named `U+XXXX` or otherwise,
@@ -327,6 +330,7 @@ Each is easy to break silently; the test that holds it is named.
   asked of `punycodeWriteRefusal`, which `src/punycode.ts` gives and the package does not export.
   The package's functions the adapter calls itself, to make a case's value or to state one read, go
   through the shared reader's `recorded`, each with its figure, and the reader holds every export
-  asked or set aside by name with why (`EXPORTS` in `test/hub/internet.ts`). A failing case is a
-  defect of the library or of the case, and either is an issue at the hub: neither the reader nor
+  asked or set aside by name with why (`EXPORTS` in `test/hub/internet.ts`). A reason the README's
+  listing gives a format that no case of it states is named with why (`UNCASED`). A failing case is
+  a defect of the library or of the case, and either is an issue at the hub: neither the reader nor
   the case is bent to pass.

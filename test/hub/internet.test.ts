@@ -502,9 +502,9 @@ describe("the adapter's Punycode", () => {
 
 /**
  * The shared reader holds, through `heldLength`, the standard format to the default of a row of no
- * option and a format made at the ceiling to the ceiling. This holds what it does not: a row given
- * `with` an option, as `mailbox`'s; a format past its ceiling refused as options; every format
- * whose options hold a maximum length of a row; and each EUI format's width.
+ * option, a format made at the ceiling to the ceiling, and one past it refused as options. This
+ * holds what it does not: a row given `with` an option, as `mailbox`'s, past its ceiling too; every
+ * format whose options hold a maximum length of a row; and each EUI format's width.
  */
 describe.skipIf(HUB === undefined)("the README's defaults and ceilings of max_length", () => {
   it('are held where a row is given an option, past each ceiling, and of each format', () => {
@@ -520,6 +520,8 @@ describe.skipIf(HUB === undefined)("the README's defaults and ceilings of max_le
         listed.push(name);
         expect(held(fa.make(given, false)), name).toBe(row.default);
         expect(held(fa.make({ ...given, max_length: row.ceiling }, false)), name).toBe(row.ceiling);
+        // The reader holds a row of no option past its ceiling; this, one given `with` one.
+        if (row.with.length === 0) continue;
         let thrown: unknown;
         try {
           fa.make({ ...given, max_length: row.ceiling + 1 }, false);
@@ -527,7 +529,7 @@ describe.skipIf(HUB === undefined)("the README's defaults and ceilings of max_le
           thrown = e;
         }
         expect(Object.getPrototypeOf(thrown), `${name} past its ceiling`).toBe(
-          fa.optionsRefusal.prototype,
+          fa.optionsRefusal?.prototype,
         );
       }
     }
