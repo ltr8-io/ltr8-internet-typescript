@@ -1,17 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
-  hostKind,
-  hostNameAscii,
   HostSyntaxError,
-  isIdnHostName,
-  isValidHost,
-  isValidHostName,
-  parseHost,
-  parseHostName,
-  tryParseHost,
-  tryParseHostName,
   type HostSyntaxReason,
   type IdnaRule,
+  STANDARD_HOST_FORMAT,
+  STANDARD_HOST_NAME_FORMAT,
+  hostKind,
+  hostNameAscii,
+  isIdnHostName,
 } from '../src/index.js';
 
 const BUCHER = 'bücher.example';
@@ -30,21 +26,21 @@ function refusal(parse: () => unknown): HostSyntaxError {
 }
 
 function refused(text: string): string {
-  return refusal(() => parseHostName(text)).detail;
+  return refusal(() => STANDARD_HOST_NAME_FORMAT.read(text)).detail;
 }
 
 describe('a host name (RFC 1123 and IDNA2008)', () => {
   it('an LDH name is itself, in lower case', () => {
-    const name = parseHostName('Api.Example.COM');
+    const name = STANDARD_HOST_NAME_FORMAT.read('Api.Example.COM');
     expect(name).toBe('api.example.com');
     expect(hostNameAscii(name)).toBe('api.example.com');
     expect(isIdnHostName(name)).toBe(false);
-    expect(parseHostName('api.example.com')).toBe(name);
+    expect(STANDARD_HOST_NAME_FORMAT.read('api.example.com')).toBe(name);
   });
 
   it('a U-label and its A-label are one name', () => {
-    const unicode = parseHostName(BUCHER);
-    const ascii = parseHostName('xn--bcher-kva.example');
+    const unicode = STANDARD_HOST_NAME_FORMAT.read(BUCHER);
+    const ascii = STANDARD_HOST_NAME_FORMAT.read('xn--bcher-kva.example');
     expect(ascii).toBe(unicode);
     expect(ascii).toBe(BUCHER);
     expect(hostNameAscii(unicode)).toBe('xn--bcher-kva.example');
@@ -53,17 +49,17 @@ describe('a host name (RFC 1123 and IDNA2008)', () => {
   });
 
   it('an A-label folds ASCII case', () => {
-    expect(parseHostName('XN--BCHER-KVA.Example')).toBe(BUCHER);
+    expect(STANDARD_HOST_NAME_FORMAT.read('XN--BCHER-KVA.Example')).toBe(BUCHER);
   });
 
   it('reads a Thai name, which is its own A-label form read back', () => {
-    const thai = parseHostName('ตัวอย่าง.ไทย');
+    const thai = STANDARD_HOST_NAME_FORMAT.read('ตัวอย่าง.ไทย');
     expect(hostNameAscii(thai).startsWith('xn--')).toBe(true);
-    expect(parseHostName(hostNameAscii(thai))).toBe(thai);
+    expect(STANDARD_HOST_NAME_FORMAT.read(hostNameAscii(thai))).toBe(thai);
   });
 
   it('an Arabic name meets the Bidi rule', () => {
-    expect(isIdnHostName(parseHostName(`${ARABIC}.example`))).toBe(true);
+    expect(isIdnHostName(STANDARD_HOST_NAME_FORMAT.read(`${ARABIC}.example`))).toBe(true);
     expect(refused(`1abc.${ARABIC}`)).toBe(
       'holds right-to-left text, and its label at index 0 breaks the Bidi rule: its first ' +
         'character is neither left-to-right nor right-to-left, which a label of a name holding ' +
@@ -121,9 +117,9 @@ describe('a host name (RFC 1123 and IDNA2008)', () => {
     expect(refused(`${'a'.repeat(64)}.example`)).toBe(
       'has a label at index 0 that is 64 octets as an A-label, and a label is at most 63 octets',
     );
-    expect(isValidHostName(`${'a'.repeat(63)}.example`)).toBe(true);
+    expect(STANDARD_HOST_NAME_FORMAT.isValid(`${'a'.repeat(63)}.example`)).toBe(true);
     const long = `${`${'a'.repeat(63)}.`.repeat(3)}${'a'.repeat(61)}`;
-    expect(hostNameAscii(parseHostName(long))).toHaveLength(253);
+    expect(hostNameAscii(STANDARD_HOST_NAME_FORMAT.read(long))).toHaveLength(253);
     expect(refused(`${long}a`)).toBe('is 254 octets as A-labels, and a host name is at most 253');
   });
 
@@ -139,7 +135,7 @@ describe('a host name (RFC 1123 and IDNA2008)', () => {
   });
 
   it('contextual characters follow their rules', () => {
-    expect(isValidHostName(`क्${ZWJ}ष.example`)).toBe(true);
+    expect(STANDARD_HOST_NAME_FORMAT.isValid(`क्${ZWJ}ष.example`)).toBe(true);
     expect(refused(`a${ZWJ}b.example`)).toBe(
       'has a label at index 0 that holds at index 1 of the U-label a character where RFC ' +
         "5892's contextual rule for it does not hold",
@@ -147,51 +143,57 @@ describe('a host name (RFC 1123 and IDNA2008)', () => {
   });
 
   it('a digit may lead any label but the last', () => {
-    expect(parseHostName('3com.example')).toBe('3com.example');
-    expect(parseHostName('localhost')).toBe('localhost');
-    expect(parseHostName('a.example')).not.toBe(parseHostName('b.example'));
+    expect(STANDARD_HOST_NAME_FORMAT.read('3com.example')).toBe('3com.example');
+    expect(STANDARD_HOST_NAME_FORMAT.read('localhost')).toBe('localhost');
+    expect(STANDARD_HOST_NAME_FORMAT.read('a.example')).not.toBe(
+      STANDARD_HOST_NAME_FORMAT.read('b.example'),
+    );
   });
 
   it('the forms that do not throw agree with parse', () => {
-    expect(tryParseHostName('Example.COM')).toBe('example.com');
-    expect(tryParseHostName('example.com.')).toBeUndefined();
-    expect(isValidHostName('example.com.')).toBe(false);
-    expect(() => parseHostName(null as unknown as string)).toThrow(TypeError);
-    expect(tryParseHostName(null as unknown as string)).toBeUndefined();
-    expect(isValidHostName(undefined as unknown as string)).toBe(false);
+    expect(STANDARD_HOST_NAME_FORMAT.tryRead('Example.COM')).toBe('example.com');
+    expect(STANDARD_HOST_NAME_FORMAT.tryRead('example.com.')).toBeUndefined();
+    expect(STANDARD_HOST_NAME_FORMAT.isValid('example.com.')).toBe(false);
+    expect(() => STANDARD_HOST_NAME_FORMAT.read(null as unknown as string)).toThrow(TypeError);
+    expect(STANDARD_HOST_NAME_FORMAT.tryRead(null as unknown as string)).toBeUndefined();
+    expect(STANDARD_HOST_NAME_FORMAT.isValid(undefined as unknown as string)).toBe(false);
   });
 });
 
 describe('a host', () => {
   it('is one of three members', () => {
-    expect(hostKind(parseHost('localhost'))).toBe('HOST_NAME');
-    expect(parseHost('127.0.0.1')).toBe('127.0.0.1');
-    expect(hostKind(parseHost('127.0.0.1'))).toBe('IPV4');
-    expect(parseHost('::1')).toBe('::1');
-    expect(hostKind(parseHost('::1'))).toBe('IPV6');
+    expect(hostKind(STANDARD_HOST_FORMAT.read('localhost'))).toBe('HOST_NAME');
+    expect(STANDARD_HOST_FORMAT.read('127.0.0.1')).toBe('127.0.0.1');
+    expect(hostKind(STANDARD_HOST_FORMAT.read('127.0.0.1'))).toBe('IPV4');
+    expect(STANDARD_HOST_FORMAT.read('::1')).toBe('::1');
+    expect(hostKind(STANDARD_HOST_FORMAT.read('::1'))).toBe('IPV6');
   });
 
   it('an IPv6 address compares by its octets', () => {
-    expect(parseHost('0:0:0:0:0:0:0:1')).toBe(parseHost('::1'));
-    expect(parseHost('0:0:0:0:0:0:0:1')).toBe('::1');
+    expect(STANDARD_HOST_FORMAT.read('0:0:0:0:0:0:0:1')).toBe(STANDARD_HOST_FORMAT.read('::1'));
+    expect(STANDARD_HOST_FORMAT.read('0:0:0:0:0:0:0:1')).toBe('::1');
   });
 
   it('brackets are a second spelling, written back bare', () => {
-    expect(parseHost('[::1]')).toBe(parseHost('::1'));
-    expect(parseHost('[::1]')).toBe('::1');
+    expect(STANDARD_HOST_FORMAT.read('[::1]')).toBe(STANDARD_HOST_FORMAT.read('::1'));
+    expect(STANDARD_HOST_FORMAT.read('[::1]')).toBe('::1');
   });
 
   it('the families never meet', () => {
-    expect(parseHost('::ffff:127.0.0.1')).not.toBe(parseHost('127.0.0.1'));
-    expect(parseHost('127.0.0.1')).not.toBe(parseHost('localhost'));
+    expect(STANDARD_HOST_FORMAT.read('::ffff:127.0.0.1')).not.toBe(
+      STANDARD_HOST_FORMAT.read('127.0.0.1'),
+    );
+    expect(STANDARD_HOST_FORMAT.read('127.0.0.1')).not.toBe(STANDARD_HOST_FORMAT.read('localhost'));
   });
 
   it('a name compares by name', () => {
-    expect(parseHost(BUCHER)).toBe(parseHost('xn--bcher-kva.example'));
+    expect(STANDARD_HOST_FORMAT.read(BUCHER)).toBe(
+      STANDARD_HOST_FORMAT.read('xn--bcher-kva.example'),
+    );
   });
 
   it('says why a text is none of the three', () => {
-    const detail = (text: string): string => refusal(() => parseHost(text)).detail;
+    const detail = (text: string): string => refusal(() => STANDARD_HOST_FORMAT.read(text)).detail;
     const zone = 'carries a zone identifier, which is local to one machine and not part of a host';
     const ipv6 = "is not an IPv6 address, and a host holding ':' or '[' must be one";
     expect(detail('fe80::1%eth0')).toBe(zone);
@@ -207,13 +209,13 @@ describe('a host', () => {
   });
 
   it('the forms that do not throw agree with parse', () => {
-    expect(tryParseHost('[::1]')).toBe('::1');
-    expect(tryParseHost('[::1')).toBeUndefined();
-    expect(isValidHost('256.0.0.1')).toBe(false);
-    expect(isValidHost('Example.COM')).toBe(true);
-    expect(() => parseHost(7 as unknown as string)).toThrow(TypeError);
-    expect(tryParseHost(7 as unknown as string)).toBeUndefined();
-    expect(isValidHost(null as unknown as string)).toBe(false);
+    expect(STANDARD_HOST_FORMAT.tryRead('[::1]')).toBe('::1');
+    expect(STANDARD_HOST_FORMAT.tryRead('[::1')).toBeUndefined();
+    expect(STANDARD_HOST_FORMAT.isValid('256.0.0.1')).toBe(false);
+    expect(STANDARD_HOST_FORMAT.isValid('Example.COM')).toBe(true);
+    expect(() => STANDARD_HOST_FORMAT.read(7 as unknown as string)).toThrow(TypeError);
+    expect(STANDARD_HOST_FORMAT.tryRead(7 as unknown as string)).toBeUndefined();
+    expect(STANDARD_HOST_FORMAT.isValid(null as unknown as string)).toBe(false);
   });
 });
 
@@ -274,7 +276,9 @@ describe('a host refusal', () => {
 
   it.each(cases)('as a $form, $text is refused as $reason at $index', (refused) => {
     const { form, text, reason, index, rule } = refused;
-    const thrown = refusal(() => (form === 'host' ? parseHost(text) : parseHostName(text)));
+    const thrown = refusal(() =>
+      form === 'host' ? STANDARD_HOST_FORMAT.read(text) : STANDARD_HOST_NAME_FORMAT.read(text),
+    );
     expect([thrown.reason, thrown.index, thrown.idnaViolation?.rule]).toEqual([
       reason,
       index,
@@ -284,8 +288,16 @@ describe('a host refusal', () => {
     expect('index' in thrown).toBe(index !== undefined);
     expect('idnaViolation' in thrown).toBe(rule !== undefined);
     expect(thrown).toBeInstanceOf(SyntaxError);
-    expect(form === 'host' ? isValidHost(text) : isValidHostName(text)).toBe(false);
-    expect(form === 'host' ? tryParseHost(text) : tryParseHostName(text)).toBeUndefined();
+    expect(
+      form === 'host'
+        ? STANDARD_HOST_FORMAT.isValid(text)
+        : STANDARD_HOST_NAME_FORMAT.isValid(text),
+    ).toBe(false);
+    expect(
+      form === 'host'
+        ? STANDARD_HOST_FORMAT.tryRead(text)
+        : STANDARD_HOST_NAME_FORMAT.tryRead(text),
+    ).toBeUndefined();
   });
 
   it('every reason is reached', () => {
@@ -315,13 +327,13 @@ describe('a host refusal', () => {
   it('a host refuses as a host name does', () => {
     for (const [form, text, reason] of refusals) {
       if (form === 'name' && !text.includes(':') && !/^[0-9.]+$/u.test(text)) {
-        expect(refusal(() => parseHost(text)).reason, text).toBe(reason);
+        expect(refusal(() => STANDARD_HOST_FORMAT.read(text)).reason, text).toBe(reason);
       }
     }
   });
 
   it('the IDNA violation indexes the U-label', () => {
-    const violation = refusal(() => parseHostName('x.xn--wca')).idnaViolation;
+    const violation = refusal(() => STANDARD_HOST_NAME_FORMAT.read('x.xn--wca')).idnaViolation;
     expect(violation).toEqual({
       rule: 'DISALLOWED_CHARACTER',
       index: 0,
@@ -331,9 +343,9 @@ describe('a host refusal', () => {
 
   it('an index counts UTF-16 units', () => {
     // The label after a supplementary character begins at unit 3, code point 2.
-    const thrown = refusal(() => parseHostName('\u{1F600}.a_b'));
+    const thrown = refusal(() => STANDARD_HOST_NAME_FORMAT.read('\u{1F600}.a_b'));
     expect([thrown.reason, thrown.index]).toEqual(['CHARACTER_NOT_PERMITTED', 0]);
-    const later = refusal(() => parseHostName('\u{20000}.a_b'));
+    const later = refusal(() => STANDARD_HOST_NAME_FORMAT.read('\u{20000}.a_b'));
     expect([later.reason, later.index]).toEqual(['LABEL_CHARACTER', 4]);
   });
 });

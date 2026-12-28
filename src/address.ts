@@ -9,12 +9,9 @@
  */
 
 import { familyOctets, scanAddress } from './addressGrammar.js';
-import {
-  InternetAddressSyntaxError,
-  type AddressFamily,
-  type InternetAddressSyntaxRefusal,
-} from './errors.js';
+import type { AddressFamily, InternetAddressSyntaxRefusal } from './errors.js';
 import { requireString } from './text.js';
+import { octetsSnapshot } from './octets.js';
 
 declare const ipv4Brand: unique symbol;
 declare const ipv6Brand: unique symbol;
@@ -25,9 +22,9 @@ declare const ipv6Brand: unique symbol;
  *
  * It is a string, so it is immutable, two are the same address exactly when they are `===`, it is
  * a key of a `Map` and a member of a `Set` as it stands, and it is written wherever text is. Each
- * address has one such text. Only {@link parseIpv4Address}, {@link tryParseIpv4Address},
- * {@link ipv4AddressFromBytes} and a configured parser make one, and the type says so: a string
- * that came from none of them is not assignable to it.
+ * address has one such text. Only an address format, {@link ipv4AddressFromBytes} and the
+ * other functions that answer one make one, and the type says so: a string that came from none
+ * of them is not assignable to it.
  */
 export type Ipv4Address = string & { readonly [ipv4Brand]: true };
 
@@ -40,8 +37,8 @@ export type Ipv4Address = string & { readonly [ipv4Brand]: true };
  * It is a string, so it is immutable, two are the same address exactly when they are `===`, and
  * it is a key of a `Map` as it stands: each 128 bits has one such text, so every spelling of an
  * address reads to one value. An IPv4 address and the IPv6 address that maps it are two values.
- * Only {@link parseIpv6Address}, {@link tryParseIpv6Address}, {@link ipv6AddressFromBytes} and a
- * configured parser make one.
+ * Only an address format, {@link ipv6AddressFromBytes} and the other functions that answer one
+ * make one.
  */
 export type Ipv6Address = string & { readonly [ipv6Brand]: true };
 
@@ -137,35 +134,9 @@ export function addressOctets(family: AddressFamily, address: string): Uint8Arra
   return read;
 }
 
-function parse(family: AddressFamily, text: string): InternetAddress {
-  const read = readAddress(family, text);
-  if (!(read instanceof Uint8Array)) {
-    throw new InternetAddressSyntaxError(family, read.reason, read.index);
-  }
-  return addressText(family, read);
-}
-
-function tryParse(family: AddressFamily, text: string): InternetAddress | undefined {
-  if (typeof text !== 'string') return undefined;
-  const read = readAddress(family, text);
-  return read instanceof Uint8Array ? addressText(family, read) : undefined;
-}
-
-function isValid(family: AddressFamily, text: string): boolean {
-  return (
-    typeof text === 'string' && scanAddress(family, text, 0, text.length, undefined) === undefined
-  );
-}
-
-/** The scan's refusal of `text` as an address of `family`, frozen, with no octets written. */
-function refusal(family: AddressFamily, text: string): InternetAddressSyntaxRefusal | undefined {
-  requireString(text);
-  const refused = scanAddress(family, text, 0, text.length, undefined);
-  return refused === undefined ? undefined : Object.freeze(refused);
-}
-
-function fromBytes(family: AddressFamily, octets: Uint8Array): InternetAddress {
-  if (!(octets instanceof Uint8Array)) {
+function fromBytes(family: AddressFamily, given: Uint8Array): InternetAddress {
+  const octets = octetsSnapshot(given);
+  if (octets === undefined) {
     throw new TypeError('octets must be a Uint8Array');
   }
   const expected = familyOctets(family);
@@ -173,41 +144,6 @@ function fromBytes(family: AddressFamily, octets: Uint8Array): InternetAddress {
     throw new RangeError(`expected ${String(expected)} octets, found ${String(octets.length)}`);
   }
   return addressText(family, octets);
-}
-
-/**
- * Reads an IPv4 address from its text: RFC 3986's `IPv4address`, four decimal octets of 0 to 255
- * separated by single dots, none with a leading zero. Nothing else is accepted: no short form, no
- * bare integer, no octal or hexadecimal octet, no space before or after, and no digit of another
- * script.
- *
- * @returns the address, which is the text as given, the form having one spelling of each address
- * @throws InternetAddressSyntaxError if the text is not in that form
- * @throws TypeError if `text` is not a string
- */
-export function parseIpv4Address(text: string): Ipv4Address {
-  return parse('IPV4', text) as Ipv4Address;
-}
-
-/** The address `text` names as {@link parseIpv4Address} reads it, or `undefined`; throws nothing. */
-export function tryParseIpv4Address(text: string): Ipv4Address | undefined {
-  return tryParse('IPV4', text) as Ipv4Address | undefined;
-}
-
-/** Whether {@link parseIpv4Address} would return an address; throws nothing. */
-export function isValidIpv4Address(text: string): boolean {
-  return isValid('IPV4', text);
-}
-
-/**
- * Why and where {@link parseIpv4Address} would refuse `text`, as data and without an error made,
- * or `undefined` where it would return an address. The answer is frozen, and is what the
- * `InternetAddressSyntaxError` of {@link parseIpv4Address} states: the same reason and index.
- *
- * @throws TypeError if `text` is not a string
- */
-export function ipv4AddressRefusal(text: string): InternetAddressSyntaxRefusal | undefined {
-  return refusal('IPV4', text);
 }
 
 /**
@@ -224,42 +160,6 @@ export function ipv4AddressFromBytes(octets: Uint8Array): Ipv4Address {
 /** The four octets of an address, in a new array the caller may change. */
 export function ipv4AddressToBytes(address: Ipv4Address): Uint8Array<ArrayBuffer> {
   return addressOctets('IPV4', address);
-}
-
-/**
- * Reads an IPv6 address from its text: one of RFC 4291 section 2.2's forms, eight groups of one
- * to four hexadecimal digits in either case separated by colons, at most one `::` standing for
- * one or more groups of zeros, and the last two groups optionally written as a dotted quad held
- * to {@link parseIpv4Address}'s grammar. A zone identifier (`fe80::1%eth0`) and brackets are
- * refused.
- *
- * @returns the address, which is its text in RFC 5952's form whatever spelling was read
- * @throws InternetAddressSyntaxError if the text is not in one of those forms
- * @throws TypeError if `text` is not a string
- */
-export function parseIpv6Address(text: string): Ipv6Address {
-  return parse('IPV6', text) as Ipv6Address;
-}
-
-/** The address `text` names as {@link parseIpv6Address} reads it, or `undefined`; throws nothing. */
-export function tryParseIpv6Address(text: string): Ipv6Address | undefined {
-  return tryParse('IPV6', text) as Ipv6Address | undefined;
-}
-
-/** Whether {@link parseIpv6Address} would return an address; throws nothing. */
-export function isValidIpv6Address(text: string): boolean {
-  return isValid('IPV6', text);
-}
-
-/**
- * Why and where {@link parseIpv6Address} would refuse `text`, as data and without an error made,
- * or `undefined` where it would return an address. The answer is frozen, and is what the
- * `InternetAddressSyntaxError` of {@link parseIpv6Address} states: the same reason and index.
- *
- * @throws TypeError if `text` is not a string
- */
-export function ipv6AddressRefusal(text: string): InternetAddressSyntaxRefusal | undefined {
-  return refusal('IPV6', text);
 }
 
 /**

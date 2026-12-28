@@ -1,22 +1,19 @@
 import { runInNewContext } from 'node:vm';
 import { describe, expect, it } from 'vitest';
 import {
-  expandUriTemplate,
   IriSyntaxError,
-  isValidUriTemplate,
-  parseUriTemplate,
-  tryParseUriTemplate,
+  STANDARD_URI_TEMPLATE_FORMAT,
+  type UriTemplate,
   UriTemplateConstraintError,
   UriTemplateExpansionError,
-  uriTemplateOptionViolations,
-  uriTemplateParser,
-  uriTemplateRefusal,
   UriTemplateSyntaxError,
-  uriParser,
-  type UriTemplate,
   type UriTemplateSyntaxReason,
   type UriTemplateValue,
+  expandUriTemplate,
+  uriTemplateFormat,
+  uriTemplateOptionViolations,
 } from '../src/index.js';
+import { refusalOf, thrownOf, uriFormat } from './support.js';
 
 /** RFC 6570 section 3.2's variables. */
 const VARIABLES = new Map<string, UriTemplateValue>([
@@ -53,15 +50,18 @@ const VARIABLES = new Map<string, UriTemplateValue>([
 ]);
 
 function expand(text: string, variables = VARIABLES): string {
-  return expandUriTemplate(parseUriTemplate(text), variables);
+  return expandUriTemplate(STANDARD_URI_TEMPLATE_FORMAT.read(text), variables);
 }
 
 function refused(text: string): { reason: UriTemplateSyntaxReason; index: number } {
   try {
-    parseUriTemplate(text);
+    STANDARD_URI_TEMPLATE_FORMAT.read(text);
   } catch (error) {
     if (!(error instanceof UriTemplateSyntaxError)) throw error;
-    expect(uriTemplateRefusal(text)).toEqual({ reason: error.reason, index: error.index });
+    expect(refusalOf(STANDARD_URI_TEMPLATE_FORMAT, text)).toEqual({
+      reason: error.reason,
+      index: error.index,
+    });
     return { reason: error.reason, index: error.index };
   }
   throw new Error(`accepted: ${text}`);
@@ -69,27 +69,27 @@ function refused(text: string): { reason: UriTemplateSyntaxReason; index: number
 
 describe('a URI Template (RFC 6570) read', () => {
   it('is its text, its level and its variables in order of first use', () => {
-    const template = parseUriTemplate('/a/{b}{?c,b}{&d*}');
+    const template = STANDARD_URI_TEMPLATE_FORMAT.read('/a/{b}{?c,b}{&d*}');
     expect(template).toEqual({ text: '/a/{b}{?c,b}{&d*}', level: 4, variables: ['b', 'c', 'd'] });
     expect(Object.isFrozen(template)).toBe(true);
     expect(Object.isFrozen(template.variables)).toBe(true);
   });
 
   it('is of the lowest level of section 1.2 that holds it', () => {
-    expect(parseUriTemplate('').level).toBe(1);
-    expect(parseUriTemplate('/static').level).toBe(1);
-    expect(parseUriTemplate('{var}').level).toBe(1);
-    expect(parseUriTemplate('{+var}').level).toBe(2);
-    expect(parseUriTemplate('{#var}').level).toBe(2);
-    expect(parseUriTemplate('{x,y}').level).toBe(3);
-    expect(parseUriTemplate('{.var}').level).toBe(3);
-    expect(parseUriTemplate('{?var}').level).toBe(3);
-    expect(parseUriTemplate('{var:3}').level).toBe(4);
-    expect(parseUriTemplate('{list*}').level).toBe(4);
+    expect(STANDARD_URI_TEMPLATE_FORMAT.read('').level).toBe(1);
+    expect(STANDARD_URI_TEMPLATE_FORMAT.read('/static').level).toBe(1);
+    expect(STANDARD_URI_TEMPLATE_FORMAT.read('{var}').level).toBe(1);
+    expect(STANDARD_URI_TEMPLATE_FORMAT.read('{+var}').level).toBe(2);
+    expect(STANDARD_URI_TEMPLATE_FORMAT.read('{#var}').level).toBe(2);
+    expect(STANDARD_URI_TEMPLATE_FORMAT.read('{x,y}').level).toBe(3);
+    expect(STANDARD_URI_TEMPLATE_FORMAT.read('{.var}').level).toBe(3);
+    expect(STANDARD_URI_TEMPLATE_FORMAT.read('{?var}').level).toBe(3);
+    expect(STANDARD_URI_TEMPLATE_FORMAT.read('{var:3}').level).toBe(4);
+    expect(STANDARD_URI_TEMPLATE_FORMAT.read('{list*}').level).toBe(4);
   });
 
   it('reads a literal beyond ASCII that is ucschar or iprivate, and a varname with dots and percent-encoding', () => {
-    expect(isValidUriTemplate('/café/{a.b}/{%41}//\u{1F600}')).toBe(true);
+    expect(STANDARD_URI_TEMPLATE_FORMAT.isValid('/café/{a.b}/{%41}//\u{1F600}')).toBe(true);
   });
 
   it.each<[string, UriTemplateSyntaxReason, number]>([
@@ -124,15 +124,15 @@ describe('a URI Template (RFC 6570) read', () => {
   });
 
   it('reads a max-length of 9999', () => {
-    expect(isValidUriTemplate('{var:9999}')).toBe(true);
+    expect(STANDARD_URI_TEMPLATE_FORMAT.isValid('{var:9999}')).toBe(true);
   });
 
   it('answers undefined and false, and throws nothing, for a text refused or a non-string', () => {
-    expect(tryParseUriTemplate('{')).toBeUndefined();
-    expect(isValidUriTemplate('{')).toBe(false);
-    expect(tryParseUriTemplate(1 as unknown as string)).toBeUndefined();
-    expect(isValidUriTemplate(1 as unknown as string)).toBe(false);
-    expect(uriTemplateRefusal('{a}')).toBeUndefined();
+    expect(STANDARD_URI_TEMPLATE_FORMAT.tryRead('{')).toBeUndefined();
+    expect(STANDARD_URI_TEMPLATE_FORMAT.isValid('{')).toBe(false);
+    expect(STANDARD_URI_TEMPLATE_FORMAT.tryRead(1 as unknown as string)).toBeUndefined();
+    expect(STANDARD_URI_TEMPLATE_FORMAT.isValid(1 as unknown as string)).toBe(false);
+    expect(refusalOf(STANDARD_URI_TEMPLATE_FORMAT, '{a}')).toBeUndefined();
   });
 });
 
@@ -199,18 +199,26 @@ describe('a URI Template expanded (RFC 6570 section 3.2)', () => {
     expect(expand('/café/{s}', new Map(Object.entries(variables)))).toBe(
       '/caf%C3%A9/%F0%9F%98%80x%C3%A9',
     );
-    expect(expandUriTemplate(parseUriTemplate('{s:1}'), variables)).toBe('%F0%9F%98%80');
+    expect(expandUriTemplate(STANDARD_URI_TEMPLATE_FORMAT.read('{s:1}'), variables)).toBe(
+      '%F0%9F%98%80',
+    );
   });
 
   it('passes a pct-encoded triplet only under + and #', () => {
     const variables = { p: '%20a%2' };
-    expect(expandUriTemplate(parseUriTemplate('{p}'), variables)).toBe('%2520a%252');
-    expect(expandUriTemplate(parseUriTemplate('{+p}'), variables)).toBe('%20a%252');
-    expect(expandUriTemplate(parseUriTemplate('{#p}'), variables)).toBe('#%20a%252');
+    expect(expandUriTemplate(STANDARD_URI_TEMPLATE_FORMAT.read('{p}'), variables)).toBe(
+      '%2520a%252',
+    );
+    expect(expandUriTemplate(STANDARD_URI_TEMPLATE_FORMAT.read('{+p}'), variables)).toBe(
+      '%20a%252',
+    );
+    expect(expandUriTemplate(STANDARD_URI_TEMPLATE_FORMAT.read('{#p}'), variables)).toBe(
+      '#%20a%252',
+    );
   });
 
   it('reads variables from a Map, an object or a function, and an associative array in its Map order', () => {
-    const template = parseUriTemplate('{?k*}');
+    const template = STANDARD_URI_TEMPLATE_FORMAT.read('{?k*}');
     const k = new Map([
       ['z', '1'],
       ['a', undefined],
@@ -219,11 +227,11 @@ describe('a URI Template expanded (RFC 6570 section 3.2)', () => {
     expect(expandUriTemplate(template, { k })).toBe('?z=1&m=2');
     expect(expandUriTemplate(template, (name) => (name === 'k' ? k : undefined))).toBe('?z=1&m=2');
     expect(expandUriTemplate(template, { k: new Map([['a', undefined]]) })).toBe('');
-    expect(expandUriTemplate(parseUriTemplate('{toString}'), {})).toBe('');
+    expect(expandUriTemplate(STANDARD_URI_TEMPLATE_FORMAT.read('{toString}'), {})).toBe('');
   });
 
   it('reads a Map of another realm, as of this one, and never as holding nothing', () => {
-    const template = parseUriTemplate('/{a}{?k*}');
+    const template = STANDARD_URI_TEMPLATE_FORMAT.read('/{a}{?k*}');
     const foreign: unknown = runInNewContext("new Map([['a', 'x'], ['k', new Map([['z', '1']])]])");
     expect(foreign instanceof Map).toBe(false);
     expect(expandUriTemplate(template, foreign as Map<string, UriTemplateValue>)).toBe('/x?z=1');
@@ -236,13 +244,13 @@ describe('a URI Template expanded (RFC 6570 section 3.2)', () => {
 
   it('reads many variables in a time that does not grow with their square', () => {
     const names = Array.from({ length: 7000 }, (_, i) => `{v${i.toString(36)}}`);
-    const parser = uriTemplateParser({ maxLength: 65_536 });
+    const parser = uriTemplateFormat({ maxLength: 65_536 });
     const at = performance.now();
     for (let i = 0; i < 20; i++) {
-      expect(parser.parse(names.join('')).variables).toHaveLength(7000);
+      expect(parser.read(names.join('')).variables).toHaveLength(7000);
     }
     expect(performance.now() - at).toBeLessThan(2000);
-    expect(parser.parse('{b}{a}{b}').variables).toEqual(['b', 'a']);
+    expect(parser.read('{b}{a}{b}').variables).toEqual(['b', 'a']);
   });
 
   it('refuses a prefix of a list or an associative array, naming the variable where it stands', () => {
@@ -262,14 +270,16 @@ describe('a URI Template expanded (RFC 6570 section 3.2)', () => {
 
   it('refuses a surrogate standing alone only where the expansion holds it', () => {
     const lone = { v: 'a\uD800' };
-    expect(expandUriTemplate(parseUriTemplate('{v:1}'), lone)).toBe('a');
-    expect(() => expandUriTemplate(parseUriTemplate('{v:2}'), lone)).toThrow(
+    expect(expandUriTemplate(STANDARD_URI_TEMPLATE_FORMAT.read('{v:1}'), lone)).toBe('a');
+    expect(() => expandUriTemplate(STANDARD_URI_TEMPLATE_FORMAT.read('{v:2}'), lone)).toThrow(
       UriTemplateExpansionError,
     );
   });
 
   it('refuses a value holding a surrogate standing alone', () => {
-    expect(() => expandUriTemplate(parseUriTemplate('{a}{b}'), { b: ['x', 'y\uDC00'] })).toThrow(
+    expect(() =>
+      expandUriTemplate(STANDARD_URI_TEMPLATE_FORMAT.read('{a}{b}'), { b: ['x', 'y\uDC00'] }),
+    ).toThrow(
       expect.objectContaining({
         name: 'UriTemplateExpansionError',
         reason: 'NOT_UNICODE',
@@ -279,7 +289,7 @@ describe('a URI Template expanded (RFC 6570 section 3.2)', () => {
   });
 
   it('refuses a value that is not a string, a list of strings or a Map of strings', () => {
-    const template = parseUriTemplate('{a}');
+    const template = STANDARD_URI_TEMPLATE_FORMAT.read('{a}');
     expect(() => expandUriTemplate(template, { a: 1 as unknown as string })).toThrow(TypeError);
     expect(() =>
       expandUriTemplate(template, { a: [undefined] as unknown as readonly string[] }),
@@ -287,10 +297,10 @@ describe('a URI Template expanded (RFC 6570 section 3.2)', () => {
   });
 
   it('judges the expansion by a reference parser given one', () => {
-    const template = parseUriTemplate('http://example.com/{+p}');
-    expect(expandUriTemplate(template, { p: 'a/b' }, uriParser())).toBe('http://example.com/a/b');
+    const template = STANDARD_URI_TEMPLATE_FORMAT.read('http://example.com/{+p}');
+    expect(expandUriTemplate(template, { p: 'a/b' }, uriFormat())).toBe('http://example.com/a/b');
     expect(() =>
-      expandUriTemplate(parseUriTemplate('http://[{+p}'), { p: 'x' }, uriParser()),
+      expandUriTemplate(STANDARD_URI_TEMPLATE_FORMAT.read('http://[{+p}'), { p: 'x' }, uriFormat()),
     ).toThrow(IriSyntaxError);
   });
 
@@ -316,16 +326,19 @@ describe('a URI Template expanded (RFC 6570 section 3.2)', () => {
 
 describe('a URI Template parser', () => {
   it('refuses a template above its maxLevel', () => {
-    const parser = uriTemplateParser({ maxLevel: 2 });
-    expect(parser.parse('{+a}').level).toBe(2);
-    expect(parser.refusal('{a,b}')).toStrictEqual({ constraint: 'MAX_LEVEL' });
-    expect(() => parser.parse('{a*}')).toThrow(UriTemplateConstraintError);
+    const parser = uriTemplateFormat({ maxLevel: 2 });
+    expect(parser.read('{+a}').level).toBe(2);
+    expect(refusalOf(parser, '{a,b}')).toStrictEqual({ constraint: 'MAX_LEVEL' });
+    expect(() => parser.read('{a*}')).toThrow(UriTemplateConstraintError);
     expect(parser.isValid('{a:1}')).toBe(false);
-    expect(parser.tryParse('{a:1}')).toBeUndefined();
-    expect(parser.violation(parseUriTemplate('{a*}'))).toBe('MAX_LEVEL');
-    expect(parser.refusal('{')).toEqual({ reason: 'UNCLOSED_EXPRESSION', index: 0 });
-    expect(parser.options).toEqual({ maxLength: 8192, maxLevel: 2 });
-    expect(uriTemplateParser().options).toEqual({ maxLength: 8192, maxLevel: 4 });
+    expect(parser.tryRead('{a:1}')).toBeUndefined();
+    expect(parser.isWritable(STANDARD_URI_TEMPLATE_FORMAT.read('{a*}'))).toBe(false);
+    expect(thrownOf(() => parser.write(STANDARD_URI_TEMPLATE_FORMAT.read('{a*}')))).toMatchObject({
+      constraint: 'MAX_LEVEL',
+    });
+    expect(refusalOf(parser, '{')).toEqual({ reason: 'UNCLOSED_EXPRESSION', index: 0 });
+    expect(parser.options).toEqual({ minLength: 0, maxLength: 8192, maxLevel: 2 });
+    expect(uriTemplateFormat().options).toEqual({ minLength: 0, maxLength: 8192, maxLevel: 4 });
   });
 
   it('makes no parser of a maxLevel outside 1 to 4', () => {
@@ -334,7 +347,7 @@ describe('a URI Template parser', () => {
     ]);
     expect(uriTemplateOptionViolations({ maxLevel: 2.5 })).toHaveLength(1);
     expect(uriTemplateOptionViolations({ maxLevel: 4 })).toEqual([]);
-    expect(() => uriTemplateParser({ maxLevel: 5 })).toThrow(RangeError);
-    expect(() => uriTemplateParser({ maxLevel: '2' as unknown as number })).toThrow(TypeError);
+    expect(() => uriTemplateFormat({ maxLevel: 5 })).toThrow(RangeError);
+    expect(() => uriTemplateFormat({ maxLevel: '2' as unknown as number })).toThrow(TypeError);
   });
 });

@@ -11,7 +11,8 @@
  *
  * A text that is no Punycode is refused with a reason and an index, as every format of the
  * library is, and a longer one as a limit, `TOO_LONG`, with its bound. The encoder answers
- * `undefined` for a text whose Punycode would be longer. The
+ * `undefined` for a longer text, for one holding a lone surrogate, and for one whose Punycode would
+ * be longer. The
  * arithmetic (section 6.4) is held to 2^31 - 1, the integer a port with a signed 32-bit `int`
  * computes in, so that the same texts overflow in every port, and a code point decoded past
  * U+10FFFF, or a surrogate, is refused, no text holding one.
@@ -68,8 +69,11 @@ function threshold(k: number, bias: number): number {
 
 /**
  * `text`'s Punycode (RFC 3492, with section 5's parameters), or `undefined` where `text` or its
- * Punycode would pass the limit `TOO_LONG`, 256 code points: given a U-label, the part of its
- * A-label after the `xn--` prefix, which the caller adds. Basic code points are copied as given, in
+ * Punycode would pass the limit `TOO_LONG`, 256 code points, or where `text` holds a lone
+ * surrogate, whose Punycode every read refuses: given a U-label, the part of its A-label after the
+ * `xn--` prefix, which the caller adds. It judges in that order: `text`'s count of code points,
+ * then a lone surrogate, before any of it is encoded, then the Punycode's length; each answers
+ * `undefined`, with no reason. Basic code points are copied as given, in
  * whatever case, and `text` is encoded whole, so an `xn--` in it is encoded as four more basic code
  * points.
  *
@@ -85,6 +89,11 @@ export function encodePunycode(text: string): string | undefined {
   if (text.length > 2 * MAX_CODE_POINTS) return undefined;
   const input = Array.from(text, (c) => c.codePointAt(0) ?? 0);
   if (input.length > MAX_CODE_POINTS) return undefined;
+  // A lone surrogate has Punycode, which every read refuses for the code point it decodes to, so
+  // it is not written: judged after the count and before any of the text is encoded.
+  for (const codePoint of input) {
+    if (codePoint >= 0xd800 && codePoint <= 0xdfff) return undefined;
+  }
   let output = '';
   for (const codePoint of input) {
     if (codePoint < 0x80) output += String.fromCharCode(codePoint);

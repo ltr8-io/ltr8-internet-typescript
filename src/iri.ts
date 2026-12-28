@@ -23,24 +23,8 @@
  */
 
 import { scanIpv4, scanIpv6 } from './addressGrammar.js';
-import {
-  IriConstraintError,
-  IriSyntaxError,
-  type IriConstraint,
-  type IriGrammar,
-  type IriRefusal,
-  type IriSyntaxReason,
-  type IriSyntaxRefusal,
-} from './errors.js';
-import type { OptionViolation } from './addressParser.js';
+import type { IriSyntaxReason } from './errors.js';
 import { charCount } from './idna.js';
-import {
-  type LengthConstraint,
-  lengthRefusal,
-  lengthViolations,
-  REFERENCE_LENGTHS,
-  settledLengths,
-} from './length.js';
 import { requireString } from './text.js';
 
 declare const iriBrand: unique symbol;
@@ -52,15 +36,14 @@ declare const uriBrand: unique symbol;
  *
  * It is a string, so it is immutable, two are the same reference exactly when they are `===`,
  * which is RFC 3986 section 6.2.1's simple string comparison, and it is written wherever text
- * is. {@link iriComponents} splits it. Only {@link parseIri}, {@link tryParseIri}, the forms that
- * make a {@link Uri} and a configured parser make one.
+ * is. {@link iriComponents} splits it. Only a format of either grammar makes one.
  */
 export type Iri = string & { readonly [iriBrand]: true };
 
 /**
  * A URI reference (RFC 3986 section 4.1), held as the text it was written as: US-ASCII
  * throughout. Every URI reference is an IRI reference, so a `Uri` is an {@link Iri} wherever one
- * is asked for. Only {@link parseUri}, {@link tryParseUri} and a configured parser make one.
+ * is asked for. Only a format of the URI grammar makes one.
  */
 export type Uri = Iri & { readonly [uriBrand]: true };
 
@@ -178,14 +161,14 @@ export function isIprivate(codePoint: number): boolean {
  * whether a text is a reference builds no sentence. {@link syntaxRefusal} makes of it what a
  * caller is answered and an error states.
  */
-interface IriFault {
+export interface IriFault {
   readonly reason: IriSyntaxReason;
   readonly index: number;
   /** The component a `CHARACTER` refusal stands in. */
   readonly component?: string;
 }
 
-function isIriFault(read: unknown): read is IriFault {
+export function isIriFault(read: unknown): read is IriFault {
   return typeof read === 'object' && read !== null && 'reason' in read;
 }
 
@@ -228,7 +211,7 @@ function characters(
  * The index of the `:` ending a scheme, or -1 where the text has none: `ALPHA *( ALPHA / DIGIT /
  * "+" / "-" / "." )` and then `:`, before anything that ends the hierarchical part.
  */
-function schemeEnd(text: string, limit: number): number {
+export function schemeEnd(text: string, limit: number): number {
   if (limit === 0 || !isAlpha(text.charCodeAt(0))) return -1;
   let i = 1;
   while (i < limit && isSchemeChar(text.charCodeAt(i))) i++;
@@ -309,7 +292,7 @@ function authority(text: string, from: number, to: number): IriAuthority | IriFa
 }
 
 /** The components the text holds under a grammar, or the refusal. */
-function read(text: string, iri: boolean): IriComponents | IriFault {
+export function readReference(text: string, iri: boolean): IriComponents | IriFault {
   if (!iri) {
     // RFC 3986 section 2: a URI is US-ASCII throughout, so one character beyond it is said
     // first, wherever it is.
@@ -370,7 +353,7 @@ function read(text: string, iri: boolean): IriComponents | IriFault {
 }
 
 /** The refusal's sentence, which names a place by its index and holds nothing of the text. */
-function detail(iri: boolean, refused: IriFault): string {
+export function iriDetail(iri: boolean, refused: IriFault): string {
   const at = `at index ${String(refused.index)}`;
   switch (refused.reason) {
     case 'NON_ASCII':
@@ -405,101 +388,12 @@ function detail(iri: boolean, refused: IriFault): string {
 }
 
 /**
- * The grammar's refusal of `text` as it is answered to a caller and as the error states it:
- * frozen, with its sentence, or `undefined` where the text is a reference.
- */
-function syntaxRefusal(text: string, grammar: IriGrammar): IriSyntaxRefusal | undefined {
-  const iri = grammar === 'IRI';
-  const components = read(text, iri);
-  return isIriFault(components)
-    ? Object.freeze({
-        reason: components.reason,
-        index: components.index,
-        detail: detail(iri, components),
-      })
-    : undefined;
-}
-
-/**
- * Reads an IRI reference: text that RFC 3987 section 2.2's `IRI-reference` admits, absolute or
- * relative, of at most 8,192 code points, which a parser made with {@link iriParser} may raise.
- * Nothing is rewritten.
- *
- * @returns the reference, which is the text as given
- * @throws IriSyntaxError if the grammar does not admit the text
- * @throws IriConstraintError if the text is longer than that, whatever it holds
- * @throws TypeError if `text` is not a string
- */
-export function parseIri(text: string): Iri {
-  return IRI.parse(text);
-}
-
-/** The reference as {@link parseIri} reads it, or `undefined`; throws nothing. */
-export function tryParseIri(text: string): Iri | undefined {
-  return IRI.tryParse(text);
-}
-
-/** Whether {@link parseIri} would return a reference; throws nothing. */
-export function isValidIri(text: string): boolean {
-  return IRI.isValid(text);
-}
-
-/**
- * Why and where {@link parseIri} would refuse `text`, as data and without an error made, or
- * `undefined` where it would return a reference. The answer is frozen, and is what the error of
- * {@link parseIri} states: the reason, index and detail of an `IriSyntaxError`, or the
- * constraint `MAX_LENGTH` of an `IriConstraintError`.
- *
- * @throws TypeError if `text` is not a string
- */
-export function iriRefusal(text: string): IriRefusal | undefined {
-  return IRI.refusal(text);
-}
-
-/**
- * Reads a URI reference: text that RFC 3986 Appendix A's `URI-reference` admits, absolute or
- * relative, which is US-ASCII throughout, of at most 8,192 characters, which a parser made with
- * {@link uriParser} may raise. Nothing is rewritten.
- *
- * @returns the reference, which is the text as given
- * @throws IriSyntaxError if the grammar does not admit the text, `NON_ASCII` said first where it
- *   holds a character beyond US-ASCII
- * @throws IriConstraintError if the text is more than 8,192 code points, whatever it holds
- * @throws TypeError if `text` is not a string
- */
-export function parseUri(text: string): Uri {
-  return URI.parse(text);
-}
-
-/** The reference as {@link parseUri} reads it, or `undefined`; throws nothing. */
-export function tryParseUri(text: string): Uri | undefined {
-  return URI.tryParse(text);
-}
-
-/** Whether {@link parseUri} would return a reference; throws nothing. */
-export function isValidUri(text: string): boolean {
-  return URI.isValid(text);
-}
-
-/**
- * Why and where {@link parseUri} would refuse `text`, as data and without an error made, or
- * `undefined` where it would return a reference. The answer is frozen, and is what the error of
- * {@link parseUri} states: the reason, index and detail of an `IriSyntaxError`, or the
- * constraint `MAX_LENGTH` of an `IriConstraintError`.
- *
- * @throws TypeError if `text` is not a string
- */
-export function uriRefusal(text: string): IriRefusal | undefined {
-  return URI.refusal(text);
-}
-
-/**
  * The components of a reference, each as written, in a frozen object. They are a function of the
  * text, found again on each call.
  */
 export function iriComponents(iri: Iri): IriComponents {
   requireString(iri, 'iri');
-  const components = read(iri, true);
+  const components = readReference(iri, true);
   if (isIriFault(components)) {
     throw new TypeError('not an Iri');
   }
@@ -513,7 +407,7 @@ export function isRelativeIri(iri: Iri): boolean {
 }
 
 /** Where the hierarchical part ends: the first `?` or `#`, or the text's length. */
-function hierarchicalEnd(text: string): number {
+export function hierarchicalEnd(text: string): number {
   for (let i = 0; i < text.length; i++) {
     const unit = text.charCodeAt(i);
     if (unit === 0x3f || unit === 0x23) return i;
@@ -522,92 +416,13 @@ function hierarchicalEnd(text: string): number {
 }
 
 /** The scheme of a reference without its `:`, or `undefined` where it is relative. */
-function schemeOf(iri: string): string | undefined {
+export function schemeOf(iri: string): string | undefined {
   const end = schemeEnd(iri, hierarchicalEnd(iri));
   return end < 0 ? undefined : iri.slice(0, end);
 }
 
-/**
- * The options of a reference parser, each at its default until given. A list is the set it
- * holds: an empty `schemes` admits no reference, so no parser is made with it.
- */
-export interface IriParserOptions {
-  /**
-   * The least length of a text admitted, in code points of the text as it is written: an integer
-   * of 0 or more and no more than {@link maxLength}. Unset, any.
-   */
-  readonly minLength?: number;
-  /**
-   * The greatest length of a text admitted, in code points of the text as it is written: an
-   * integer of 0 to 65,536. Default 8,192. Both figures are the library's own and no standard's.
-   * A lone surrogate counts one, as a surrogate pair does.
-   */
-  readonly maxLength?: number;
-  /** The schemes a reference must have one of; unset, every reference is admitted. */
-  readonly schemes?: readonly string[];
-  /** Whether a relative reference, one with no scheme, is admitted; true by default. */
-  readonly allowRelative?: boolean;
-  /** Whether a reference with a fragment is admitted; true by default. */
-  readonly allowFragment?: boolean;
-}
-
-/**
- * A reference parser's options as resolved: every one stated but a `minLength` that is unset, the
- * schemes as given and frozen, empty where they are unset, no parser holding an empty list.
- */
-export interface ResolvedIriParserOptions {
-  /** Absent where it is unset. */
-  readonly minLength?: number;
-  readonly maxLength: number;
-  readonly schemes: readonly string[];
-  readonly allowRelative: boolean;
-  readonly allowFragment: boolean;
-}
-
-/**
- * Reads a reference under one grammar and judges it against the options. The text's length is
- * judged first, `minLength` and then `maxLength`, before any of it is read, so a text refused for
- * it may be a reference or not. The reference is judged in this order: it must have a scheme where
- * `allowRelative` is false; its scheme must be one of `schemes` where that list is given, so a
- * reference with no scheme is outside every list; and it must have no fragment where
- * `allowFragment` is false, an empty one included. A scheme is compared without ASCII case, as RFC
- * 3986 section 3.1 compares one. Frozen, and safe to share.
- */
-export interface IriParser<R extends Iri> {
-  /**
-   * The reference `text` is, if the options admit it.
-   *
-   * @throws IriSyntaxError if the text is not a reference under the grammar
-   * @throws IriConstraintError if an option refuses the text's length, or the reference it is
-   * @throws TypeError if `text` is not a string
-   */
-  readonly parse: (text: string) => R;
-  /** The reference `text` is, or `undefined` where it is not one or an option refuses it. */
-  readonly tryParse: (text: string) => R | undefined;
-  /** Whether {@link parse} would return a reference. */
-  readonly isValid: (text: string) => boolean;
-  /**
-   * Why {@link parse} would refuse `text`, as data and without an error made, or `undefined` where
-   * it would return a reference: where the text is not a reference under the grammar, what an
-   * `IriSyntaxError` states, and where an option refuses it, the constraint an
-   * `IriConstraintError` states. The answer is frozen.
-   *
-   * @throws TypeError if `text` is not a string
-   */
-  readonly refusal: (text: string) => IriRefusal | undefined;
-  /**
-   * The first option `iri` breaks, or `undefined`. The grammar is not judged, nor a length, which
-   * is of a text that is read.
-   */
-  readonly violation: (iri: Iri) => IriConstraint | undefined;
-  /** The grammar a text is read under. */
-  readonly grammar: IriGrammar;
-  /** The options as resolved. */
-  readonly options: ResolvedIriParserOptions;
-}
-
 /** ASCII letters alone: a fold beyond ASCII would admit the scheme `s` where U+017F is given. */
-function asciiLowercase(text: string): string {
+export function asciiLowercase(text: string): string {
   let out = '';
   for (let i = 0; i < text.length; i++) {
     const unit = text.charCodeAt(i);
@@ -616,173 +431,74 @@ function asciiLowercase(text: string): string {
   return out;
 }
 
-function flag(value: unknown, option: string): boolean {
-  if (value === undefined) return true;
-  if (typeof value !== 'boolean') {
-    throw new TypeError(`${option} must be a boolean`);
-  }
-  return value;
+/**
+ * The boundaries of a reference's components, as a value function is handed them: each an index
+ * into the text judged, -1 where the component is absent, and the host's form, `undefined` where
+ * there is no authority.
+ */
+export interface IriBoundaries {
+  readonly schemeEnd: number;
+  readonly userinfoEnd: number;
+  readonly hostFrom: number;
+  readonly hostTo: number;
+  readonly hostKind: IriHostKind | undefined;
+  readonly portAt: number;
+  readonly pathFrom: number;
+  readonly queryAt: number;
+  readonly fragmentAt: number;
 }
 
-/** The schemes given, `undefined` where they are unset, each a string. */
-function givenSchemes(options: IriParserOptions): readonly string[] | undefined {
-  const given: unknown = options.schemes;
-  if (given === undefined) return undefined;
-  if (!Array.isArray(given)) {
-    throw new TypeError('schemes must be an array of strings');
-  }
-  for (const scheme of given as readonly unknown[]) {
-    requireString(scheme, 'a scheme');
-  }
-  return given as readonly string[];
-}
-
-function optionViolations(
-  options: IriParserOptions,
-): OptionViolation<'minLength' | 'maxLength' | 'schemes'>[] {
-  const lengths = lengthViolations(options, REFERENCE_LENGTHS);
-  const schemes = givenSchemes(options);
-  flag(options.allowRelative, 'allowRelative');
-  flag(options.allowFragment, 'allowFragment');
-  return schemes?.length === 0
-    ? [
-        ...lengths,
-        Object.freeze({
-          rule: 'EMPTY',
-          option: 'schemes',
-          message: 'schemes is empty, so the parser would admit nothing',
-        }),
-      ]
-    : lengths;
-}
-
-function referenceParser(grammar: IriGrammar, options: IriParserOptions): IriParser<Iri> {
-  const first = optionViolations(options)[0];
-  if (first !== undefined) {
-    throw new RangeError(first.message);
-  }
-  const lengths = settledLengths(options, REFERENCE_LENGTHS);
-  const given = givenSchemes(options);
-  const schemes = Object.freeze([...(given ?? [])]);
-  const folded = given === undefined ? undefined : schemes.map(asciiLowercase);
-  const allowRelative = flag(options.allowRelative, 'allowRelative');
-  const allowFragment = flag(options.allowFragment, 'allowFragment');
-
-  function judge(iri: string): Exclude<IriConstraint, LengthConstraint> | undefined {
-    // No scheme is looked for where no option asks for one, as of the functions with no options.
-    if (!allowRelative || folded !== undefined) {
-      const scheme = schemeOf(iri);
-      if (!allowRelative && scheme === undefined) return 'ALLOW_RELATIVE';
-      if (
-        folded !== undefined &&
-        (scheme === undefined || !folded.includes(asciiLowercase(scheme)))
-      ) {
-        return 'SCHEMES';
-      }
+/**
+ * The boundaries of `text`, a reference the grammar admits: the delimiters RFC 3986 chose, found
+ * again as {@link readReference} finds them.
+ */
+export function iriBoundaries(text: string): IriBoundaries {
+  const end = text.length;
+  const fragmentAt = text.indexOf('#');
+  const afterQuery = fragmentAt < 0 ? end : fragmentAt;
+  let queryAt = text.indexOf('?');
+  if (queryAt > afterQuery) queryAt = -1;
+  const hierEnd = queryAt >= 0 ? queryAt : afterQuery;
+  const schemeAt = schemeEnd(text, hierEnd);
+  let at = schemeAt < 0 ? 0 : schemeAt + 1;
+  let userinfoEnd = -1;
+  let hostFrom = -1;
+  let hostTo = -1;
+  let hostKind: IriHostKind | undefined;
+  let portAt = -1;
+  if (text.startsWith('//', at)) {
+    let authorityEnd = text.indexOf('/', at + 2);
+    authorityEnd = authorityEnd < 0 || authorityEnd > hierEnd ? hierEnd : authorityEnd;
+    hostFrom = at + 2;
+    const atSign = text.indexOf('@', hostFrom);
+    if (atSign >= 0 && atSign < authorityEnd) {
+      userinfoEnd = atSign;
+      hostFrom = atSign + 1;
     }
-    return !allowFragment && iri.includes('#') ? 'ALLOW_FRAGMENT' : undefined;
+    if (hostFrom < authorityEnd && text.charCodeAt(hostFrom) === 0x5b) {
+      const close = text.indexOf(']', hostFrom);
+      const version = text.charCodeAt(hostFrom + 1);
+      hostKind = version === 0x76 || version === 0x56 ? 'IP_FUTURE' : 'IPV6';
+      hostFrom += 1;
+      hostTo = close;
+      portAt = close + 1 < authorityEnd ? close + 1 : -1;
+    } else {
+      const colon = text.indexOf(':', hostFrom);
+      hostTo = colon >= 0 && colon < authorityEnd ? colon : authorityEnd;
+      hostKind = scanIpv4(text, hostFrom, hostTo, undefined, 0) === undefined ? 'IPV4' : 'REG_NAME';
+      portAt = hostTo < authorityEnd ? hostTo : -1;
+    }
+    at = authorityEnd;
   }
-
-  function isValid(text: string): boolean {
-    return (
-      typeof text === 'string' &&
-      lengthRefusal(text, lengths) === undefined &&
-      !isIriFault(read(text, grammar === 'IRI')) &&
-      judge(text) === undefined
-    );
-  }
-
-  return Object.freeze({
-    parse(text: string): Iri {
-      requireString(text);
-      const length = lengthRefusal(text, lengths);
-      if (length !== undefined) {
-        throw new IriConstraintError(length.constraint, length.bound);
-      }
-      const refused = syntaxRefusal(text, grammar);
-      if (refused !== undefined) {
-        const { reason, index } = refused;
-        throw new IriSyntaxError(grammar, reason, index, refused.detail);
-      }
-      const broken = judge(text);
-      if (broken !== undefined) {
-        throw new IriConstraintError(broken, schemeOf(text) === undefined);
-      }
-      return text as Iri;
-    },
-    tryParse(text: string): Iri | undefined {
-      return isValid(text) ? (text as Iri) : undefined;
-    },
-    isValid,
-    refusal(text: string): IriRefusal | undefined {
-      requireString(text);
-      const length = lengthRefusal(text, lengths);
-      if (length !== undefined) {
-        return length;
-      }
-      const syntax = syntaxRefusal(text, grammar);
-      if (syntax !== undefined) {
-        return syntax;
-      }
-      const broken = judge(text);
-      return broken === undefined ? undefined : Object.freeze({ constraint: broken });
-    },
-    violation(iri: Iri): IriConstraint | undefined {
-      requireString(iri, 'iri');
-      return judge(iri);
-    },
-    grammar,
-    options: Object.freeze({ ...lengths, schemes, allowRelative, allowFragment }),
-  });
+  return {
+    schemeEnd: schemeAt,
+    userinfoEnd,
+    hostFrom,
+    hostTo,
+    hostKind,
+    portAt,
+    pathFrom: at,
+    queryAt,
+    fragmentAt,
+  };
 }
-
-/**
- * Every reason `options` makes no reference parser: a length out of its range, a `minLength` above
- * `maxLength`, given or by default, and an empty `schemes`. Empty where a parser can be made. The
- * options are the same under either grammar.
- *
- * @throws TypeError if an option is of the wrong type
- */
-export function iriOptionViolations(
-  options: IriParserOptions = {},
-): readonly OptionViolation<'minLength' | 'maxLength' | 'schemes'>[] {
-  return Object.freeze(optionViolations(options));
-}
-
-/**
- * Every reason `options` makes no URI reference parser, as {@link iriOptionViolations} answers
- * for an IRI reference parser.
- *
- * @throws TypeError if an option is of the wrong type
- */
-export function uriOptionViolations(
-  options: IriParserOptions = {},
-): readonly OptionViolation<'minLength' | 'maxLength' | 'schemes'>[] {
-  return Object.freeze(optionViolations(options));
-}
-
-/**
- * A parser of IRI references (RFC 3987) that may refuse a relative one, a scheme or a fragment.
- * With no option set it reads every IRI reference, as {@link parseIri} does.
- *
- * @throws RangeError at the first of {@link iriOptionViolations}
- * @throws TypeError if an option is of the wrong type
- */
-export function iriParser(options: IriParserOptions = {}): IriParser<Iri> {
-  return referenceParser('IRI', options);
-}
-
-/**
- * A parser of URI references (RFC 3986) that may refuse a relative one, a scheme or a fragment.
- * With no option set it reads every URI reference, as {@link parseUri} does.
- *
- * @throws RangeError at the first of {@link uriOptionViolations}
- * @throws TypeError if an option is of the wrong type
- */
-export function uriParser(options: IriParserOptions = {}): IriParser<Uri> {
-  return referenceParser('URI', options) as IriParser<Uri>;
-}
-
-/** What the functions with no options read by. */
-const IRI = iriParser();
-const URI = uriParser();

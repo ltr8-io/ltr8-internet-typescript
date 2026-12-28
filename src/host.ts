@@ -11,15 +11,7 @@
 
 import { addressText, type Ipv4Address, type Ipv6Address } from './address.js';
 import { scanIpv4, scanIpv6 } from './addressGrammar.js';
-import type { HostSyntaxRefusal } from './errors.js';
-import {
-  hostSyntaxError,
-  hostSyntaxRefusal,
-  isRefusal,
-  judgeHostName,
-  type HostFault,
-  type HostName,
-} from './hostName.js';
+import { isRefusal, judgeHostName, type HostFault, type HostName } from './hostName.js';
 import { requireString } from './text.js';
 
 /**
@@ -97,53 +89,6 @@ export function judgeHost(text: string): Host | HostFault {
   }
   const name = judgeHostName(text);
   return isRefusal(name) ? name : (name.unicode as HostName);
-}
-
-/**
- * Reads a host from its text: an IPv6 address bare or in brackets, a dotted quad, or a host name
- * as `parseHostName` reads one. Text holding `:` or beginning `[` must be an IPv6 address, and
- * text of digits and dots alone an IPv4 address.
- *
- * @returns the host's canonical text: an address without brackets, a name in its U-label form
- * @throws HostSyntaxError if the text is none of the three
- * @throws TypeError if `text` is not a string
- */
-export function parseHost(text: string): Host {
-  requireString(text);
-  const judged = judgeHost(text);
-  if (isRefusal(judged)) {
-    throw hostSyntaxError('a host', hostSyntaxRefusal(judged));
-  }
-  return judged;
-}
-
-/**
- * The host `text` names as {@link parseHost} reads it, or `undefined`; throws nothing on a
- * supported runtime.
- */
-export function tryParseHost(text: string): Host | undefined {
-  if (typeof text !== 'string') return undefined;
-  const judged = judgeHost(text);
-  return isRefusal(judged) ? undefined : judged;
-}
-
-/** Whether {@link parseHost} would return a host; throws nothing on a supported runtime. */
-export function isValidHost(text: string): boolean {
-  return typeof text === 'string' && !isRefusal(judgeHost(text));
-}
-
-/**
- * Why and where {@link parseHost} would refuse `text`, as data and without an error made, or
- * `undefined` where it would return a host. The answer is frozen, and is what the
- * `HostSyntaxError` of {@link parseHost} states: the same reason, the same index or none, the
- * detail and, where an IDNA2008 rule is broken, the violation.
- *
- * @throws TypeError if `text` is not a string
- */
-export function hostRefusal(text: string): HostSyntaxRefusal | undefined {
-  requireString(text);
-  const judged = judgeHost(text);
-  return isRefusal(judged) ? hostSyntaxRefusal(judged) : undefined;
 }
 
 /**

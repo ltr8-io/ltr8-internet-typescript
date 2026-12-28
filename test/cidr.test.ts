@@ -2,13 +2,17 @@ import { describe, expect, it } from 'vitest';
 import {
   ALL_IPV4_NETWORK,
   ALL_IPV6_NETWORK,
+  type CidrNetwork,
   CidrSyntaxError,
+  type CidrSyntaxReason,
   InternetAddressSyntaxError,
+  STANDARD_IPV4_ADDRESS_FORMAT,
+  STANDARD_IPV6_ADDRESS_FORMAT,
   ipv4Network,
+  ipv4NetworkFormat,
   ipv6Network,
   isValidIpv4Network,
   isValidIpv6Network,
-  ipv4NetworkParser,
   networkContains,
   networkFamilyBits,
   networkHalves,
@@ -16,14 +20,10 @@ import {
   networkOverlaps,
   networkPrefix,
   networkPrefixLength,
-  parseIpv4Address,
   parseIpv4Network,
-  parseIpv6Address,
   parseIpv6Network,
   tryParseIpv4Network,
   tryParseIpv6Network,
-  type CidrNetwork,
-  type CidrSyntaxReason,
 } from '../src/index.js';
 import { addressOctets } from '../src/address.js';
 
@@ -51,16 +51,23 @@ describe('a CIDR network', () => {
 
   it('contains an address of its family', () => {
     const ten = parseIpv4Network('10.0.0.0/8');
-    expect(networkContains(ten, parseIpv4Address('10.255.0.1'))).toBe(true);
-    expect(networkContains(ten, parseIpv4Address('11.0.0.1'))).toBe(false);
+    expect(networkContains(ten, STANDARD_IPV4_ADDRESS_FORMAT.read('10.255.0.1'))).toBe(true);
+    expect(networkContains(ten, STANDARD_IPV4_ADDRESS_FORMAT.read('11.0.0.1'))).toBe(false);
     const documentation = parseIpv6Network('2001:db8::/32');
-    expect(networkContains(documentation, parseIpv6Address('2001:db8:ffff::1'))).toBe(true);
-    expect(networkContains(documentation, parseIpv6Address('2001:db9::1'))).toBe(false);
     expect(
-      networkContains(parseIpv6Network('::ffff:0:0/96'), parseIpv6Address('::ffff:192.0.2.1')),
+      networkContains(documentation, STANDARD_IPV6_ADDRESS_FORMAT.read('2001:db8:ffff::1')),
+    ).toBe(true);
+    expect(networkContains(documentation, STANDARD_IPV6_ADDRESS_FORMAT.read('2001:db9::1'))).toBe(
+      false,
+    );
+    expect(
+      networkContains(
+        parseIpv6Network('::ffff:0:0/96'),
+        STANDARD_IPV6_ADDRESS_FORMAT.read('::ffff:192.0.2.1'),
+      ),
     ).toBe(true);
     // An address of the other family is in no network.
-    expect(networkContains(ten, parseIpv6Address('::ffff:10.0.0.1'))).toBe(false);
+    expect(networkContains(ten, STANDARD_IPV6_ADDRESS_FORMAT.read('::ffff:10.0.0.1'))).toBe(false);
   });
 
   it('has a prefix, a prefix length and a width', () => {
@@ -72,11 +79,13 @@ describe('a CIDR network', () => {
     expect(networkPrefix(six)).toBe('2001:db8::');
     expect(networkPrefixLength(six)).toBe(32);
     expect(networkFamilyBits(six)).toBe(128);
-    expect(ipv4Network(parseIpv4Address('10.0.0.0'), 8)).toBe('10.0.0.0/8');
-    expect(ipv6Network(parseIpv6Address('2001:db8::'), 32)).toBe('2001:db8::/32');
-    expect(() => ipv4Network(parseIpv4Address('10.0.0.0'), 33)).toThrow(RangeError);
-    expect(() => ipv6Network(parseIpv6Address('::'), -1)).toThrow(RangeError);
-    expect(() => ipv6Network(parseIpv6Address('::'), 1.5)).toThrow(RangeError);
+    expect(ipv4Network(STANDARD_IPV4_ADDRESS_FORMAT.read('10.0.0.0'), 8)).toBe('10.0.0.0/8');
+    expect(ipv6Network(STANDARD_IPV6_ADDRESS_FORMAT.read('2001:db8::'), 32)).toBe('2001:db8::/32');
+    expect(() => ipv4Network(STANDARD_IPV4_ADDRESS_FORMAT.read('10.0.0.0'), 33)).toThrow(
+      RangeError,
+    );
+    expect(() => ipv6Network(STANDARD_IPV6_ADDRESS_FORMAT.read('::'), -1)).toThrow(RangeError);
+    expect(() => ipv6Network(STANDARD_IPV6_ADDRESS_FORMAT.read('::'), 1.5)).toThrow(RangeError);
   });
 
   it('overlaps another exactly when one contains the other', () => {
@@ -194,7 +203,7 @@ describe('a CIDR network', () => {
     expect([thrown.reason, thrown.index]).toEqual([reason, index]);
     expect(tryParseIpv4Network(text)).toBeUndefined();
     expect(isValidIpv4Network(text)).toBe(false);
-    expect(ipv4NetworkParser().tryParse(text)).toBeUndefined();
+    expect(ipv4NetworkFormat().tryRead(text)).toBeUndefined();
   });
 
   const notIpv6: readonly (readonly [string, CidrSyntaxReason, number])[] = [

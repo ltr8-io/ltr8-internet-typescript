@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { isBefore } from '../src/hostUnicode.js';
 import * as library from '../src/index.js';
+import { refusalOf } from './support.js';
 
 /**
  * A U-label that holds a code point the runtime's Unicode version does not assign is judged in the
@@ -36,27 +37,27 @@ const REFUSED: readonly (readonly [string, library.HostSyntaxReason, number, num
 
 describe('a U-label that holds an unassigned code point', () => {
   it('is judged in the order of every U-label, by every format that holds a name', () => {
-    const mailbox = library.mailboxParser({ allowInternationalized: true });
+    const mailbox = library.mailboxFormat({ allowInternationalized: true });
     for (const [text, reason, index, labelIndex] of REFUSED) {
       const named = { reason, index };
-      expect(library.hostNameRefusal(text), text).toMatchObject(named);
-      expect(library.hostRefusal(text), text).toMatchObject(named);
-      expect(library.hostPortRefusal(`${text}:80`), text).toMatchObject({
+      expect(refusalOf(library.STANDARD_HOST_NAME_FORMAT, text), text).toMatchObject(named);
+      expect(refusalOf(library.STANDARD_HOST_FORMAT, text), text).toMatchObject(named);
+      expect(refusalOf(library.STANDARD_HOST_PORT_FORMAT, `${text}:80`), text).toMatchObject({
         reason: 'HOST',
         index,
         cause: named,
       });
-      expect(mailbox.refusal(`a@${text}`), text).toMatchObject({
+      expect(refusalOf(mailbox, `a@${text}`), text).toMatchObject({
         reason: 'DOMAIN',
         index: index + 2,
         cause: named,
       });
-      expect(() => library.parseHostName(text), text).toThrow(
+      expect(() => library.STANDARD_HOST_NAME_FORMAT.read(text), text).toThrow(
         expect.objectContaining(named) as Error,
       );
-      expect(library.isValidHostName(text), text).toBe(false);
-      expect(library.isValidHost(text), text).toBe(false);
-      expect(library.isValidHostPort(`${text}:80`), text).toBe(false);
+      expect(library.STANDARD_HOST_NAME_FORMAT.isValid(text), text).toBe(false);
+      expect(library.STANDARD_HOST_FORMAT.isValid(text), text).toBe(false);
+      expect(library.STANDARD_HOST_PORT_FORMAT.isValid(`${text}:80`), text).toBe(false);
       expect(mailbox.isValid(`a@${text}`), text).toBe(false);
 
       // The same of the label written as an A-label, at the label's start.
@@ -66,12 +67,16 @@ describe('a U-label that holds an unassigned code point', () => {
           /^[\0-\x7F]*$/u.test(label) ? label : `xn--${library.encodePunycode(label) ?? ''}`,
         )
         .join('.');
-      expect(library.hostNameRefusal(ascii), ascii).toMatchObject({ reason, index: labelIndex });
+      expect(refusalOf(library.STANDARD_HOST_NAME_FORMAT, ascii), ascii).toMatchObject({
+        reason,
+        index: labelIndex,
+      });
     }
   });
 
   it("names the code point's own rule where it is the one refused", () => {
-    const rule = (text: string) => library.hostNameRefusal(text)?.idnaViolation?.rule;
+    const rule = (text: string) =>
+      refusalOf(library.STANDARD_HOST_NAME_FORMAT, text)?.idnaViolation?.rule;
     expect(rule(`a${NEW}`)).toBe('UNASSIGNED_CHARACTER');
     expect(rule(`Ü${NEW}`)).toBe('DISALLOWED_CHARACTER');
     expect(rule(`${BEH}${ZWNJ}${NEW}`)).toBe('CHARACTER_OUT_OF_CONTEXT');
@@ -81,8 +86,8 @@ describe('a U-label that holds an unassigned code point', () => {
   it('is judged as any other by a runtime of the version that assigns it', () => {
     const is17 = !isBefore(library.idnaUnicodeVersion(), '17.0');
     // U+1ACF, a mark ordered after the one it stands before here, and U+088F, a letter that joins.
-    const unordered = library.hostNameRefusal('b\u1ACF\u0316.example');
-    const joined = library.hostNameRefusal(`${BEH}${ZWNJ}\u088F`);
+    const unordered = refusalOf(library.STANDARD_HOST_NAME_FORMAT, 'b\u1ACF\u0316.example');
+    const joined = refusalOf(library.STANDARD_HOST_NAME_FORMAT, `${BEH}${ZWNJ}\u088F`);
     if (is17) {
       expect(unordered).toMatchObject({ reason: 'NOT_NFC', index: 0 });
       expect(joined).toBeUndefined();
@@ -102,6 +107,6 @@ describe("a U-label that breaks two rules is refused for the first in the hub's 
     ['\u0301b--\u00E9', 'RESERVED_HYPHENS', 2],
     ['-a--\u00E9', 'RESERVED_HYPHENS', 2],
   ] as const)('%j is %s at %i', (label, reason, index) => {
-    expect(library.hostNameRefusal(label)).toMatchObject({ reason, index });
+    expect(refusalOf(library.STANDARD_HOST_NAME_FORMAT, label)).toMatchObject({ reason, index });
   });
 });

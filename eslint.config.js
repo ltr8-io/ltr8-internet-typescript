@@ -30,6 +30,22 @@ export default defineConfig(
     },
   },
   {
+    // Rule 3 of the formats: a check catches nothing. Each check and each snapshot of a value is
+    // in src/, and no try statement is there but isMap's, in the expansion, which is no check.
+    files: ['src/**/*.ts'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: 'TryStatement',
+          message:
+            'A check catches nothing (rule 3 of the formats): ' +
+            'test the value, and let what the caller throws pass.',
+        },
+      ],
+    },
+  },
+  {
     // The table generators and their check run under Node and are plain JavaScript.
     files: ['scripts/**'],
     extends: [tseslint.configs.disableTypeChecked],

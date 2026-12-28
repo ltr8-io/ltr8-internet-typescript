@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DetectedUnicodeVersion } from '@ltr8/unicode-identifier';
 import type * as Library from '../src/index.js';
+import { refusalOf } from './support.js';
 
 /**
  * A runtime of another Unicode version than this one. The identifier library is what answers the
@@ -56,23 +57,25 @@ describe.each(OLDER_HOSTS)('a runtime older than Unicode 15.0 by its %s', (_, lo
   it.each(NAMES)('judges no label beyond ASCII, and throws from every read of %s', async (name) => {
     const library = await load();
     const reads: readonly (readonly [string, (text: string) => unknown])[] = [
-      [name, library.parseHostName],
-      [name, library.tryParseHostName],
-      [name, library.isValidHostName],
-      [name, library.hostNameRefusal],
-      [name, library.parseHost],
-      [name, library.tryParseHost],
-      [name, library.isValidHost],
-      [name, library.hostRefusal],
-      [`${name}:80`, library.parseHostPort],
-      [`${name}:80`, library.tryParseHostPort],
-      [`${name}:80`, library.isValidHostPort],
-      [`${name}:80`, library.hostPortRefusal],
-      ...(['parse', 'tryParse', 'isValid', 'refusal'] as const).flatMap((read) => [
-        [name, library.hostNameParser()[read]] as const,
-        [`${name}:80`, library.hostPortParser()[read]] as const,
-        [`a@${name}`, library.mailboxParser({ allowInternationalized: true })[read]] as const,
-      ]),
+      [name, library.STANDARD_HOST_NAME_FORMAT.read],
+      [name, library.STANDARD_HOST_NAME_FORMAT.tryRead],
+      [name, library.STANDARD_HOST_NAME_FORMAT.isValid],
+      [name, library.STANDARD_HOST_NAME_FORMAT.readString],
+      [name, library.STANDARD_HOST_FORMAT.read],
+      [name, library.STANDARD_HOST_FORMAT.tryRead],
+      [name, library.STANDARD_HOST_FORMAT.isValid],
+      [name, library.STANDARD_HOST_FORMAT.readString],
+      [`${name}:80`, library.STANDARD_HOST_PORT_FORMAT.read],
+      [`${name}:80`, library.STANDARD_HOST_PORT_FORMAT.tryRead],
+      [`${name}:80`, library.STANDARD_HOST_PORT_FORMAT.isValid],
+      [`${name}:80`, library.STANDARD_HOST_PORT_FORMAT.readString],
+      ...(['read', 'tryRead', 'isValid', 'readString', 'tryReadString'] as const).flatMap(
+        (read) => [
+          [name, library.hostNameFormat()[read]] as const,
+          [`${name}:80`, library.hostPortFormat()[read]] as const,
+          [`a@${name}`, library.mailboxFormat({ allowInternationalized: true })[read]] as const,
+        ],
+      ),
     ];
     for (const [text, read] of reads) {
       expect(() => read(text)).toThrow(OLDER);
@@ -82,9 +85,12 @@ describe.each(OLDER_HOSTS)('a runtime older than Unicode 15.0 by its %s', (_, lo
 
   it('reads an ASCII name as any runtime does', async () => {
     const library = await load();
-    expect(library.parseHostName('a.Example')).toBe('a.example');
-    expect(library.parseHostPort('a.example:80')).toBe('a.example:80');
-    expect(library.hostNameRefusal('a..b')).toMatchObject({ reason: 'EMPTY_LABEL', index: 2 });
+    expect(library.STANDARD_HOST_NAME_FORMAT.read('a.Example')).toBe('a.example');
+    expect(library.STANDARD_HOST_PORT_FORMAT.read('a.example:80')).toBe('a.example:80');
+    expect(refusalOf(library.STANDARD_HOST_NAME_FORMAT, 'a..b')).toMatchObject({
+      reason: 'EMPTY_LABEL',
+      index: 2,
+    });
   });
 });
 
@@ -94,7 +100,9 @@ describe('a runtime of Unicode 15.0', () => {
     const detected = { version: '15.0', carried: true } as unknown as DetectedUnicodeVersion;
     const library = await ofVersion(detected);
     expect(library.idnaUnicodeVersion()).toBe('15.0');
-    expect(library.parseHostName('xn--bcher-kva.example')).toBe('b\u00FCcher.example');
+    expect(library.STANDARD_HOST_NAME_FORMAT.read('xn--bcher-kva.example')).toBe(
+      'b\u00FCcher.example',
+    );
     // NSM until Unicode 18.0, and so admitted in a right-to-left label.
     expect(library.idnaBidiViolation('\u05D0\u1B3A')).toBeUndefined();
   });

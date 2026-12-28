@@ -1,65 +1,45 @@
 import { describe, expect, it } from 'vitest';
 import {
+  type CidrConstraint,
   CidrConstraintError,
   CidrSyntaxError,
   HostNameConstraintError,
-  hostNameParser,
   HostSyntaxError,
   InternetAddressConstraintError,
   InternetAddressSyntaxError,
-  ipv4AddressOptionViolations,
-  ipv4AddressParser,
-  ipv4NetworkOptionViolations,
-  ipv4NetworkParser,
-  ipv6AddressOptionViolations,
-  ipv6AddressParser,
-  ipv6NetworkOptionViolations,
-  ipv6NetworkParser,
-  IriConstraintError,
-  iriOptionViolations,
-  iriParser,
-  IriSyntaxError,
-  isValidEui48,
-  isValidEui64,
-  isValidHost,
-  isValidHostName,
-  isValidIpv4Address,
-  isValidIpv4Network,
-  isValidIpv6Address,
-  isValidIpv6Network,
-  isValidIri,
-  isValidMailbox,
-  isValidUri,
-  MacAddressSyntaxError,
-  MailboxSyntaxError,
-  parseEui48,
-  parseEui64,
-  parseHost,
-  parseHostName,
-  parseIpv4Address,
-  parseIpv4Network,
-  parseIpv6Address,
-  parseIpv6Network,
-  parseIri,
-  parseMailbox,
-  parseUri,
-  tryParseEui48,
-  tryParseEui64,
-  tryParseHost,
-  tryParseHostName,
-  tryParseIpv4Address,
-  tryParseIpv4Network,
-  tryParseIpv6Address,
-  tryParseIpv6Network,
-  tryParseIri,
-  tryParseMailbox,
-  tryParseUri,
-  uriOptionViolations,
-  uriParser,
-  type CidrConstraint,
   type Ipv4Network,
   type Ipv6Network,
+  IriConstraintError,
+  IriSyntaxError,
+  MacAddressSyntaxError,
+  MailboxSyntaxError,
+  STANDARD_HOST_FORMAT,
+  STANDARD_HOST_NAME_FORMAT,
+  STANDARD_IPV4_ADDRESS_FORMAT,
+  STANDARD_IPV6_ADDRESS_FORMAT,
+  STANDARD_IRI_FORMAT,
+  STANDARD_EUI_FORMAT,
+  STANDARD_MAILBOX_FORMAT,
+  STANDARD_URI_FORMAT,
+  hostNameFormat,
+  ipv4AddressFormat,
+  ipv4AddressOptionViolations,
+  ipv4NetworkFormat,
+  ipv4NetworkOptionViolations,
+  ipv6AddressFormat,
+  ipv6AddressOptionViolations,
+  ipv6NetworkFormat,
+  ipv6NetworkOptionViolations,
+  iriFormat,
+  iriOptionViolations,
+  isValidIpv4Network,
+  isValidIpv6Network,
+  parseIpv4Network,
+  parseIpv6Network,
+  tryParseIpv4Network,
+  tryParseIpv6Network,
 } from '../src/index.js';
+import { EUI_64_FORMAT, thrownOf, uriFormat } from './support.js';
 
 const BUCHER = 'bücher.example';
 const ARABIC = 'مثال';
@@ -95,75 +75,80 @@ function constraintOf(run: () => unknown): string {
   throw error;
 }
 
-const PRIVATE_V4 = ipv4AddressParser({
+const PRIVATE_V4 = ipv4AddressFormat({
   within: v4('10.0.0.0/8', '192.168.0.0/16'),
   excluding: v4('10.1.0.0/16'),
 });
-const DOCUMENTATION_V6 = ipv6AddressParser({
+const DOCUMENTATION_V6 = ipv6AddressFormat({
   within: v6('2001:db8::/32'),
   excluding: v6('2001:db8:1::/48'),
 });
-const SUBNET_V4 = ipv4NetworkParser({
+const SUBNET_V4 = ipv4NetworkFormat({
   minPrefix: 16,
   maxPrefix: 24,
   within: v4('10.0.0.0/8'),
   excluding: v4('10.1.0.0/16'),
 });
-const SUBNET_V6 = ipv6NetworkParser({
+const SUBNET_V6 = ipv6NetworkFormat({
   minPrefix: 32,
   maxPrefix: 64,
   within: v6('2001:db8::/32'),
   excluding: v6('2001:db8:1::/48'),
 });
-const ASCII_NAMES = hostNameParser({ allowIdn: false });
-const WEB = uriParser({ schemes: ['http', 'HTTPS'], allowRelative: false, allowFragment: false });
-const WEB_REFERENCE = iriParser({ schemes: ['https'] });
+const ASCII_NAMES = hostNameFormat({ allowIdn: false });
+const WEB = uriFormat({ schemes: ['http', 'HTTPS'], allowRelative: false, allowFragment: false });
+const WEB_REFERENCE = iriFormat({ schemes: ['https'] });
 
 function assertRefused(
   parser: {
-    readonly parse: (text: string) => unknown;
-    readonly tryParse: (text: string) => unknown;
+    readonly read: (text: string) => unknown;
+    readonly tryRead: (text: string) => unknown;
     readonly isValid: (text: string) => boolean;
   },
   text: string,
   constraint: CidrConstraint,
 ): void {
   expect(
-    constraintOf(() => parser.parse(text)),
+    constraintOf(() => parser.read(text)),
     text,
   ).toBe(constraint);
-  expect(parser.tryParse(text), text).toBeUndefined();
+  expect(parser.tryRead(text), text).toBeUndefined();
   expect(parser.isValid(text), text).toBe(false);
 }
 
 describe('an address parser', () => {
   it('admits an address within its networks and outside those excluded', () => {
-    expect(PRIVATE_V4.parse('10.2.3.4')).toBe(parseIpv4Address('10.2.3.4'));
-    expect(PRIVATE_V4.parse('192.168.1.1')).toBe(parseIpv4Address('192.168.1.1'));
-    expect(constraintOf(() => PRIVATE_V4.parse('172.16.0.1'))).toBe('WITHIN');
-    expect(constraintOf(() => PRIVATE_V4.parse('10.1.2.3'))).toBe('EXCLUDING');
-    const syntax = thrownBy(() => PRIVATE_V4.parse('10.0.0'));
+    expect(PRIVATE_V4.read('10.2.3.4')).toBe(STANDARD_IPV4_ADDRESS_FORMAT.read('10.2.3.4'));
+    expect(PRIVATE_V4.read('192.168.1.1')).toBe(STANDARD_IPV4_ADDRESS_FORMAT.read('192.168.1.1'));
+    expect(constraintOf(() => PRIVATE_V4.read('172.16.0.1'))).toBe('WITHIN');
+    expect(constraintOf(() => PRIVATE_V4.read('10.1.2.3'))).toBe('EXCLUDING');
+    const syntax = thrownBy(() => PRIVATE_V4.read('10.0.0'));
     expect(syntax).toBeInstanceOf(InternetAddressSyntaxError);
     expect((syntax as InternetAddressSyntaxError).reason).toBe('UNEXPECTED_END');
-    expect(DOCUMENTATION_V6.parse('2001:db8::1')).toBe(parseIpv6Address('2001:db8::1'));
-    expect(constraintOf(() => DOCUMENTATION_V6.parse('fe80::1'))).toBe('WITHIN');
-    expect(constraintOf(() => DOCUMENTATION_V6.parse('2001:db8:1::5'))).toBe('EXCLUDING');
+    expect(DOCUMENTATION_V6.read('2001:db8::1')).toBe(
+      STANDARD_IPV6_ADDRESS_FORMAT.read('2001:db8::1'),
+    );
+    expect(constraintOf(() => DOCUMENTATION_V6.read('fe80::1'))).toBe('WITHIN');
+    expect(constraintOf(() => DOCUMENTATION_V6.read('2001:db8:1::5'))).toBe('EXCLUDING');
   });
 
   it('judges within before excluding', () => {
-    const parser = ipv4AddressParser({
+    const parser = ipv4AddressFormat({
       within: v4('192.168.0.0/16'),
       excluding: v4('10.0.0.0/8'),
     });
-    expect(parser.violation(parseIpv4Address('10.0.0.1'))).toBe('WITHIN');
+    expect(parser.isWritable(STANDARD_IPV4_ADDRESS_FORMAT.read('10.0.0.1'))).toBe(false);
+    expect(
+      thrownOf(() => parser.write(STANDARD_IPV4_ADDRESS_FORMAT.read('10.0.0.1'))),
+    ).toMatchObject({ constraint: 'WITHIN' });
   });
 
   it('an unset within admits every address', () => {
-    const parser = ipv4AddressParser({ excluding: v4('10.0.0.0/8') });
+    const parser = ipv4AddressFormat({ excluding: v4('10.0.0.0/8') });
     expect(parser.isValid('203.0.113.1')).toBe(true);
     expect(parser.isValid('10.9.9.9')).toBe(false);
-    expect(ipv6AddressParser().isValid('::')).toBe(true);
-    expect(parser.options).toEqual({ within: [], excluding: ['10.0.0.0/8'] });
+    expect(ipv6AddressFormat().isValid('::')).toBe(true);
+    expect(parser.options).toEqual({ excluding: ['10.0.0.0/8'] });
   });
 
   it('makes no parser of an empty within, which would admit nothing', () => {
@@ -171,33 +156,41 @@ describe('an address parser', () => {
       {
         rule: 'EMPTY',
         option: 'within',
-        message: 'within is empty, so the parser would admit nothing',
+        message: 'within is empty, so the format would admit nothing',
       },
     ]);
-    expect(() => ipv4AddressParser({ within: [] })).toThrow(RangeError);
-    expect(() => ipv6NetworkParser({ within: [] })).toThrow(RangeError);
+    expect(() => ipv4AddressFormat({ within: [] })).toThrow(RangeError);
+    expect(() => ipv6NetworkFormat({ within: [] })).toThrow(RangeError);
     expect(ipv4NetworkOptionViolations({ minPrefix: 8, within: [] }).map((v) => v.option)).toEqual([
       'within',
     ]);
   });
 
   it('reads an empty excluding as written, excluding nothing', () => {
-    expect(ipv4AddressParser({ excluding: [] }).isValid('10.0.0.1')).toBe(true);
-    expect(ipv6NetworkParser({ excluding: [] }).isValid('2001:db8::/32')).toBe(true);
+    expect(ipv4AddressFormat({ excluding: [] }).isValid('10.0.0.1')).toBe(true);
+    expect(ipv6NetworkFormat({ excluding: [] }).isValid('2001:db8::/32')).toBe(true);
   });
 
-  it('violation judges an address value', () => {
-    expect(PRIVATE_V4.violation(parseIpv4Address('10.2.3.4'))).toBeUndefined();
-    expect(PRIVATE_V4.violation(parseIpv4Address('8.8.8.8'))).toBe('WITHIN');
-    expect(PRIVATE_V4.violation(parseIpv4Address('10.1.0.0'))).toBe('EXCLUDING');
-    expect(DOCUMENTATION_V6.violation(parseIpv6Address('::ffff:10.0.0.1'))).toBe('WITHIN');
+  it('isWritable and write judge an address value', () => {
+    expect(PRIVATE_V4.isWritable(STANDARD_IPV4_ADDRESS_FORMAT.read('10.2.3.4'))).toBe(true);
+    expect(PRIVATE_V4.isWritable(STANDARD_IPV4_ADDRESS_FORMAT.read('8.8.8.8'))).toBe(false);
+    expect(
+      thrownOf(() => PRIVATE_V4.write(STANDARD_IPV4_ADDRESS_FORMAT.read('8.8.8.8'))),
+    ).toMatchObject({ constraint: 'WITHIN' });
+    expect(PRIVATE_V4.isWritable(STANDARD_IPV4_ADDRESS_FORMAT.read('10.1.0.0'))).toBe(false);
+    expect(
+      thrownOf(() => PRIVATE_V4.write(STANDARD_IPV4_ADDRESS_FORMAT.read('10.1.0.0'))),
+    ).toMatchObject({ constraint: 'EXCLUDING' });
+    expect(DOCUMENTATION_V6.isWritable(STANDARD_IPV6_ADDRESS_FORMAT.read('::ffff:10.0.0.1'))).toBe(
+      false,
+    );
   });
 
   it('a constraint refusal carries the constraint, and not the value refused', () => {
-    const address = thrownBy(() => PRIVATE_V4.parse('172.16.0.1'));
+    const address = thrownBy(() => PRIVATE_V4.read('172.16.0.1'));
     expect(address).toBeInstanceOf(InternetAddressConstraintError);
     expect(Object.keys(address as object).sort()).toEqual(['constraint', 'name']);
-    const network = thrownBy(() => ipv4NetworkParser().parse('10.1.0.0/8'));
+    const network = thrownBy(() => ipv4NetworkFormat().read('10.1.0.0/8'));
     expect(network).toBeInstanceOf(CidrConstraintError);
     expect(Object.keys(network as object).sort()).toEqual(['constraint', 'name']);
   });
@@ -216,7 +209,7 @@ describe('an address parser', () => {
     ]);
     expect(violations.every((violation) => Object.isFrozen(violation))).toBe(true);
     const thrown = thrownBy(() =>
-      ipv6AddressParser({ excluding: v4('10.0.0.0/8') as unknown as Ipv6Network[] }),
+      ipv6AddressFormat({ excluding: v4('10.0.0.0/8') as unknown as Ipv6Network[] }),
     );
     expect(thrown).toBeInstanceOf(RangeError);
     expect((thrown as Error).message.startsWith('excluding')).toBe(true);
@@ -232,11 +225,11 @@ describe('an address parser', () => {
 
 describe('a network parser', () => {
   it('judges a network in order', () => {
-    expect(SUBNET_V4.parse('10.2.0.0/16')).toBe(parseIpv4Network('10.2.0.0/16'));
+    expect(SUBNET_V4.read('10.2.0.0/16')).toBe(parseIpv4Network('10.2.0.0/16'));
     assertRefused(SUBNET_V4, '10.2.0.1/16', 'ZERO_HOST_BITS');
     assertRefused(SUBNET_V4, '10.0.0.1/8', 'ZERO_HOST_BITS'); // and below minPrefix
     // The prefix length is judged before the networks it must lie within.
-    const inside = ipv4NetworkParser({ maxPrefix: 24, within: [parseIpv4Network('10.0.0.0/8')] });
+    const inside = ipv4NetworkFormat({ maxPrefix: 24, within: [parseIpv4Network('10.0.0.0/8')] });
     assertRefused(inside, '192.0.2.0/25', 'MAX_PREFIX');
     assertRefused(inside, '192.0.2.0/24', 'WITHIN');
     assertRefused(SUBNET_V4, '10.0.0.0/8', 'MIN_PREFIX'); // and overlapping 10.1.0.0/16
@@ -252,23 +245,23 @@ describe('a network parser', () => {
   });
 
   it('excluding refuses overlap, not only containment', () => {
-    const parser = ipv4NetworkParser({ excluding: v4('10.1.0.0/16') });
+    const parser = ipv4NetworkFormat({ excluding: v4('10.1.0.0/16') });
     assertRefused(parser, '10.0.0.0/8', 'EXCLUDING');
     expect(parser.isValid('10.2.0.0/16')).toBe(true);
   });
 
   it('a parser of no options is ready to use', () => {
-    expect(ipv4AddressParser().parse('192.0.2.1')).toBe('192.0.2.1');
-    expect(ipv6AddressParser().parse('::ffff:192.0.2.1')).toBe('::ffff:192.0.2.1');
-    expect(ipv4NetworkParser().parse('10.0.0.0/8')).toBe('10.0.0.0/8');
-    expect(ipv6NetworkParser().parse('2001:db8::/32')).toBe('2001:db8::/32');
-    expect(ipv4AddressParser().options).toEqual({ within: [], excluding: [] });
-    expect(ipv6NetworkParser().options).toEqual({ within: [], excluding: [] });
-    assertRefused(ipv6NetworkParser(), '2001:db8::1/32', 'ZERO_HOST_BITS');
+    expect(ipv4AddressFormat().read('192.0.2.1')).toBe('192.0.2.1');
+    expect(ipv6AddressFormat().read('::ffff:192.0.2.1')).toBe('::ffff:192.0.2.1');
+    expect(ipv4NetworkFormat().read('10.0.0.0/8')).toBe('10.0.0.0/8');
+    expect(ipv6NetworkFormat().read('2001:db8::/32')).toBe('2001:db8::/32');
+    expect(ipv4AddressFormat().options).toEqual({});
+    expect(ipv6NetworkFormat().options).toEqual({});
+    assertRefused(ipv6NetworkFormat(), '2001:db8::1/32', 'ZERO_HOST_BITS');
   });
 
   it('always judges host bits', () => {
-    const unconstrained = ipv4NetworkParser();
+    const unconstrained = ipv4NetworkFormat();
     assertRefused(unconstrained, '10.1.0.0/8', 'ZERO_HOST_BITS');
     expect(isValidIpv4Network('10.1.0.0/8')).toBe(true);
     expect('minPrefix' in unconstrained.options).toBe(false);
@@ -278,16 +271,22 @@ describe('a network parser', () => {
   });
 
   it('violation judges a network value', () => {
-    expect(SUBNET_V4.violation(parseIpv4Network('10.2.3.0/24'))).toBeUndefined();
-    expect(SUBNET_V4.violation(parseIpv4Network('10.2.3.1/24'))).toBe('ZERO_HOST_BITS');
-    expect(SUBNET_V6.violation(parseIpv6Network('fd00::/48'))).toBe('WITHIN');
+    expect(SUBNET_V4.isWritable(parseIpv4Network('10.2.3.0/24'))).toBe(true);
+    expect(SUBNET_V4.isWritable(parseIpv4Network('10.2.3.1/24'))).toBe(false);
+    expect(thrownOf(() => SUBNET_V4.write(parseIpv4Network('10.2.3.1/24')))).toMatchObject({
+      constraint: 'ZERO_HOST_BITS',
+    });
+    expect(SUBNET_V6.isWritable(parseIpv6Network('fd00::/48'))).toBe(false);
+    expect(thrownOf(() => SUBNET_V6.write(parseIpv6Network('fd00::/48')))).toMatchObject({
+      constraint: 'WITHIN',
+    });
   });
 
   it('judges syntax before the options', () => {
-    const above = thrownBy(() => SUBNET_V4.parse('10.0.0.0/33'));
+    const above = thrownBy(() => SUBNET_V4.read('10.0.0.0/33'));
     expect(above).toBeInstanceOf(CidrSyntaxError);
     expect((above as CidrSyntaxError).reason).toBe('PREFIX_ABOVE_WIDTH');
-    expect((thrownBy(() => SUBNET_V4.parse('10.0.0/8')) as CidrSyntaxError).reason).toBe('ADDRESS');
+    expect((thrownBy(() => SUBNET_V4.read('10.0.0/8')) as CidrSyntaxError).reason).toBe('ADDRESS');
   });
 
   it('refuses incoherent options, and says every one', () => {
@@ -296,17 +295,17 @@ describe('a network parser', () => {
       expect(thrown).toBeInstanceOf(RangeError);
       return (thrown as Error).message;
     };
-    expect(refused(() => ipv4NetworkParser({ minPrefix: -1 })).startsWith('minPrefix')).toBe(true);
-    expect(refused(() => ipv4NetworkParser({ maxPrefix: 33 })).startsWith('maxPrefix')).toBe(true);
-    expect(refused(() => ipv6NetworkParser({ maxPrefix: 129 })).startsWith('maxPrefix')).toBe(true);
+    expect(refused(() => ipv4NetworkFormat({ minPrefix: -1 })).startsWith('minPrefix')).toBe(true);
+    expect(refused(() => ipv4NetworkFormat({ maxPrefix: 33 })).startsWith('maxPrefix')).toBe(true);
+    expect(refused(() => ipv6NetworkFormat({ maxPrefix: 129 })).startsWith('maxPrefix')).toBe(true);
     expect(
-      refused(() => ipv4NetworkParser({ minPrefix: 20, maxPrefix: 10 })).startsWith('minPrefix'),
+      refused(() => ipv4NetworkFormat({ minPrefix: 20, maxPrefix: 10 })).startsWith('minPrefix'),
     ).toBe(true);
-    expect(ipv6NetworkParser({ minPrefix: 0, maxPrefix: 128 }).options.maxPrefix).toBe(128);
-    expect(ipv4NetworkParser({ minPrefix: 7, maxPrefix: 7 }).options.minPrefix).toBe(7);
+    expect(ipv6NetworkFormat({ minPrefix: 0, maxPrefix: 128 }).options.maxPrefix).toBe(128);
+    expect(ipv4NetworkFormat({ minPrefix: 7, maxPrefix: 7 }).options.minPrefix).toBe(7);
     expect(
       refused(() =>
-        ipv4NetworkParser({ within: v6('::/0') as unknown as Ipv4Network[] }),
+        ipv4NetworkFormat({ within: v6('::/0') as unknown as Ipv4Network[] }),
       ).startsWith('within'),
     ).toBe(true);
     // Every violation, in order: each bound, the two against each other, then the lists.
@@ -358,11 +357,11 @@ describe('a network parser', () => {
   });
 
   it('is a TypeError for an option of the wrong type', () => {
-    expect(() => ipv4NetworkParser({ minPrefix: '8' as unknown as number })).toThrow(TypeError);
-    expect(() => ipv4NetworkParser({ within: '10.0.0.0/8' as unknown as Ipv4Network[] })).toThrow(
+    expect(() => ipv4NetworkFormat({ minPrefix: '8' as unknown as number })).toThrow(TypeError);
+    expect(() => ipv4NetworkFormat({ within: '10.0.0.0/8' as unknown as Ipv4Network[] })).toThrow(
       TypeError,
     );
-    expect(() => ipv4AddressParser({ within: ['nope'] as unknown as Ipv4Network[] })).toThrow(
+    expect(() => ipv4AddressFormat({ within: ['nope'] as unknown as Ipv4Network[] })).toThrow(
       TypeError,
     );
   });
@@ -370,29 +369,33 @@ describe('a network parser', () => {
 
 describe('a host name parser', () => {
   it('allowIdn refuses an internationalized name in either form', () => {
-    expect(ASCII_NAMES.parse('Example.COM')).toBe(parseHostName('example.com'));
-    expect(constraintOf(() => ASCII_NAMES.parse(BUCHER))).toBe('ALLOW_IDN');
-    expect(constraintOf(() => ASCII_NAMES.parse('xn--bcher-kva.example'))).toBe('ALLOW_IDN');
-    const syntax = thrownBy(() => ASCII_NAMES.parse('example.com.'));
+    expect(ASCII_NAMES.read('Example.COM')).toBe(STANDARD_HOST_NAME_FORMAT.read('example.com'));
+    expect(constraintOf(() => ASCII_NAMES.read(BUCHER))).toBe('ALLOW_IDN');
+    expect(constraintOf(() => ASCII_NAMES.read('xn--bcher-kva.example'))).toBe('ALLOW_IDN');
+    const syntax = thrownBy(() => ASCII_NAMES.read('example.com.'));
     expect(syntax).toBeInstanceOf(HostSyntaxError);
     expect((syntax as HostSyntaxError).reason).toBe('TRAILING_DOT');
     expect(ASCII_NAMES.options).toEqual({ allowIdn: false });
   });
 
   it('a constraint carries the constraint, and not the name refused', () => {
-    const thrown = thrownBy(() => ASCII_NAMES.parse('xn--bcher-kva.example'));
+    const thrown = thrownBy(() => ASCII_NAMES.read('xn--bcher-kva.example'));
     expect(thrown).toBeInstanceOf(HostNameConstraintError);
     expect(Object.keys(thrown as object).sort()).toEqual(['constraint', 'name']);
-    expect(ASCII_NAMES.violation(parseHostName(BUCHER))).toBe('ALLOW_IDN');
-    expect(ASCII_NAMES.violation(parseHostName('example.com'))).toBeUndefined();
-    expect(() => ASCII_NAMES.violation(null as unknown as never)).toThrow(TypeError);
+    expect(ASCII_NAMES.isWritable(STANDARD_HOST_NAME_FORMAT.read(BUCHER))).toBe(false);
+    expect(thrownOf(() => ASCII_NAMES.write(STANDARD_HOST_NAME_FORMAT.read(BUCHER)))).toMatchObject(
+      { constraint: 'ALLOW_IDN' },
+    );
+    expect(ASCII_NAMES.isWritable(STANDARD_HOST_NAME_FORMAT.read('example.com'))).toBe(true);
+    expect(ASCII_NAMES.isWritable(null as unknown as never)).toBe(false);
+    expect(() => ASCII_NAMES.write(null as unknown as never)).toThrow(TypeError);
   });
 
   it('with no option set reads every host name', () => {
-    expect(hostNameParser().options).toEqual({ allowIdn: true });
-    expect(hostNameParser().parse('xn--bcher-kva.example')).toBe(BUCHER);
-    expect(hostNameParser({ allowIdn: true }).isValid(BUCHER)).toBe(true);
-    expect(() => hostNameParser({ allowIdn: 'no' as unknown as boolean })).toThrow(TypeError);
+    expect(hostNameFormat().options).toEqual({ allowIdn: true });
+    expect(hostNameFormat().read('xn--bcher-kva.example')).toBe(BUCHER);
+    expect(hostNameFormat({ allowIdn: true }).isValid(BUCHER)).toBe(true);
+    expect(() => hostNameFormat({ allowIdn: 'no' as unknown as boolean })).toThrow(TypeError);
     expect(Object.isFrozen(ASCII_NAMES)).toBe(true);
     expect(Object.isFrozen(ASCII_NAMES.options)).toBe(true);
   });
@@ -400,52 +403,63 @@ describe('a host name parser', () => {
 
 describe('a reference parser', () => {
   it('judges relative, then scheme, then fragment', () => {
-    expect(constraintOf(() => WEB.parse('foo/bar#x'))).toBe('ALLOW_RELATIVE');
-    expect(constraintOf(() => WEB.parse('ftp://example.com/#x'))).toBe('SCHEMES');
-    expect(constraintOf(() => WEB.parse('https://example.com/#x'))).toBe('ALLOW_FRAGMENT');
-    expect(constraintOf(() => WEB.parse('https://example.com/#'))).toBe('ALLOW_FRAGMENT');
-    expect(WEB.parse('https://example.com/a?b')).toBe(parseUri('https://example.com/a?b'));
+    expect(constraintOf(() => WEB.read('foo/bar#x'))).toBe('ALLOW_RELATIVE');
+    expect(constraintOf(() => WEB.read('ftp://example.com/#x'))).toBe('SCHEMES');
+    expect(constraintOf(() => WEB.read('https://example.com/#x'))).toBe('ALLOW_FRAGMENT');
+    expect(constraintOf(() => WEB.read('https://example.com/#'))).toBe('ALLOW_FRAGMENT');
+    expect(WEB.read('https://example.com/a?b')).toBe(
+      STANDARD_URI_FORMAT.read('https://example.com/a?b'),
+    );
   });
 
   it('compares a scheme without ASCII case, and no scheme is outside every list', () => {
     expect(WEB.isValid('HTTP://example.com/')).toBe(true);
     expect(WEB.isValid('https://example.com/')).toBe(true);
     expect(WEB.isValid('hTtPs://example.com/')).toBe(true);
-    expect(constraintOf(() => WEB_REFERENCE.parse('foo/bar'))).toBe('SCHEMES');
-    expect(constraintOf(() => WEB_REFERENCE.parse('http://a.example/'))).toBe('SCHEMES');
+    expect(constraintOf(() => WEB_REFERENCE.read('foo/bar'))).toBe('SCHEMES');
+    expect(constraintOf(() => WEB_REFERENCE.read('http://a.example/'))).toBe('SCHEMES');
     expect(WEB.options.schemes).toEqual(['http', 'HTTPS']);
     // Only A to Z fold: U+017F, which lower-cases to no ASCII letter and upper-cases to S, and
     // U+212A, the Kelvin sign, which lower-cases to k, name no ASCII scheme.
-    expect(uriParser({ schemes: ['ſ', 'K'] }).isValid('s:x')).toBe(false);
-    expect(uriParser({ schemes: ['ſ', 'K'] }).isValid('k:x')).toBe(false);
+    expect(uriFormat({ schemes: ['ſ', 'K'] }).isValid('s:x')).toBe(false);
+    expect(uriFormat({ schemes: ['ſ', 'K'] }).isValid('k:x')).toBe(false);
   });
 
   it('a constraint carries the constraint, and not the reference refused', () => {
-    const thrown = thrownBy(() => WEB.parse('ftp://example.com/'));
+    const thrown = thrownBy(() => WEB.read('ftp://example.com/'));
     expect(thrown).toBeInstanceOf(IriConstraintError);
     expect(Object.keys(thrown as object).sort()).toEqual(['constraint', 'name']);
-    expect(WEB.violation(parseUri('foo'))).toBe('ALLOW_RELATIVE');
-    expect(WEB.violation(parseUri('http://h/'))).toBeUndefined();
-    expect(() => WEB.violation(null as unknown as never)).toThrow(TypeError);
+    expect(WEB.isWritable(STANDARD_URI_FORMAT.read('foo'))).toBe(false);
+    expect(thrownOf(() => WEB.write(STANDARD_URI_FORMAT.read('foo')))).toMatchObject({
+      constraint: 'ALLOW_RELATIVE',
+    });
+    expect(WEB.isWritable(STANDARD_URI_FORMAT.read('http://h/'))).toBe(true);
+    expect(WEB.isWritable(null as unknown as never)).toBe(false);
+    expect(() => WEB.write(null as unknown as never)).toThrow(TypeError);
   });
 
-  it('the grammar is the entry point and not an option', () => {
-    expect(WEB.grammar).toBe('URI');
-    expect(WEB_REFERENCE.grammar).toBe('IRI');
-    const thrown = thrownBy(() => uriParser().parse('https://example.com/café'));
+  it('the grammar is an option, and the formats of each are typed apart', () => {
+    expect(WEB.options.grammar).toBe('URI');
+    expect(WEB_REFERENCE.options.grammar).toBe('IRI');
+    const thrown = thrownBy(() => uriFormat().read('https://example.com/café'));
     expect(thrown).toBeInstanceOf(IriSyntaxError);
     expect((thrown as IriSyntaxError).reason).toBe('NON_ASCII');
-    expect(iriParser().parse('https://example.com/café')).toBe('https://example.com/café');
+    expect(iriFormat().read('https://example.com/café')).toBe('https://example.com/café');
   });
 
   it('with no option set reads every reference', () => {
-    for (const parser of [uriParser(), iriParser()]) {
+    for (const [parser, grammar] of [
+      [uriFormat(), 'URI'],
+      [iriFormat(), 'IRI'],
+    ] as const) {
       expect(parser.options).toEqual({
+        grammar,
+        minLength: 0,
         maxLength: 8192,
-        schemes: [],
         allowRelative: true,
         allowFragment: true,
       });
+      expect('schemes' in parser.options).toBe(false);
       expect(parser.isValid('foo/bar#x')).toBe(true);
       expect(parser.isValid('ftp://example.com/#')).toBe(true);
     }
@@ -453,14 +467,14 @@ describe('a reference parser', () => {
 
   it('makes no parser of an empty list of schemes, which would admit nothing', () => {
     for (const [violations, factory] of [
-      [uriOptionViolations, uriParser],
-      [iriOptionViolations, iriParser],
+      [iriOptionViolations, uriFormat],
+      [iriOptionViolations, iriFormat],
     ] as const) {
       expect(violations({ schemes: [], allowRelative: true })).toEqual([
         {
           rule: 'EMPTY',
           option: 'schemes',
-          message: 'schemes is empty, so the parser would admit nothing',
+          message: 'schemes is empty, so the format would admit nothing',
         },
       ]);
       expect(violations({ schemes: ['http'] })).toEqual([]);
@@ -469,14 +483,14 @@ describe('a reference parser', () => {
   });
 
   it('is a TypeError for an option of the wrong type', () => {
-    expect(() => uriParser({ schemes: ['http', null as unknown as string] })).toThrow(TypeError);
-    expect(() => uriParser({ schemes: 'http' as unknown as string[] })).toThrow(TypeError);
-    expect(() => iriParser({ allowRelative: 0 as unknown as boolean })).toThrow(TypeError);
+    expect(() => uriFormat({ schemes: ['http', null as unknown as string] })).toThrow(TypeError);
+    expect(() => uriFormat({ schemes: 'http' as unknown as string[] })).toThrow(TypeError);
+    expect(() => iriFormat({ allowRelative: 0 as unknown as boolean })).toThrow(TypeError);
   });
 
   it('is frozen, its options with it, and keeps its own list of schemes', () => {
     const schemes = ['http'];
-    const parser = uriParser({ schemes });
+    const parser = uriFormat({ schemes });
     schemes.push('ftp');
     expect(parser.options.schemes).toEqual(['http']);
     expect(Object.isFrozen(parser)).toBe(true);
@@ -487,55 +501,90 @@ describe('a reference parser', () => {
 
 interface EntryPoint {
   readonly name: string;
-  readonly parse: (text: string) => unknown;
-  readonly tryParse: (text: string) => unknown;
+  readonly read: (text: string) => unknown;
+  readonly tryRead: (text: string) => unknown;
   readonly isValid: (text: string) => boolean;
 }
 
 const ENTRY_POINTS: readonly EntryPoint[] = [
   {
     name: 'IPv4 address',
-    parse: parseIpv4Address,
-    tryParse: tryParseIpv4Address,
-    isValid: isValidIpv4Address,
+    read: STANDARD_IPV4_ADDRESS_FORMAT.read,
+    tryRead: STANDARD_IPV4_ADDRESS_FORMAT.tryRead,
+    isValid: STANDARD_IPV4_ADDRESS_FORMAT.isValid,
   },
   {
     name: 'IPv6 address',
-    parse: parseIpv6Address,
-    tryParse: tryParseIpv6Address,
-    isValid: isValidIpv6Address,
+    read: STANDARD_IPV6_ADDRESS_FORMAT.read,
+    tryRead: STANDARD_IPV6_ADDRESS_FORMAT.tryRead,
+    isValid: STANDARD_IPV6_ADDRESS_FORMAT.isValid,
   },
   {
     name: 'IPv4 network',
-    parse: parseIpv4Network,
-    tryParse: tryParseIpv4Network,
+    read: parseIpv4Network,
+    tryRead: tryParseIpv4Network,
     isValid: isValidIpv4Network,
   },
   {
     name: 'IPv6 network',
-    parse: parseIpv6Network,
-    tryParse: tryParseIpv6Network,
+    read: parseIpv6Network,
+    tryRead: tryParseIpv6Network,
     isValid: isValidIpv6Network,
   },
-  { name: 'EUI-48', parse: parseEui48, tryParse: tryParseEui48, isValid: isValidEui48 },
-  { name: 'EUI-64', parse: parseEui64, tryParse: tryParseEui64, isValid: isValidEui64 },
-  { name: 'host name', parse: parseHostName, tryParse: tryParseHostName, isValid: isValidHostName },
-  { name: 'host', parse: parseHost, tryParse: tryParseHost, isValid: isValidHost },
-  { name: 'URI', parse: parseUri, tryParse: tryParseUri, isValid: isValidUri },
-  { name: 'IRI', parse: parseIri, tryParse: tryParseIri, isValid: isValidIri },
-  { name: 'mailbox', parse: parseMailbox, tryParse: tryParseMailbox, isValid: isValidMailbox },
+  {
+    name: 'EUI-48',
+    read: STANDARD_EUI_FORMAT.read,
+    tryRead: STANDARD_EUI_FORMAT.tryRead,
+    isValid: STANDARD_EUI_FORMAT.isValid,
+  },
+  {
+    name: 'EUI-64',
+    read: EUI_64_FORMAT.read,
+    tryRead: EUI_64_FORMAT.tryRead,
+    isValid: EUI_64_FORMAT.isValid,
+  },
+  {
+    name: 'host name',
+    read: STANDARD_HOST_NAME_FORMAT.read,
+    tryRead: STANDARD_HOST_NAME_FORMAT.tryRead,
+    isValid: STANDARD_HOST_NAME_FORMAT.isValid,
+  },
+  {
+    name: 'host',
+    read: STANDARD_HOST_FORMAT.read,
+    tryRead: STANDARD_HOST_FORMAT.tryRead,
+    isValid: STANDARD_HOST_FORMAT.isValid,
+  },
+  {
+    name: 'URI',
+    read: STANDARD_URI_FORMAT.read,
+    tryRead: STANDARD_URI_FORMAT.tryRead,
+    isValid: STANDARD_URI_FORMAT.isValid,
+  },
+  {
+    name: 'IRI',
+    read: STANDARD_IRI_FORMAT.read,
+    tryRead: STANDARD_IRI_FORMAT.tryRead,
+    isValid: STANDARD_IRI_FORMAT.isValid,
+  },
+  {
+    name: 'mailbox',
+    read: STANDARD_MAILBOX_FORMAT.read,
+    tryRead: STANDARD_MAILBOX_FORMAT.tryRead,
+    isValid: STANDARD_MAILBOX_FORMAT.isValid,
+  },
   { name: 'PRIVATE_V4', ...PRIVATE_V4 },
   { name: 'DOCUMENTATION_V6', ...DOCUMENTATION_V6 },
   { name: 'SUBNET_V4', ...SUBNET_V4 },
   { name: 'SUBNET_V6', ...SUBNET_V6 },
-  { name: 'IPv4 address parser', ...ipv4AddressParser() },
-  { name: 'IPv6 address parser', ...ipv6AddressParser() },
-  { name: 'IPv4 network parser', ...ipv4NetworkParser() },
-  { name: 'IPv6 network parser', ...ipv6NetworkParser() },
-  { name: 'host name parser', ...hostNameParser() },
+  { name: 'IPv4 address parser', ...ipv4AddressFormat() },
+  { name: 'IPv6 address parser', ...ipv6AddressFormat() },
+  { name: 'IPv4 network parser', ...ipv4NetworkFormat() },
+  { name: 'IPv6 network parser', ...ipv6NetworkFormat() },
+  { name: 'host name parser', ...hostNameFormat() },
   { name: 'ASCII_NAMES', ...ASCII_NAMES },
-  { name: 'URI parser', ...uriParser() },
-  { name: 'IRI parser', ...iriParser() },
+  { name: 'URI parser', ...uriFormat() },
+  { name: 'IRI parser', ...iriFormat() },
   { name: 'WEB', ...WEB },
   { name: 'WEB_REFERENCE', ...WEB_REFERENCE },
 ];
@@ -624,7 +673,7 @@ describe('the forms that do not throw', () => {
       let parsed: unknown;
       let accepted = true;
       try {
-        parsed = point.parse(text);
+        parsed = point.read(text);
       } catch (error) {
         expect(
           REFUSALS.some((refusal) => error instanceof refusal),
@@ -633,7 +682,7 @@ describe('the forms that do not throw', () => {
         accepted = false;
       }
       expect(point.isValid(text), `${point.name} ${text}`).toBe(accepted);
-      expect(point.tryParse(text), `${point.name} ${text}`).toEqual(parsed);
+      expect(point.tryRead(text), `${point.name} ${text}`).toEqual(parsed);
     }
   });
 
@@ -653,9 +702,9 @@ describe('the forms that do not throw', () => {
     ];
     for (const no of notStrings) {
       const argument = no as string;
-      expect(point.tryParse(argument)).toBeUndefined();
+      expect(point.tryRead(argument)).toBeUndefined();
       expect(point.isValid(argument)).toBe(false);
-      expect(() => point.parse(argument)).toThrow(TypeError);
+      expect(() => point.read(argument)).toThrow(TypeError);
     }
   });
 });

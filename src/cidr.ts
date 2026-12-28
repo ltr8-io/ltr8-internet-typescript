@@ -6,7 +6,8 @@
  * are nested or disjoint and never partially overlapping, which is why {@link networkOverlaps} is
  * exactly "one contains the other".
  *
- * **Host bits are a separate question** ({@link networkHostBitsAreZero}). `10.1.0.0/8` parses: it
+ * **Host bits are a separate question** ({@link networkHostBitsAreZero}). `10.1.0.0/8` is read by
+ * {@link parseIpv4Network}, which keeps it: it
  * is well-formed text naming an address and a prefix length. It is not a network in the strict
  * sense, whose every bit past the prefix is zero. Keeping the two apart is what lets a caller
  * report text that is not of the form and a value that breaks a constraint differently.
@@ -40,7 +41,7 @@ declare const ipv6NetworkBrand: unique symbol;
  * each pair of prefix octets and prefix length has one such text. The prefix is kept as written,
  * host bits included, so `10.1.0.0/8` and `10.0.0.0/8` are two values. Only
  * {@link parseIpv4Network}, {@link tryParseIpv4Network}, {@link ipv4Network},
- * {@link networkHalves} and a configured parser make one.
+ * {@link networkHalves} and a network format make one; a format reads none with host bits.
  */
 export type Ipv4Network = string & { readonly [ipv4NetworkBrand]: true };
 
@@ -51,7 +52,8 @@ export type Ipv4Network = string & { readonly [ipv4NetworkBrand]: true };
  * It is a string, immutable, and two are the same network exactly when they are `===`: every
  * spelling of a network reads to one value, since the prefix is written in RFC 5952's form. The
  * prefix is kept with its host bits. Only {@link parseIpv6Network}, {@link tryParseIpv6Network},
- * {@link ipv6Network}, {@link networkHalves} and a configured parser make one.
+ * {@link ipv6Network}, {@link networkHalves} and a network format make one; a format reads none
+ * with host bits.
  */
 export type Ipv6Network = string & { readonly [ipv6NetworkBrand]: true };
 
@@ -114,12 +116,6 @@ export function cidrSyntaxError(
   return new CidrSyntaxError(family, refused.reason, refused.index, cause);
 }
 
-/** A scan's refusal as it is answered to a caller: frozen, and the address's own within it. */
-export function frozenCidrRefusal(refused: CidrSyntaxRefusal): CidrSyntaxRefusal {
-  if (refused.cause !== undefined) Object.freeze(refused.cause);
-  return Object.freeze(refused);
-}
-
 function parse(family: AddressFamily, text: string): CidrNetwork {
   const read = readNetwork(family, text);
   if (!isBits(read)) {
@@ -141,13 +137,6 @@ function isValid(family: AddressFamily, text: string): boolean {
   );
 }
 
-/** The scan's refusal of `text` as a network of `family`, frozen, with no octets written. */
-function refusal(family: AddressFamily, text: string): CidrSyntaxRefusal | undefined {
-  requireString(text);
-  const scanned = scanCidr(family, text, 0, text.length, undefined);
-  return typeof scanned === 'number' ? undefined : frozenCidrRefusal(scanned);
-}
-
 function make(family: AddressFamily, prefix: string, prefixLength: number): CidrNetwork {
   requireString(prefix, 'prefix');
   const bits = familyOctets(family) * 8;
@@ -158,10 +147,10 @@ function make(family: AddressFamily, prefix: string, prefixLength: number): Cidr
 }
 
 /**
- * Reads an IPv4 network from its text: an IPv4 address as `parseIpv4Address` reads one, a `/`,
+ * Reads an IPv4 network from its text: an IPv4 address as an address format reads one, a `/`,
  * and a prefix length of 0 to 32 in one to three decimal digits with no leading zero. Its host
- * bits are not judged: {@link networkHostBitsAreZero} is that question, and a configured parser
- * asks it.
+ * bits are not judged: {@link networkHostBitsAreZero} is that question, and a network format
+ * asks it, refusing a network with host bits as `ZERO_HOST_BITS`.
  *
  * @throws CidrSyntaxError if the text is not in that form
  * @throws TypeError if `text` is not a string
@@ -181,18 +170,6 @@ export function isValidIpv4Network(text: string): boolean {
 }
 
 /**
- * Why and where {@link parseIpv4Network} would refuse `text`, as data and without an error made,
- * or `undefined` where it would return a network. The answer is frozen, and is what the
- * `CidrSyntaxError` of {@link parseIpv4Network} states: the same reason and index, and, where
- * the reason is `ADDRESS`, the address's own refusal as its `cause`, data too.
- *
- * @throws TypeError if `text` is not a string
- */
-export function ipv4NetworkRefusal(text: string): CidrSyntaxRefusal | undefined {
-  return refusal('IPV4', text);
-}
-
-/**
  * The IPv4 network of a prefix and a prefix length, the prefix kept with whatever host bits it
  * has.
  *
@@ -204,7 +181,7 @@ export function ipv4Network(prefix: Ipv4Address, prefixLength: number): Ipv4Netw
 }
 
 /**
- * Reads an IPv6 network from its text: an IPv6 address as `parseIpv6Address` reads one, a `/`,
+ * Reads an IPv6 network from its text: an IPv6 address as an address format reads one, a `/`,
  * and a prefix length of 0 to 128 in one to three decimal digits with no leading zero. Its host
  * bits are not judged.
  *
@@ -224,18 +201,6 @@ export function tryParseIpv6Network(text: string): Ipv6Network | undefined {
 /** Whether {@link parseIpv6Network} would return a network; throws nothing. */
 export function isValidIpv6Network(text: string): boolean {
   return isValid('IPV6', text);
-}
-
-/**
- * Why and where {@link parseIpv6Network} would refuse `text`, as data and without an error made,
- * or `undefined` where it would return a network. The answer is frozen, and is what the
- * `CidrSyntaxError` of {@link parseIpv6Network} states: the same reason and index, and, where
- * the reason is `ADDRESS`, the address's own refusal as its `cause`, data too.
- *
- * @throws TypeError if `text` is not a string
- */
-export function ipv6NetworkRefusal(text: string): CidrSyntaxRefusal | undefined {
-  return refusal('IPV6', text);
 }
 
 /**

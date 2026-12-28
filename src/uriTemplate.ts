@@ -10,23 +10,20 @@
  * the caller's, so it is a `Map`. A value is never normalized (section 1.6 leaves NFC to the
  * caller) and never judged: an expansion is always US-ASCII, and is not promised to be a URI
  * reference (a literal may be `[`, and `{+x}` passes reserved characters), unless a reference
- * parser is given to judge it. Matching, the reverse of expansion, is not done: section 1.4 says
+ * format is given to judge it. Matching, the reverse of expansion, is not done: section 1.4 says
  * regular expressions suit it better.
  */
 
-import { isLongerThanCodePoints, nextCodePointIndex } from '@ltr8/unicode-units';
-import { isIprivate, isUcschar, type Iri, type IriParser } from './iri.js';
-import type { OptionViolation } from './addressParser.js';
+import { codePointLength, isLongerThanCodePoints, nextCodePointIndex } from '@ltr8/unicode-units';
+import { isIprivate, isUcschar, type Iri, type Uri } from './iri.js';
+import type { IriFormat } from './iriFormat.js';
 import {
   UriTemplateConstraintError,
   UriTemplateExpansionError,
   UriTemplateSyntaxError,
-  type UriTemplateConstraint,
-  type UriTemplateRefusal,
   type UriTemplateSyntaxReason,
-  type UriTemplateSyntaxRefusal,
 } from './errors.js';
-import { lengthRefusal, lengthViolations, REFERENCE_LENGTHS, settledLengths } from './length.js';
+import { REFERENCE_LENGTHS } from './length.js';
 import { requireString } from './text.js';
 
 /** A level of RFC 6570 section 1.2: what a template's expressions need of a processor. */
@@ -82,22 +79,22 @@ interface Varspec {
 }
 
 /** A literal run, encoded as an expansion writes it, or an expression. */
-type Part = string | { readonly operator: Operator; readonly varspecs: readonly Varspec[] };
+export type Part = string | { readonly operator: Operator; readonly varspecs: readonly Varspec[] };
 
 /** A template read: the parts an expansion walks, beside the value given to a caller. */
-interface Read {
+export interface Read {
   readonly parts: readonly Part[];
   readonly level: UriTemplateLevel;
   readonly variables: readonly string[];
 }
 
 /** A refusal as the reading finds it. */
-interface Fault {
+export interface Fault {
   readonly reason: UriTemplateSyntaxReason;
   readonly index: number;
 }
 
-function isFault(read: Read | Fault): read is Fault {
+export function isTemplateFault(read: Read | Fault): read is Fault {
   return 'reason' in read;
 }
 
@@ -251,7 +248,7 @@ function levelOf(operator: Operator, varspecs: readonly Varspec[]): UriTemplateL
 }
 
 /** The template `text` is, or the refusal of it, judged from the left. */
-function readTemplate(text: string): Read | Fault {
+export function readTemplate(text: string): Read | Fault {
   const parts: Part[] = [];
   const variables = new Set<string>();
   let level: UriTemplateLevel = 1;
@@ -295,11 +292,7 @@ function readTemplate(text: string): Read | Fault {
   return { parts, level, variables: [...variables] };
 }
 
-function syntaxRefusal(fault: Fault): UriTemplateSyntaxRefusal {
-  return Object.freeze({ reason: fault.reason, index: fault.index });
-}
-
-function templateOf(text: string, read: Read): UriTemplate {
+export function templateOf(text: string, read: Read): UriTemplate {
   const template: UriTemplate = Object.freeze({
     text,
     level: read.level,
@@ -310,53 +303,23 @@ function templateOf(text: string, read: Read): UriTemplate {
 }
 
 /**
- * Reads a URI Template from its text, by RFC 6570 section 2's grammar at Level 4, of at most 8,192
- * code points, which a parser made with {@link uriTemplateParser} may raise.
- *
- * @returns the template, its level and the names of its variables
- * @throws UriTemplateSyntaxError if the text is not a URI Template
- * @throws UriTemplateConstraintError if the text is longer than that, whatever it holds
- * @throws TypeError if `text` is not a string
- */
-export function parseUriTemplate(text: string): UriTemplate {
-  return TEMPLATES.parse(text);
-}
-
-/** The template `text` is as {@link parseUriTemplate} reads it, or `undefined`; throws nothing. */
-export function tryParseUriTemplate(text: string): UriTemplate | undefined {
-  return TEMPLATES.tryParse(text);
-}
-
-/** Whether {@link parseUriTemplate} would return a template; throws nothing. */
-export function isValidUriTemplate(text: string): boolean {
-  return TEMPLATES.isValid(text);
-}
-
-/**
- * Why and where {@link parseUriTemplate} would refuse `text`, as data and without an error made,
- * or `undefined` where it would return a template. The answer is frozen, and is what the error of
- * {@link parseUriTemplate} states: the reason and index of a `UriTemplateSyntaxError`, or the
- * constraint `MAX_LENGTH` of a `UriTemplateConstraintError`.
- *
- * @throws TypeError if `text` is not a string
- */
-export function uriTemplateRefusal(text: string): UriTemplateRefusal | undefined {
-  return TEMPLATES.refusal(text);
-}
-
-/**
  * The parts of a template, read again where this module did not make it. Such a one may have been
- * read by a parser of any limit, so it is held to the greatest.
+ * read by a format of any limit, so it is held to the greatest.
  */
 function partsOf(template: UriTemplate): readonly Part[] {
   const known = PARTS.get(template);
   if (known !== undefined) return known;
-  requireString(template.text, 'template.text');
-  if (isLongerThanCodePoints(template.text, REFERENCE_LENGTHS.most)) {
-    throw new UriTemplateConstraintError('MAX_LENGTH', REFERENCE_LENGTHS.most);
+  const text: unknown = template.text;
+  requireString(text, 'template.text');
+  if (isLongerThanCodePoints(text, REFERENCE_LENGTHS.most)) {
+    throw new UriTemplateConstraintError(
+      'MAX_LENGTH',
+      REFERENCE_LENGTHS.most,
+      codePointLength(text),
+    );
   }
-  const read = readTemplate(template.text);
-  if (isFault(read)) {
+  const read = readTemplate(text);
+  if (isTemplateFault(read)) {
     throw new UriTemplateSyntaxError(read.reason, read.index);
   }
   return read.parts;
@@ -467,6 +430,7 @@ type Defined = string | readonly string[] | readonly (readonly [string, string])
  */
 function isMap(value: unknown): value is ReadonlyMap<unknown, unknown> {
   if (value instanceof Map) return true;
+  // eslint-disable-next-line no-restricted-syntax -- the expansion's, and no check's: test/guard
   try {
     // The getter is called on `value`, and throws for what is no `Map` of any realm.
     Reflect.get(Map.prototype, 'size', value);
@@ -484,30 +448,46 @@ function lookup(variables: UriTemplateVariables, name: string): unknown {
     : undefined;
 }
 
+/** The host's `Map.prototype.forEach`, as the runtime began; a map of any realm is walked by it. */
+const MAP_FOR_EACH = Reflect.get(Map.prototype, 'forEach') as (
+  this: ReadonlyMap<unknown, unknown>,
+  callback: (member: unknown, key: unknown) => void,
+) => void;
+
 /** A value as section 2.3 defines it, `undefined` where it is undefined. */
 function defined(value: unknown, name: string): Defined | undefined {
   if (value === undefined) return undefined;
   if (typeof value === 'string') return value;
   if (Array.isArray(value)) {
-    for (const member of value as readonly unknown[]) {
+    // One read of `length`, and of each member by index, into a copy that is checked and
+    // spelled: never the caller's iterator, and never a member read twice.
+    const given = value as readonly unknown[];
+    const count = given.length;
+    const list: string[] = [];
+    for (let i = 0; i < count; i++) {
+      const member = given[i];
       if (typeof member !== 'string') {
         throw new TypeError(`the list ${name} holds a member that is not a string`);
       }
+      list.push(member);
     }
-    return value.length === 0 ? undefined : (value as readonly string[]);
+    return list.length === 0 ? undefined : list;
   }
   if (isMap(value)) {
+    // The host's own forEach, which reads the map's entries and calls nothing of the caller's.
     const pairs: (readonly [string, string])[] = [];
-    for (const [key, member] of value) {
-      if (typeof key !== 'string') {
-        throw new TypeError(`the associative array ${name} holds a name that is not a string`);
-      }
-      if (member === undefined) continue;
-      if (typeof member !== 'string') {
-        throw new TypeError(`the associative array ${name} holds a value that is not a string`);
-      }
-      pairs.push([key, member]);
-    }
+    Reflect.apply(MAP_FOR_EACH, value, [
+      (member: unknown, key: unknown): void => {
+        if (typeof key !== 'string') {
+          throw new TypeError(`the associative array ${name} holds a name that is not a string`);
+        }
+        if (member === undefined) return;
+        if (typeof member !== 'string') {
+          throw new TypeError(`the associative array ${name} holds a value that is not a string`);
+        }
+        pairs.push([key, member]);
+      },
+    ]);
     return pairs.length === 0 ? undefined : pairs;
   }
   throw new TypeError(
@@ -576,190 +556,33 @@ function expand(parts: readonly Part[], variables: UriTemplateVariables): string
 /**
  * The expansion of a template with the variables' values (RFC 6570 section 3): always US-ASCII,
  * every character a URI may not hold percent-encoded as UTF-8, and not judged as a URI reference.
- * Given a reference parser, the expansion is judged by it, its length among the rest, and returned
- * as the reference it reads. An expansion with no parser is of any length.
+ * Given a reference format, the expansion is read by it, its length and its options among the
+ * rest, and returned as the reference it reads. An expansion with no format is of any length.
  *
  * @throws UriTemplateExpansionError if a prefix applies to a list or an associative array, or a
  *   value holds a surrogate standing alone; no part of the expansion is returned
  * @throws UriTemplateSyntaxError or UriTemplateConstraintError, where this module did not read
  *   `template`, if its text is not one or is of more than 65,536 code points
  * @throws TypeError if a value is not a string, an array of strings or a `Map` of strings
- * @throws IriSyntaxError or IriConstraintError, where a parser is given, as its `parse` throws
+ * @throws what the format's read refusal answers, where a format is given and refuses the
+ *   expansion: by default an `IriSyntaxError` or an `IriConstraintError`
  */
 export function expandUriTemplate(template: UriTemplate, variables: UriTemplateVariables): string;
-export function expandUriTemplate<R extends Iri>(
+export function expandUriTemplate(
   template: UriTemplate,
   variables: UriTemplateVariables,
-  parser: IriParser<R>,
-): R;
-export function expandUriTemplate<R extends Iri>(
+  format: IriFormat<Uri>,
+): Uri;
+export function expandUriTemplate(
   template: UriTemplate,
   variables: UriTemplateVariables,
-  parser?: IriParser<R>,
-): string | R {
+  format: IriFormat,
+): Iri;
+export function expandUriTemplate(
+  template: UriTemplate,
+  variables: UriTemplateVariables,
+  format?: IriFormat,
+): string {
   const expanded = expand(partsOf(template), variables);
-  return parser === undefined ? expanded : parser.parse(expanded);
+  return format === undefined ? expanded : format.read(expanded);
 }
-
-/** The options of a template parser, each at its default until given. */
-export interface UriTemplateParserOptions {
-  /**
-   * The least length of a text admitted, in code points of the text as it is written: an integer
-   * of 0 or more and no more than {@link maxLength}. Unset, any.
-   */
-  readonly minLength?: number;
-  /**
-   * The greatest length of a text admitted, in code points of the text as it is written: an
-   * integer of 0 to 65,536. Default 8,192. Both figures are the library's own and no standard's.
-   * A lone surrogate counts one, as a surrogate pair does.
-   */
-  readonly maxLength?: number;
-  /** The highest level of section 1.2 admitted, 1 to 4; unset, 4, every template. */
-  readonly maxLevel?: number;
-}
-
-/** A template parser's options as resolved: every one stated but a `minLength` that is unset. */
-export interface ResolvedUriTemplateParserOptions {
-  readonly minLength?: number;
-  readonly maxLength: number;
-  readonly maxLevel: UriTemplateLevel;
-}
-
-/**
- * Reads a template and judges its level. The text's length is judged first, `minLength` and then
- * `maxLength`, before any of it is read. Frozen, and safe to share.
- */
-export interface UriTemplateParser {
-  /**
-   * The template `text` is, if the options admit it.
-   *
-   * @throws UriTemplateSyntaxError if the text is not a URI Template
-   * @throws UriTemplateConstraintError if an option refuses the text's length, or the template it
-   *   is
-   * @throws TypeError if `text` is not a string
-   */
-  readonly parse: (text: string) => UriTemplate;
-  /** The template `text` is, or `undefined` where it is not one or an option refuses it. */
-  readonly tryParse: (text: string) => UriTemplate | undefined;
-  /** Whether {@link parse} would return a template. */
-  readonly isValid: (text: string) => boolean;
-  /**
-   * Why {@link parse} would refuse `text`, as data and without an error made, or `undefined`
-   * where it would return a template: where the text is not a template, what a
-   * `UriTemplateSyntaxError` states, and where an option refuses it, the constraint a
-   * `UriTemplateConstraintError` states. The answer is frozen.
-   *
-   * @throws TypeError if `text` is not a string
-   */
-  readonly refusal: (text: string) => UriTemplateRefusal | undefined;
-  /**
-   * The first option `template` breaks, or `undefined` where every one admits it. No length is
-   * judged, being of a text that is read.
-   */
-  readonly violation: (template: UriTemplate) => UriTemplateConstraint | undefined;
-  /** The options as resolved. */
-  readonly options: ResolvedUriTemplateParserOptions;
-}
-
-function optionViolations(
-  options: UriTemplateParserOptions,
-): OptionViolation<'minLength' | 'maxLength' | 'maxLevel'>[] {
-  const lengths = lengthViolations(options, REFERENCE_LENGTHS);
-  const maxLevel: unknown = options.maxLevel;
-  if (maxLevel === undefined) return lengths;
-  if (typeof maxLevel !== 'number') {
-    throw new TypeError('maxLevel must be a number');
-  }
-  return Number.isInteger(maxLevel) && maxLevel >= 1 && maxLevel <= 4
-    ? lengths
-    : [
-        ...lengths,
-        Object.freeze({
-          rule: 'OUT_OF_RANGE',
-          option: 'maxLevel',
-          message: `maxLevel ${String(maxLevel)} is outside 1-4, the levels of RFC 6570`,
-        }),
-      ];
-}
-
-/**
- * Every reason `options` makes no template parser: a length out of its range, a `minLength` above
- * `maxLength`, given or by default, and a `maxLevel` that is not an integer of 1 to 4. Empty where
- * a parser can be made.
- *
- * @throws TypeError if an option is given and is not a number
- */
-export function uriTemplateOptionViolations(
-  options: UriTemplateParserOptions = {},
-): readonly OptionViolation<'minLength' | 'maxLength' | 'maxLevel'>[] {
-  return Object.freeze(optionViolations(options));
-}
-
-/**
- * A parser of URI Templates that refuses one above a level, or a text of some lengths. With no
- * option set it reads every template, as {@link parseUriTemplate} does.
- *
- * @throws RangeError at the first of {@link uriTemplateOptionViolations}
- * @throws TypeError if an option is given and is not a number
- */
-export function uriTemplateParser(options: UriTemplateParserOptions = {}): UriTemplateParser {
-  const first = optionViolations(options)[0];
-  if (first !== undefined) {
-    throw new RangeError(first.message);
-  }
-  const lengths = settledLengths(options, REFERENCE_LENGTHS);
-  const maxLevel = (options.maxLevel ?? 4) as UriTemplateLevel;
-
-  function judge(level: UriTemplateLevel): 'MAX_LEVEL' | undefined {
-    return level > maxLevel ? 'MAX_LEVEL' : undefined;
-  }
-
-  /** The template `text` is, or `undefined` for any refusal of it. */
-  function admitted(text: string): Read | undefined {
-    if (typeof text !== 'string' || lengthRefusal(text, lengths) !== undefined) return undefined;
-    const read = readTemplate(text);
-    return isFault(read) || judge(read.level) !== undefined ? undefined : read;
-  }
-
-  return Object.freeze({
-    parse(text: string): UriTemplate {
-      requireString(text);
-      const length = lengthRefusal(text, lengths);
-      if (length !== undefined) {
-        throw new UriTemplateConstraintError(length.constraint, length.bound);
-      }
-      const read = readTemplate(text);
-      if (isFault(read)) {
-        throw new UriTemplateSyntaxError(read.reason, read.index);
-      }
-      const broken = judge(read.level);
-      if (broken !== undefined) {
-        throw new UriTemplateConstraintError(broken, read.level, maxLevel);
-      }
-      return templateOf(text, read);
-    },
-    tryParse(text: string): UriTemplate | undefined {
-      const read = admitted(text);
-      return read === undefined ? undefined : templateOf(text, read);
-    },
-    isValid(text: string): boolean {
-      return admitted(text) !== undefined;
-    },
-    refusal(text: string): UriTemplateRefusal | undefined {
-      requireString(text);
-      const length = lengthRefusal(text, lengths);
-      if (length !== undefined) return length;
-      const read = readTemplate(text);
-      if (isFault(read)) return syntaxRefusal(read);
-      const broken = judge(read.level);
-      return broken === undefined ? undefined : Object.freeze({ constraint: broken });
-    },
-    violation(template: UriTemplate): UriTemplateConstraint | undefined {
-      return judge(template.level);
-    },
-    options: Object.freeze({ ...lengths, maxLevel }),
-  });
-}
-
-/** What the functions with no options read by. */
-const TEMPLATES = uriTemplateParser();

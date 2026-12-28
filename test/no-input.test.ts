@@ -3,64 +3,52 @@ import { describe, expect, it } from 'vitest';
 import {
   CidrConstraintError,
   CidrSyntaxError,
-  eui48Refusal,
-  eui64Refusal,
-  expandUriTemplate,
   HostNameConstraintError,
-  hostNameParser,
-  hostNameRefusal,
   HostPortConstraintError,
-  hostPortParser,
-  hostPortRefusal,
   HostPortSyntaxError,
-  hostRefusal,
   HostSyntaxError,
-  idnaBidiViolation,
-  idnaCharacterViolation,
   InternetAddressConstraintError,
   InternetAddressSyntaxError,
-  ipv4AddressParser,
-  ipv4AddressRefusal,
-  ipv4NetworkParser,
-  ipv4NetworkRefusal,
-  ipv6AddressParser,
-  ipv6AddressRefusal,
-  ipv6NetworkParser,
-  ipv6NetworkRefusal,
   IriConstraintError,
-  iriParser,
-  iriRefusal,
   IriSyntaxError,
   MacAddressSyntaxError,
   MailboxConstraintError,
-  mailboxParser,
-  mailboxRefusal,
   MailboxSyntaxError,
-  parseEui48,
-  parseEui64,
-  parseHost,
-  parseHostName,
-  parseHostPort,
-  parseIpv4Address,
-  parseIpv4Network,
-  parseIpv6Address,
-  parseIpv6Network,
-  parseIri,
-  parseMailbox,
-  parsePunycode,
-  parseUri,
-  parseUriTemplate,
-  punycodeRefusal,
   PunycodeLimitError,
   PunycodeSyntaxError,
+  STANDARD_HOST_FORMAT,
+  STANDARD_HOST_NAME_FORMAT,
+  STANDARD_HOST_PORT_FORMAT,
+  STANDARD_IPV4_ADDRESS_FORMAT,
+  STANDARD_IPV4_NETWORK_FORMAT,
+  STANDARD_IPV6_ADDRESS_FORMAT,
+  STANDARD_IPV6_NETWORK_FORMAT,
+  STANDARD_IRI_FORMAT,
+  STANDARD_EUI_FORMAT,
+  STANDARD_MAILBOX_FORMAT,
+  STANDARD_URI_FORMAT,
+  STANDARD_URI_TEMPLATE_FORMAT,
   UriTemplateConstraintError,
   UriTemplateExpansionError,
-  uriParser,
-  uriRefusal,
   UriTemplateSyntaxError,
-  uriTemplateParser,
-  uriTemplateRefusal,
+  expandUriTemplate,
+  hostNameFormat,
+  hostPortFormat,
+  idnaBidiViolation,
+  idnaCharacterViolation,
+  ipv4AddressFormat,
+  ipv4NetworkFormat,
+  ipv6AddressFormat,
+  ipv6NetworkFormat,
+  iriFormat,
+  mailboxFormat,
+  parseIpv4Network,
+  parseIpv6Network,
+  parsePunycode,
+  punycodeRefusal,
+  uriTemplateFormat,
 } from '../src/index.js';
+import { EUI_64_FORMAT, refusalOf, uriFormat } from './support.js';
 
 /**
  * A refusal holds nothing of the input: no character of it, quoted, named `U+XXXX` or otherwise,
@@ -163,7 +151,7 @@ function expectErrorHoldsNothing(error: Error, text: string): void {
 function expectedKeys(refusal: object, also: readonly string[]): string[] {
   if ('constraint' in refusal) {
     const length = refusal.constraint === 'MIN_LENGTH' || refusal.constraint === 'MAX_LENGTH';
-    return length ? ['bound', 'constraint'] : ['constraint'];
+    return length ? ['bound', 'constraint', 'count'] : ['constraint'];
   }
   if ('limit' in refusal) return ['bound', 'index', 'limit'];
   return [
@@ -175,13 +163,20 @@ function expectedKeys(refusal: object, also: readonly string[]): string[] {
 
 /** One read of a format: its raising read, its refusal as data, and what else a refusal holds. */
 interface Read {
-  readonly parse: (text: string) => unknown;
+  readonly read: (text: string) => unknown;
   readonly refusal?: (text: string) => object | undefined;
   /** The keys a refusal may hold beside its reason and index. */
   readonly also?: readonly string[];
   /** Every reason and constraint the texts are refused for, each once at least. */
   readonly refusedFor: readonly string[];
   readonly texts: readonly string[];
+}
+
+/** The reads of `format`, and its refusal as data. */
+function of(format: {
+  readonly read: (text: string, from?: number, to?: number) => unknown;
+}): Pick<Read, 'read' | 'refusal'> {
+  return { read: (text) => format.read(text), refusal: (text) => refusalOf(format, text) };
 }
 
 const S = SECRET;
@@ -338,27 +333,27 @@ const HOST_DATA = ['detail', 'idnaViolation'];
 
 const READS: Readonly<Record<string, Read>> = {
   parseIpv4Address: {
-    parse: parseIpv4Address,
-    refusal: ipv4AddressRefusal,
+    ...of(STANDARD_IPV4_ADDRESS_FORMAT),
     refusedFor: ADDRESS_REASONS,
     texts: IPV4_TEXTS,
   },
-  'ipv4AddressParser, within and excluding': {
-    ...ipv4AddressParser({
-      within: [parseIpv4Network('10.0.0.0/8')],
-      excluding: [parseIpv4Network('10.1.0.0/16')],
-    }),
+  'ipv4AddressFormat, within and excluding': {
+    ...of(
+      ipv4AddressFormat({
+        within: [parseIpv4Network('10.0.0.0/8')],
+        excluding: [parseIpv4Network('10.1.0.0/16')],
+      }),
+    ),
     refusedFor: [...ADDRESS_REASONS, 'WITHIN', 'EXCLUDING'],
     texts: [...IPV4_TEXTS, '203.0.113.77', '10.1.234.56'],
   },
   parseIpv6Address: {
-    parse: parseIpv6Address,
-    refusal: ipv6AddressRefusal,
+    ...of(STANDARD_IPV6_ADDRESS_FORMAT),
     refusedFor: [...ADDRESS_REASONS, 'GROUP_TOO_LONG', 'GROUP_COUNT', 'SECOND_COMPRESSION'],
     texts: IPV6_TEXTS,
   },
-  'ipv6AddressParser, within': {
-    ...ipv6AddressParser({ within: [parseIpv6Network('2001:db8::/32')] }),
+  'ipv6AddressFormat, within': {
+    ...of(ipv6AddressFormat({ within: [parseIpv6Network('2001:db8::/32')] })),
     refusedFor: [
       ...ADDRESS_REASONS,
       'GROUP_TOO_LONG',
@@ -369,19 +364,20 @@ const READS: Readonly<Record<string, Read>> = {
     texts: [...IPV6_TEXTS, `2001:db9:${HEX.slice(0, 4)}::1`],
   },
   parseIpv4Network: {
-    parse: parseIpv4Network,
-    refusal: ipv4NetworkRefusal,
+    ...of(STANDARD_IPV4_NETWORK_FORMAT),
     also: ['cause'],
     refusedFor: NETWORK_REASONS,
     texts: NETWORK_TEXTS,
   },
-  'ipv4NetworkParser, every option': {
-    ...ipv4NetworkParser({
-      minPrefix: 16,
-      maxPrefix: 24,
-      within: [parseIpv4Network('10.0.0.0/8')],
-      excluding: [parseIpv4Network('10.1.0.0/16')],
-    }),
+  'ipv4NetworkFormat, every option': {
+    ...of(
+      ipv4NetworkFormat({
+        minPrefix: 16,
+        maxPrefix: 24,
+        within: [parseIpv4Network('10.0.0.0/8')],
+        excluding: [parseIpv4Network('10.1.0.0/16')],
+      }),
+    ),
     also: ['cause'],
     refusedFor: [
       ...NETWORK_REASONS,
@@ -401,32 +397,29 @@ const READS: Readonly<Record<string, Read>> = {
     ],
   },
   parseIpv6Network: {
-    parse: parseIpv6Network,
-    refusal: ipv6NetworkRefusal,
+    ...of(STANDARD_IPV6_NETWORK_FORMAT),
     also: ['cause'],
     refusedFor: NETWORK_REASONS,
     texts: [`1::${S}`, `1::/64/${S}`, `1::/${S}`, `${S}/129`, `1::${S}/64`],
   },
-  'ipv6NetworkParser, the rule of host bits': {
-    ...ipv6NetworkParser(),
+  'ipv6NetworkFormat, the rule of host bits': {
+    ...of(ipv6NetworkFormat()),
     also: ['cause'],
     refusedFor: ['ZERO_HOST_BITS'],
     texts: [`2001:db8:${HEX.slice(0, 4)}::/32`],
   },
   parseEui48: {
-    parse: parseEui48,
-    refusal: eui48Refusal,
+    ...of(STANDARD_EUI_FORMAT),
     refusedFor: ['DIGIT', 'SEPARATOR', 'LENGTH'],
     texts: [S, `00-1B-${S}`, `00${S}`, `00-1B-63-84-45-E6${S}`],
   },
   parseEui64: {
-    parse: parseEui64,
-    refusal: eui64Refusal,
+    ...of(EUI_64_FORMAT),
     refusedFor: ['DIGIT', 'SEPARATOR', 'LENGTH'],
     texts: [S, `00-1B-${S}`, `00${S}`, `00-1B-63-84-45-E6-00-01${S}`],
   },
   parsePunycode: {
-    parse: parsePunycode,
+    read: parsePunycode,
     refusal: punycodeRefusal,
     refusedFor: ['TOO_LONG', 'NOT_BASIC', 'DIGIT', 'TRUNCATED', 'OVERFLOW', 'CODE_POINT'],
     texts: [
@@ -439,34 +432,31 @@ const READS: Readonly<Record<string, Read>> = {
     ],
   },
   parseHostName: {
-    parse: parseHostName,
-    refusal: hostNameRefusal,
+    ...of(STANDARD_HOST_NAME_FORMAT),
     also: HOST_DATA,
     refusedFor: HOST_NAME_REASONS,
     texts: HOST_NAME_TEXTS,
   },
-  'hostNameParser, allowIdn false': {
-    ...hostNameParser({ allowIdn: false }),
+  'hostNameFormat, allowIdn false': {
+    ...of(hostNameFormat({ allowIdn: false })),
     also: HOST_DATA,
     refusedFor: [...HOST_NAME_REASONS, 'ALLOW_IDN'],
     texts: [...HOST_NAME_TEXTS, `${S}.b\u00FCcher.example`],
   },
   parseHost: {
-    parse: parseHost,
-    refusal: hostRefusal,
+    ...of(STANDARD_HOST_FORMAT),
     also: HOST_DATA,
     refusedFor: [...HOST_NAME_REASONS, 'ZONE_IDENTIFIER', 'NOT_IPV6', 'NOT_IPV4'],
     texts: [...HOST_NAME_TEXTS, `fe80::1%${S}`, `[::1]${S}`, '1.2.3.4.5'],
   },
   parseHostPort: {
-    parse: parseHostPort,
-    refusal: hostPortRefusal,
+    ...of(STANDARD_HOST_PORT_FORMAT),
     also: ['cause'],
     refusedFor: HOST_PORT_REASONS,
     texts: HOST_PORT_TEXTS,
   },
-  'hostPortParser, every option': {
-    ...hostPortParser({ allowIdn: false, allowNoPort: false, minPort: 10, maxPort: 100 }),
+  'hostPortFormat, every option': {
+    ...of(hostPortFormat({ allowIdn: false, allowNoPort: false, minPort: 10, maxPort: 100 })),
     also: ['cause'],
     refusedFor: [...HOST_PORT_REASONS, 'ALLOW_IDN', 'ALLOW_NO_PORT', 'MIN_PORT', 'MAX_PORT'],
     texts: [
@@ -478,19 +468,20 @@ const READS: Readonly<Record<string, Read>> = {
     ],
   },
   parseMailbox: {
-    parse: parseMailbox,
-    refusal: mailboxRefusal,
+    ...of(STANDARD_MAILBOX_FORMAT),
     also: ['cause'],
     refusedFor: MAILBOX_REASONS,
     texts: MAILBOX_TEXTS,
   },
-  'mailboxParser, dot-atom domain, internationalized and lengths': {
-    ...mailboxParser({
-      allowDotAtomDomain: true,
-      allowInternationalized: true,
-      minLength: 20,
-      maxLength: 40,
-    }),
+  'mailboxFormat, dot-atom domain, internationalized and lengths': {
+    ...of(
+      mailboxFormat({
+        allowDotAtomDomain: true,
+        allowInternationalized: true,
+        minLength: 20,
+        maxLength: 40,
+      }),
+    ),
     refusedFor: ['MISSING_AT', 'SECOND_AT', 'EMPTY_ATOM', 'CHARACTER', 'MIN_LENGTH', 'MAX_LENGTH'],
     texts: [
       `${S}${S}`,
@@ -503,14 +494,13 @@ const READS: Readonly<Record<string, Read>> = {
     ],
   },
   parseUri: {
-    parse: parseUri,
-    refusal: uriRefusal,
+    ...of(STANDARD_URI_FORMAT),
     also: ['detail'],
     refusedFor: [...REFERENCE_REASONS, 'NON_ASCII'],
     texts: URI_TEXTS,
   },
-  'uriParser, schemes, no fragment and lengths': {
-    ...uriParser({ schemes: ['https'], allowFragment: false, minLength: 12, maxLength: 60 }),
+  'uriFormat, schemes, no fragment and lengths': {
+    ...of(uriFormat({ schemes: ['https'], allowFragment: false, minLength: 12, maxLength: 60 })),
     also: ['detail'],
     refusedFor: [
       ...REFERENCE_REASONS,
@@ -529,26 +519,24 @@ const READS: Readonly<Record<string, Read>> = {
     ],
   },
   parseIri: {
-    parse: parseIri,
-    refusal: iriRefusal,
+    ...of(STANDARD_IRI_FORMAT),
     also: ['detail'],
     refusedFor: [...REFERENCE_REASONS, 'PRIVATE_USE', 'NOT_UCSCHAR'],
     texts: IRI_TEXTS,
   },
-  'iriParser, no relative reference': {
-    ...iriParser({ allowRelative: false }),
+  'iriFormat, no relative reference': {
+    ...of(iriFormat({ allowRelative: false })),
     also: ['detail'],
     refusedFor: [...REFERENCE_REASONS, 'PRIVATE_USE', 'NOT_UCSCHAR', 'ALLOW_RELATIVE'],
     texts: [...IRI_TEXTS, `${S}/${S}`],
   },
   parseUriTemplate: {
-    parse: parseUriTemplate,
-    refusal: uriTemplateRefusal,
+    ...of(STANDARD_URI_TEMPLATE_FORMAT),
     refusedFor: TEMPLATE_REASONS,
     texts: TEMPLATE_TEXTS,
   },
-  'uriTemplateParser, level and lengths': {
-    ...uriTemplateParser({ maxLevel: 1, minLength: 12, maxLength: 60 }),
+  'uriTemplateFormat, level and lengths': {
+    ...of(uriTemplateFormat({ maxLevel: 1, minLength: 12, maxLength: 60 })),
     refusedFor: [...TEMPLATE_REASONS, 'MAX_LEVEL', 'MIN_LENGTH', 'MAX_LENGTH'],
     texts: [...TEMPLATE_TEXTS, `${S}{+${S}}`, S, S.repeat(6)],
   },
@@ -558,7 +546,7 @@ describe('a refusal holds nothing of the input', () => {
   it.each(Object.entries(READS))('of %s', (_name, read) => {
     const refusedFor = new Set<string>();
     for (const text of read.texts) {
-      const error = thrown(() => read.parse(text));
+      const error = thrown(() => read.read(text));
       expect(
         LIBRARY.some((type) => error instanceof type),
         `${JSON.stringify(text)}: ${error.name}`,
@@ -594,9 +582,11 @@ describe('a refusal holds nothing of the input', () => {
   });
 
   it('of an expansion, whose variable is named by its index alone', () => {
-    const composite = thrown(() => expandUriTemplate(parseUriTemplate(`{${S}:3}`), { [S]: [S] }));
+    const composite = thrown(() =>
+      expandUriTemplate(STANDARD_URI_TEMPLATE_FORMAT.read(`{${S}:3}`), { [S]: [S] }),
+    );
     const unicode = thrown(() =>
-      expandUriTemplate(parseUriTemplate(`${S}{${S}}`), { [S]: `${S}\uD800${S}` }),
+      expandUriTemplate(STANDARD_URI_TEMPLATE_FORMAT.read(`${S}{${S}}`), { [S]: `${S}\uD800${S}` }),
     );
     for (const [error, reason] of [
       [composite, 'PREFIX_OF_COMPOSITE'],
@@ -635,18 +625,25 @@ describe('a refusal holds nothing of the input', () => {
       `//u:${S}@h:x`,
       `http://u:${S}@\u00E9^/`,
     ]) {
-      for (const parse of [parseUri, parseIri, uriParser({ schemes: ['ftp'] }).parse]) {
+      for (const parse of [
+        STANDARD_URI_FORMAT.read,
+        STANDARD_IRI_FORMAT.read,
+        uriFormat({ schemes: ['ftp'] }).read,
+      ]) {
         expectErrorHoldsNothing(
           thrown(() => parse(text)),
           text,
         );
       }
-      for (const refusal of [uriRefusal(text), iriRefusal(text)]) {
+      for (const refusal of [
+        refusalOf(STANDARD_URI_FORMAT, text),
+        refusalOf(STANDARD_IRI_FORMAT, text),
+      ]) {
         expectNothingOf(text, said(refusal));
       }
     }
     expectErrorHoldsNothing(
-      thrown(() => uriParser({ schemes: ['ftp'] }).parse(`https://u:${S}@h/`)),
+      thrown(() => uriFormat({ schemes: ['ftp'] }).read(`https://u:${S}@h/`)),
       S,
     );
   });

@@ -1,27 +1,25 @@
 import { describe, expect, it } from 'vitest';
 import {
   HostSyntaxError,
-  isValidMailbox,
-  mailboxDomain,
-  mailboxLocalPart,
-  mailboxParser,
+  type MailboxFormat,
   MailboxSyntaxError,
-  parseMailbox,
-  tryParseMailbox,
-  type MailboxParser,
   type MailboxSyntaxReason,
+  STANDARD_MAILBOX_FORMAT,
+  mailboxDomain,
+  mailboxFormat,
+  mailboxLocalPart,
 } from '../src/index.js';
 
 type Refusal = readonly [string, MailboxSyntaxReason, number | undefined];
 
-const SMTP = mailboxParser();
-const DOT_ATOM = mailboxParser({ allowDotAtomDomain: true });
-const INTERNATIONALIZED = mailboxParser({ allowInternationalized: true });
-const BOTH = mailboxParser({ allowDotAtomDomain: true, allowInternationalized: true });
+const SMTP = mailboxFormat();
+const DOT_ATOM = mailboxFormat({ allowDotAtomDomain: true });
+const INTERNATIONALIZED = mailboxFormat({ allowInternationalized: true });
+const BOTH = mailboxFormat({ allowDotAtomDomain: true, allowInternationalized: true });
 
-function refusal(text: string, parser: MailboxParser = SMTP): MailboxSyntaxError {
+function refusal(text: string, parser: MailboxFormat = SMTP): MailboxSyntaxError {
   try {
-    parser.parse(text);
+    parser.read(text);
   } catch (error) {
     if (error instanceof MailboxSyntaxError) return error;
     throw error;
@@ -30,7 +28,7 @@ function refusal(text: string, parser: MailboxParser = SMTP): MailboxSyntaxError
 }
 
 function refuses(
-  parser: MailboxParser,
+  parser: MailboxFormat,
   text: string,
   reason: MailboxSyntaxReason,
   index?: number,
@@ -40,7 +38,7 @@ function refuses(
   expect('index' in thrown, text).toBe(index !== undefined);
   expect(thrown).toBeInstanceOf(SyntaxError);
   expect(parser.isValid(text), text).toBe(false);
-  expect(parser.tryParse(text), text).toBeUndefined();
+  expect(parser.tryRead(text), text).toBeUndefined();
 }
 
 describe("a mailbox (RFC 5321's Mailbox with a Dot-string local part)", () => {
@@ -88,15 +86,15 @@ describe("a mailbox (RFC 5321's Mailbox with a Dot-string local part)", () => {
     refuses(SMTP, text, reason, index);
     const thrown = (() => {
       try {
-        parseMailbox(text);
+        STANDARD_MAILBOX_FORMAT.read(text);
       } catch (error) {
         return error;
       }
       return undefined;
     })();
     expect(thrown).toBeInstanceOf(MailboxSyntaxError);
-    expect(isValidMailbox(text)).toBe(false);
-    expect(tryParseMailbox(text)).toBeUndefined();
+    expect(STANDARD_MAILBOX_FORMAT.isValid(text)).toBe(false);
+    expect(STANDARD_MAILBOX_FORMAT.tryRead(text)).toBeUndefined();
   });
 
   it('judges the local part, then its length, an empty domain, a second @, and the domain', () => {
@@ -135,37 +133,37 @@ describe("a mailbox (RFC 5321's Mailbox with a Dot-string local part)", () => {
     'a.b.c@d.e.f',
     'UPPER@EXAMPLE.COM',
   ])('the three forms agree on %s', (text) => {
-    expect(parseMailbox(text)).toBe(text);
-    expect(tryParseMailbox(text)).toBe(text);
-    expect(isValidMailbox(text)).toBe(true);
-    expect(SMTP.parse(text)).toBe(text);
-    expect(isValidMailbox(` ${text} `)).toBe(false);
+    expect(STANDARD_MAILBOX_FORMAT.read(text)).toBe(text);
+    expect(STANDARD_MAILBOX_FORMAT.tryRead(text)).toBe(text);
+    expect(STANDARD_MAILBOX_FORMAT.isValid(text)).toBe(true);
+    expect(SMTP.read(text)).toBe(text);
+    expect(STANDARD_MAILBOX_FORMAT.isValid(` ${text} `)).toBe(false);
   });
 
   it('is its text as written', () => {
-    const mailbox = parseMailbox('Ada.Lovelace+notes@Example.COM');
+    const mailbox = STANDARD_MAILBOX_FORMAT.read('Ada.Lovelace+notes@Example.COM');
     expect(mailbox).toBe('Ada.Lovelace+notes@Example.COM');
     expect(mailboxLocalPart(mailbox)).toBe('Ada.Lovelace+notes');
     expect(mailboxDomain(mailbox)).toBe('Example.COM');
-    const international = INTERNATIONALIZED.parse('用户@例え.テスト');
+    const international = INTERNATIONALIZED.read('用户@例え.テスト');
     expect(mailboxLocalPart(international)).toBe('用户');
     expect(mailboxDomain(international)).toBe('例え.テスト');
   });
 
   it('two are the same exactly when their texts are', () => {
-    const mailbox = parseMailbox('ada@example.com');
-    expect(parseMailbox('ada@example.com')).toBe(mailbox);
-    expect(parseMailbox('Ada@example.com')).not.toBe(mailbox);
-    expect(parseMailbox('ada@Example.com')).not.toBe(mailbox);
-    expect(parseMailbox('ada@example.com.au')).not.toBe(mailbox);
+    const mailbox = STANDARD_MAILBOX_FORMAT.read('ada@example.com');
+    expect(STANDARD_MAILBOX_FORMAT.read('ada@example.com')).toBe(mailbox);
+    expect(STANDARD_MAILBOX_FORMAT.read('Ada@example.com')).not.toBe(mailbox);
+    expect(STANDARD_MAILBOX_FORMAT.read('ada@Example.com')).not.toBe(mailbox);
+    expect(STANDARD_MAILBOX_FORMAT.read('ada@example.com.au')).not.toBe(mailbox);
   });
 
   it('refuses what is not a string, and answers undefined and false for it', () => {
-    expect(() => parseMailbox(null as unknown as string)).toThrow(TypeError);
-    expect(tryParseMailbox(null as unknown as string)).toBeUndefined();
-    expect(isValidMailbox(undefined as unknown as string)).toBe(false);
-    expect(() => BOTH.parse(5 as unknown as string)).toThrow(TypeError);
-    expect(BOTH.tryParse(5 as unknown as string)).toBeUndefined();
+    expect(() => STANDARD_MAILBOX_FORMAT.read(null as unknown as string)).toThrow(TypeError);
+    expect(STANDARD_MAILBOX_FORMAT.tryRead(null as unknown as string)).toBeUndefined();
+    expect(STANDARD_MAILBOX_FORMAT.isValid(undefined as unknown as string)).toBe(false);
+    expect(() => BOTH.read(5 as unknown as string)).toThrow(TypeError);
+    expect(BOTH.tryRead(5 as unknown as string)).toBeUndefined();
     expect(BOTH.isValid({} as unknown as string)).toBe(false);
   });
 
@@ -216,7 +214,7 @@ describe("a mailbox (RFC 5321's Mailbox with a Dot-string local part)", () => {
       `a@${longDomain}`,
       `${'a'.repeat(65)}@example.com`,
     ]) {
-      expect(isValidMailbox(text), text).toBe(false);
+      expect(STANDARD_MAILBOX_FORMAT.isValid(text), text).toBe(false);
       expect(DOT_ATOM.isValid(text), text).toBe(true);
     }
     for (const text of [
@@ -224,7 +222,7 @@ describe("a mailbox (RFC 5321's Mailbox with a Dot-string local part)", () => {
       'a@xn--bcher-kva.example',
       `${'a'.repeat(64)}@${`${'b'.repeat(63)}.`.repeat(3)}${'b'.repeat(61)}`,
     ]) {
-      expect(isValidMailbox(text), text).toBe(true);
+      expect(STANDARD_MAILBOX_FORMAT.isValid(text), text).toBe(true);
       expect(DOT_ATOM.isValid(text), text).toBe(true);
     }
     for (const text of [
@@ -233,7 +231,7 @@ describe("a mailbox (RFC 5321's Mailbox with a Dot-string local part)", () => {
       'a@bücher.example',
       '用户@例え.テスト',
     ]) {
-      expect(isValidMailbox(text), text).toBe(false);
+      expect(STANDARD_MAILBOX_FORMAT.isValid(text), text).toBe(false);
       expect(DOT_ATOM.isValid(text), text).toBe(false);
       expect(INTERNATIONALIZED.isValid(text), text).toBe(true);
       expect(BOTH.isValid(text), text).toBe(true);
@@ -261,16 +259,22 @@ describe("a mailbox (RFC 5321's Mailbox with a Dot-string local part)", () => {
   });
 
   it('a parser is frozen and states its options as resolved', () => {
-    expect(SMTP.options).toEqual({ allowDotAtomDomain: false, allowInternationalized: false });
+    expect(SMTP.options).toEqual({
+      minLength: 0,
+      maxLength: 1024,
+      allowDotAtomDomain: false,
+      allowInternationalized: false,
+    });
     expect(BOTH.options).toEqual({
+      minLength: 0,
       maxLength: 1024,
       allowDotAtomDomain: true,
       allowInternationalized: true,
     });
     expect(Object.isFrozen(BOTH)).toBe(true);
     expect(Object.isFrozen(BOTH.options)).toBe(true);
-    expect(() => mailboxParser({ allowDotAtomDomain: 1 as unknown as boolean })).toThrow(TypeError);
-    expect(() => mailboxParser({ allowInternationalized: 'yes' as unknown as boolean })).toThrow(
+    expect(() => mailboxFormat({ allowDotAtomDomain: 1 as unknown as boolean })).toThrow(TypeError);
+    expect(() => mailboxFormat({ allowInternationalized: 'yes' as unknown as boolean })).toThrow(
       TypeError,
     );
   });

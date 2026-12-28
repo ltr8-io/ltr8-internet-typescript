@@ -1,24 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import {
+  type HostSyntaxReason,
+  STANDARD_HOST_FORMAT,
+  STANDARD_HOST_NAME_FORMAT,
+  STANDARD_HOST_PORT_FORMAT,
   hostKind,
   hostNameAscii,
-  hostNameParser,
-  hostNameRefusal,
+  hostNameFormat,
   hostPortHost,
-  hostPortRefusal,
-  hostRefusal,
-  isValidHost,
-  isValidHostName,
-  isValidHostPort,
-  mailboxParser,
-  parseHost,
-  parseHostName,
-  parseHostPort,
-  tryParseHost,
-  tryParseHostName,
-  tryParseHostPort,
-  type HostSyntaxReason,
+  mailboxFormat,
 } from '../src/index.js';
+import { refusalOf } from './support.js';
 
 /**
  * RFC 5891 section 4.2.3.1 keeps `--` out of a U-label's third and fourth characters, and
@@ -48,27 +40,35 @@ const READ: readonly (readonly [string, string])[] = [
   ['a--b.example', 'a--b.example'],
 ];
 
-const MAILBOX = mailboxParser({ allowInternationalized: true });
+const MAILBOX = mailboxFormat({ allowInternationalized: true });
 
 describe("a label's hyphens for its third and fourth characters", () => {
   it.each(REFUSED)('are refused of a name and of a host, %j: %s at %i', (text, reason, index) => {
-    expect(hostNameRefusal(text)).toMatchObject({ reason, index });
-    expect(hostNameParser().refusal(text)).toMatchObject({ reason, index });
-    expect(hostRefusal(text)).toMatchObject({ reason, index });
-    expect(() => parseHostName(text)).toThrow(expect.objectContaining({ reason, index }) as Error);
-    expect(() => parseHost(text)).toThrow(expect.objectContaining({ reason, index }) as Error);
-    expect(tryParseHostName(text)).toBeUndefined();
-    expect(tryParseHost(text)).toBeUndefined();
-    expect(isValidHostName(text)).toBe(false);
-    expect(isValidHost(text)).toBe(false);
+    expect(refusalOf(STANDARD_HOST_NAME_FORMAT, text)).toMatchObject({ reason, index });
+    expect(refusalOf(hostNameFormat(), text)).toMatchObject({ reason, index });
+    expect(refusalOf(STANDARD_HOST_FORMAT, text)).toMatchObject({ reason, index });
+    expect(() => STANDARD_HOST_NAME_FORMAT.read(text)).toThrow(
+      expect.objectContaining({ reason, index }) as Error,
+    );
+    expect(() => STANDARD_HOST_FORMAT.read(text)).toThrow(
+      expect.objectContaining({ reason, index }) as Error,
+    );
+    expect(STANDARD_HOST_NAME_FORMAT.tryRead(text)).toBeUndefined();
+    expect(STANDARD_HOST_FORMAT.tryRead(text)).toBeUndefined();
+    expect(STANDARD_HOST_NAME_FORMAT.isValid(text)).toBe(false);
+    expect(STANDARD_HOST_FORMAT.isValid(text)).toBe(false);
   });
 
   it.each(REFUSED)('are refused beside a port and in a mailbox, %j', (text, reason, index) => {
     const cause = { reason, index };
-    expect(hostPortRefusal(`${text}:80`)).toMatchObject({ reason: 'HOST', index, cause });
-    expect(tryParseHostPort(`${text}:80`)).toBeUndefined();
-    expect(isValidHostPort(`${text}:80`)).toBe(false);
-    expect(MAILBOX.refusal(`a@${text}`)).toMatchObject({
+    expect(refusalOf(STANDARD_HOST_PORT_FORMAT, `${text}:80`)).toMatchObject({
+      reason: 'HOST',
+      index,
+      cause,
+    });
+    expect(STANDARD_HOST_PORT_FORMAT.tryRead(`${text}:80`)).toBeUndefined();
+    expect(STANDARD_HOST_PORT_FORMAT.isValid(`${text}:80`)).toBe(false);
+    expect(refusalOf(MAILBOX, `a@${text}`)).toMatchObject({
       reason: 'DOMAIN',
       index: index + 2,
       cause,
@@ -77,12 +77,12 @@ describe("a label's hyphens for its third and fourth characters", () => {
   });
 
   it.each(READ)('are no others, so %j is read by every format', (text, ascii) => {
-    const name = parseHostName(text);
+    const name = STANDARD_HOST_NAME_FORMAT.read(text);
     expect(hostNameAscii(name)).toBe(ascii);
-    expect(parseHostName(ascii)).toBe(name);
-    expect(parseHost(text)).toBe(name);
-    expect(hostKind(parseHost(text))).toBe('HOST_NAME');
-    expect(hostPortHost(parseHostPort(`${text}:80`))).toBe(name);
-    expect(MAILBOX.parse(`a@${text}`)).toBe(`a@${text}`);
+    expect(STANDARD_HOST_NAME_FORMAT.read(ascii)).toBe(name);
+    expect(STANDARD_HOST_FORMAT.read(text)).toBe(name);
+    expect(hostKind(STANDARD_HOST_FORMAT.read(text))).toBe('HOST_NAME');
+    expect(hostPortHost(STANDARD_HOST_PORT_FORMAT.read(`${text}:80`))).toBe(name);
+    expect(MAILBOX.read(`a@${text}`)).toBe(`a@${text}`);
   });
 });
