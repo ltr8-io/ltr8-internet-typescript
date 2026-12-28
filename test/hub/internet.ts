@@ -2011,6 +2011,44 @@ const UNTABLED = {
   'constraint zero_host_bits': 'The options',
 };
 
+/** Every string `value` holds, through its records and lists, keys aside. */
+function stringsHeld(value: unknown, out: string[] = []): string[] {
+  if (typeof value === 'string') out.push(value);
+  else if (Array.isArray(value)) for (const one of value) stringsHeld(one, out);
+  else if (typeof value === 'object' && value !== null) {
+    for (const one of Object.values(value)) stringsHeld(one, out);
+  }
+  return out;
+}
+
+/**
+ * The strings of a case's value, or of the value its read accepts, that are text a caller gave,
+ * which a write's refusal holds none of: an address's text, a network's address, an EUI's text,
+ * a host name's ASCII and Unicode forms, a host and port's host in the same forms or its octets,
+ * Punycode's text, and an expansion's template, the strings its variables hold and the
+ * variables' names. The keys of the hub's records are its fixed names, and so is a host and
+ * port's host's `kind`, `name`, `ipv4` or `ipv6`, which no caller writes and a refusal's fixed
+ * words may hold: each is left out. A figure, a prefix length or a port, is no string.
+ */
+export function valueTexts(c: HubCase): readonly string[] {
+  const value: unknown = c.value ?? c.accepted;
+  if (c.format === 'host-port' && typeof value === 'object' && value !== null) {
+    const host: unknown = Reflect.get(value, 'host');
+    if (typeof host !== 'object' || host === null) return [];
+    const given: unknown[] = Object.entries(host).flatMap(([key, one]: [string, unknown]) =>
+      key === 'kind' ? [] : [one],
+    );
+    return stringsHeld(given);
+  }
+  if (c.format === 'uri-template-expansion' && typeof value === 'object' && value !== null) {
+    // A variable's name is text the caller gave, though the hub writes it as a key.
+    const variables: unknown = Reflect.get(value, 'variables');
+    const names = typeof variables === 'object' && variables !== null ? Object.keys(variables) : [];
+    return [...stringsHeld(value), ...names];
+  }
+  return stringsHeld(value);
+}
+
 export const COUNTS: Counts = { run: 7561, skipped: { octets: 1541 }, asked: ASKED };
 
 /** The adapter of ltr8-internet, whose Punycode is `punycodeFunctions`. */
@@ -2039,10 +2077,38 @@ export function internetAdapter(
   };
 }
 
+/** The formats whose cases hold a `value`, which a write's refusal is held to hold none of. */
+const VALUE_FORMATS: readonly string[] = [
+  'ipv4',
+  'ipv6',
+  'cidr4',
+  'cidr6',
+  'cidr4-network',
+  'cidr6-network',
+  'eui48',
+  'eui64',
+  'host-name',
+  'host-port',
+  'punycode',
+  'uri-template-expansion',
+];
+
+/** `formats`, each of {@link VALUE_FORMATS} given {@link valueTexts}. */
+function withValueTexts(
+  formats: Readonly<Record<string, FormatAdapter>>,
+): Readonly<Record<string, FormatAdapter>> {
+  return Object.fromEntries(
+    Object.entries(formats).map(([name, fa]) => [
+      name,
+      VALUE_FORMATS.includes(name) ? { ...fa, valueTexts } : fa,
+    ]),
+  );
+}
+
 function internetFormats(punycodeFunctions: object): Adapter {
   return {
     hub: 'ltr8-internet',
-    formats: {
+    formats: withValueTexts({
       ipv4: address(
         IPV4,
         ipv4AddressFormat,
@@ -2096,7 +2162,7 @@ function internetFormats(punycodeFunctions: object): Adapter {
       'uri-template': URI_TEMPLATE,
       'uri-template-expansion': EXPANSION,
       'host-port': HOST_PORT,
-    },
+    }),
     declared: DECLARED,
     exports: EXPORTS,
     own: OWN,
