@@ -91,7 +91,9 @@ reader's, and what each read and write answers as a case states it. It finds the
 `LTR8_HUB_INTERNET` names a checkout, or in the directory `LTR8_HUBS` names, or in
 `.references/hubs/`, or beside this repository. **A hub that is not found reads green**: its cases
 skip unless `LTR8_REQUIRE_HUB_VECTORS` is set, as CI and the release set it. The commit is pinned in
-`scripts/fetch-references.sh`, and moving it is a change like any other.
+`scripts/fetch-references.sh`, which writes it to a file `PIN` beside the cases it fetches, and in
+the adapter's `PIN`; the reader refuses a checkout at another commit. Moving it is a change like
+any other.
 
 Packing builds first (`prepack`), so an archive made by `npm pack` or any publish holds the source
 at hand, never a `dist/` left from an earlier build.
@@ -320,10 +322,11 @@ Each is easy to break silently; the test that holds it is named.
   it lacks the capability `octets`, and no other. The test asserts how many cases run, how many are
   skipped, and how many times each entry point is asked (`COUNTS` in `test/hub/internet.ts`), each
   figure of the pinned commit. Punycode, the plain reads of a network and the expansion of a
-  template have no format, and are asked as objects of the library's functions, which take no caller
-  refusal; why a Punycode write refuses is asked of `punycodeWriteRefusal`, which `src/punycode.ts`
-  gives and the package does not export. The package's functions the adapter calls itself, to make a
-  case's value or to state one read, go through the shared reader's `recorded`, each with its
-  figure, and the reader holds every export asked or set aside by name with why (`EXPORTS` in
-  `test/hub/internet.ts`). A failing case is a defect of the library or of the case, and either is
-  an issue at the hub: neither the reader nor the case is bent to pass.
+  template have no format, and are asked as the adapter's objects of the library's functions, which
+  take no caller refusal, each entry naming the export it calls; why a Punycode write refuses is
+  asked of `punycodeWriteRefusal`, which `src/punycode.ts` gives and the package does not export.
+  The package's functions the adapter calls itself, to make a case's value or to state one read, go
+  through the shared reader's `recorded`, each with its figure, and the reader holds every export
+  asked or set aside by name with why (`EXPORTS` in `test/hub/internet.ts`). A failing case is a
+  defect of the library or of the case, and either is an issue at the hub: neither the reader nor
+  the case is bent to pass.

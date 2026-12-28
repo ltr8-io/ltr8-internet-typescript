@@ -214,22 +214,37 @@ const ADDRESS_LISTING = (names: readonly string[]): Listing => ({
   reasons: reasons(names),
   constraints: ADDRESS_OPTIONS,
   writes: true,
+  writesValue: true,
 });
-const CIDR_LISTING: Listing = { options: [], reasons: CIDR_REASONS, constraints: [], writes: true };
+const CIDR_LISTING: Listing = {
+  options: [],
+  reasons: CIDR_REASONS,
+  constraints: [],
+  writes: true,
+  writesValue: true,
+};
 /** The network format's constraints: the rule it holds every network to, then its options. */
 const NETWORK_LISTING: Listing = {
   options: NETWORK_OPTIONS,
   reasons: CIDR_REASONS,
   constraints: ['zero_host_bits', ...NETWORK_OPTIONS],
   writes: true,
+  writesValue: true,
 };
-const EUI_LISTING: Listing = { options: [], reasons: EUI_REASONS, constraints: [], writes: true };
+const EUI_LISTING: Listing = {
+  options: [],
+  reasons: EUI_REASONS,
+  constraints: [],
+  writes: true,
+  writesValue: true,
+};
 const REFERENCE_LISTING: Listing = {
   options: REFERENCE_OPTIONS,
   reasons: REFERENCE_REASONS,
   constraints: REFERENCE_OPTIONS,
   textConstraints: LENGTHS,
   writes: false,
+  writesValue: false,
   writesByText: true,
 };
 
@@ -242,13 +257,45 @@ export class CallerRefusal extends Error {
   }
 }
 
-function caller(kind: RefusalKind, name: string, more: Partial<PortRefusal> = {}): CallerRefusal {
-  return new CallerRefusal({ kind, name, ...more, caller: true });
+/** What the library handed a caller's refusal of a read: the text, the range and the format. */
+interface Handed {
+  readonly text: unknown;
+  readonly from: number;
+  readonly to: number;
+  readonly format: unknown;
 }
 
-/** A syntax refusal at `index`, or at none where the library hands none. */
-function syntax(reason: string, index: number | undefined): CallerRefusal {
-  return caller('syntax', reason, index === undefined ? {} : { index });
+/** A refusal of the reader's caller refusal of a read, holding what the library handed it. */
+function read(
+  handed: Handed,
+  kind: RefusalKind,
+  name: string,
+  more: Partial<PortRefusal> = {},
+): CallerRefusal {
+  return new CallerRefusal({ kind, name, ...more, caller: 'read', handed });
+}
+
+/** A syntax refusal of a read at `index`, or at none where the library hands none. */
+function readSyntax(handed: Handed, reason: string, index: number | undefined): CallerRefusal {
+  return read(handed, 'syntax', reason, index === undefined ? {} : { index });
+}
+
+/**
+ * A refusal of the reader's caller refusal of a write, holding the format the library handed it,
+ * where it hands one.
+ */
+function write(
+  format: unknown,
+  kind: RefusalKind,
+  name: string,
+  more: Partial<PortRefusal> = {},
+): CallerRefusal {
+  return new CallerRefusal({ kind, name, ...more, caller: 'write', handed: { format } });
+}
+
+/** A syntax refusal of a write at `index`, or at none where the library hands none. */
+function writeSyntax(format: unknown, reason: string, index: number | undefined): CallerRefusal {
+  return write(format, 'syntax', reason, index === undefined ? {} : { index });
 }
 
 /**
@@ -267,49 +314,64 @@ const READ: {
   readonly uriTemplate: UriTemplateReadRefusal;
 } = {
   address: {
-    syntax: (_t, _f, _to, _format, reason, index) => syntax(reason, index),
-    constraint: (_t, _f, _to, _format, constraint) => caller('constraint', constraint),
+    syntax: (text, from, to, format, reason, index) =>
+      readSyntax({ text, from, to, format }, reason, index),
+    constraint: (text, from, to, format, constraint) =>
+      read({ text, from, to, format }, 'constraint', constraint),
   },
   network: {
-    syntax: (_t, _f, _to, _format, reason, index) => syntax(reason, index),
-    constraint: (_t, _f, _to, _format, constraint) => caller('constraint', constraint),
-    hostBits: () => caller('constraint', 'ZERO_HOST_BITS'),
-    bound: (_t, _f, _to, _format, constraint, _prefixLength, bound) =>
-      caller('constraint', constraint, { bound }),
+    syntax: (text, from, to, format, reason, index) =>
+      readSyntax({ text, from, to, format }, reason, index),
+    constraint: (text, from, to, format, constraint) =>
+      read({ text, from, to, format }, 'constraint', constraint),
+    hostBits: (text, from, to, format) =>
+      read({ text, from, to, format }, 'constraint', 'ZERO_HOST_BITS'),
+    bound: (text, from, to, format, constraint, _prefixLength, bound) =>
+      read({ text, from, to, format }, 'constraint', constraint, { bound }),
   },
   eui: {
-    syntax: (_t, _f, _to, _format, reason, index) => syntax(reason, index),
+    syntax: (text, from, to, format, reason, index) =>
+      readSyntax({ text, from, to, format }, reason, index),
   },
   hostName: {
-    syntax: (_t, _f, _to, _format, reason, index) => syntax(reason, index),
-    constraint: (_t, _f, _to, _format, constraint) => caller('constraint', constraint),
+    syntax: (text, from, to, format, reason, index) =>
+      readSyntax({ text, from, to, format }, reason, index),
+    constraint: (text, from, to, format, constraint) =>
+      read({ text, from, to, format }, 'constraint', constraint),
   },
   host: {
-    syntax: (_t, _f, _to, _format, reason, index) => syntax(reason, index),
+    syntax: (text, from, to, format, reason, index) =>
+      readSyntax({ text, from, to, format }, reason, index),
   },
   hostPort: {
-    syntax: (_t, _f, _to, _format, reason, index) => syntax(reason, index),
-    constraint: (_t, _f, _to, _format, constraint) => caller('constraint', constraint),
-    bound: (_t, _f, _to, _format, constraint, _port, bound) =>
-      caller('constraint', constraint, { bound }),
+    syntax: (text, from, to, format, reason, index) =>
+      readSyntax({ text, from, to, format }, reason, index),
+    constraint: (text, from, to, format, constraint) =>
+      read({ text, from, to, format }, 'constraint', constraint),
+    bound: (text, from, to, format, constraint, _port, bound) =>
+      read({ text, from, to, format }, 'constraint', constraint, { bound }),
   },
   mailbox: {
-    syntax: (_t, _f, _to, _format, reason, index) => syntax(reason, index),
-    length: (_t, _f, _to, _format, constraint, count, bound) =>
-      caller('constraint', constraint, { count, bound }),
+    syntax: (text, from, to, format, reason, index) =>
+      readSyntax({ text, from, to, format }, reason, index),
+    length: (text, from, to, format, constraint, count, bound) =>
+      read({ text, from, to, format }, 'constraint', constraint, { count, bound }),
   },
   iri: {
-    syntax: (_t, _f, _to, _format, reason, index) => syntax(reason, index),
-    length: (_t, _f, _to, _format, constraint, count, bound) =>
-      caller('constraint', constraint, { count, bound }),
-    constraint: (_t, _f, _to, _format, constraint) => caller('constraint', constraint),
+    syntax: (text, from, to, format, reason, index) =>
+      readSyntax({ text, from, to, format }, reason, index),
+    length: (text, from, to, format, constraint, count, bound) =>
+      read({ text, from, to, format }, 'constraint', constraint, { count, bound }),
+    constraint: (text, from, to, format, constraint) =>
+      read({ text, from, to, format }, 'constraint', constraint),
   },
   uriTemplate: {
-    syntax: (_t, _f, _to, _format, reason, index) => syntax(reason, index),
-    length: (_t, _f, _to, _format, constraint, count, bound) =>
-      caller('constraint', constraint, { count, bound }),
-    bound: (_t, _f, _to, _format, constraint, _level, bound) =>
-      caller('constraint', constraint, { bound }),
+    syntax: (text, from, to, format, reason, index) =>
+      readSyntax({ text, from, to, format }, reason, index),
+    length: (text, from, to, format, constraint, count, bound) =>
+      read({ text, from, to, format }, 'constraint', constraint, { count, bound }),
+    bound: (text, from, to, format, constraint, _level, bound) =>
+      read({ text, from, to, format }, 'constraint', constraint, { bound }),
   },
 };
 
@@ -329,52 +391,52 @@ const WRITE: {
   readonly uriTemplate: UriTemplateWriteRefusal;
 } = {
   address: {
-    syntax: (_text, _format, reason, index) => syntax(reason, index),
-    constraint: (_text, _format, constraint) => caller('constraint', constraint),
+    syntax: (_text, format, reason, index) => writeSyntax(format, reason, index),
+    constraint: (_text, format, constraint) => write(format, 'constraint', constraint),
   },
   network: {
-    syntax: (_text, _format, reason, index) => syntax(reason, index),
-    constraint: (_text, _format, constraint) => caller('constraint', constraint),
-    hostBits: () => caller('constraint', 'ZERO_HOST_BITS'),
-    bound: (_text, _format, constraint, _prefixLength, bound) =>
-      caller('constraint', constraint, { bound }),
-    unwritable: (_format, reason) => caller('unwritable', reason),
+    syntax: (_text, format, reason, index) => writeSyntax(format, reason, index),
+    constraint: (_text, format, constraint) => write(format, 'constraint', constraint),
+    hostBits: (_text, format) => write(format, 'constraint', 'ZERO_HOST_BITS'),
+    bound: (_text, format, constraint, _prefixLength, bound) =>
+      write(format, 'constraint', constraint, { bound }),
+    unwritable: (format, reason) => write(format, 'unwritable', reason),
   },
   eui: {
-    syntax: (_text, _format, reason, index) => syntax(reason, index),
-    unwritable: (_format, reason) => caller('unwritable', reason),
+    syntax: (_text, format, reason, index) => writeSyntax(format, reason, index),
+    unwritable: (format, reason) => write(format, 'unwritable', reason),
   },
   hostName: {
-    syntax: (_text, _format, reason, index) => syntax(reason, index),
-    constraint: (_text, _format, constraint) => caller('constraint', constraint),
+    syntax: (_text, format, reason, index) => writeSyntax(format, reason, index),
+    constraint: (_text, format, constraint) => write(format, 'constraint', constraint),
   },
   host: {
-    syntax: (_text, _format, reason, index) => syntax(reason, index),
+    syntax: (_text, format, reason, index) => writeSyntax(format, reason, index),
   },
   hostPort: {
-    syntax: (_text, _format, reason, index) => syntax(reason, index),
-    constraint: (_text, _format, constraint) => caller('constraint', constraint),
-    bound: (_text, _format, constraint, _port, bound) =>
-      caller('constraint', constraint, { bound }),
-    unwritable: (_format, reason) => caller('unwritable', reason),
+    syntax: (_text, format, reason, index) => writeSyntax(format, reason, index),
+    constraint: (_text, format, constraint) => write(format, 'constraint', constraint),
+    bound: (_text, format, constraint, _port, bound) =>
+      write(format, 'constraint', constraint, { bound }),
+    unwritable: (format, reason) => write(format, 'unwritable', reason),
   },
   mailbox: {
-    syntax: (_text, _format, reason, index) => syntax(reason, index),
-    length: (_format, constraint, count, bound) =>
-      caller('constraint', constraint, { count, bound }),
+    syntax: (_text, format, reason, index) => writeSyntax(format, reason, index),
+    length: (format, constraint, count, bound) =>
+      write(format, 'constraint', constraint, { count, bound }),
   },
   iri: {
-    syntax: (_text, _format, reason, index) => syntax(reason, index),
-    length: (_format, constraint, count, bound) =>
-      caller('constraint', constraint, { count, bound }),
-    constraint: (_text, _format, constraint) => caller('constraint', constraint),
+    syntax: (_text, format, reason, index) => writeSyntax(format, reason, index),
+    length: (format, constraint, count, bound) =>
+      write(format, 'constraint', constraint, { count, bound }),
+    constraint: (_text, format, constraint) => write(format, 'constraint', constraint),
   },
   uriTemplate: {
-    syntax: (_text, _format, reason, index) => syntax(reason, index),
-    length: (_format, constraint, count, bound) =>
-      caller('constraint', constraint, { count, bound }),
-    bound: (_text, _format, constraint, _level, bound) =>
-      caller('constraint', constraint, { bound }),
+    syntax: (_text, format, reason, index) => writeSyntax(format, reason, index),
+    length: (format, constraint, count, bound) =>
+      write(format, 'constraint', constraint, { count, bound }),
+    bound: (_text, format, constraint, _level, bound) =>
+      write(format, 'constraint', constraint, { bound }),
   },
 };
 
@@ -388,33 +450,25 @@ export type Handing = 'range from 0' | 'the whole text' | 'another format' | 'an
 /** The handing of the formats being made, which {@link internetAdapter} sets while it makes one. */
 let HANDING: Handing | undefined;
 
-/**
- * Where the range of each raising read starts among its arguments, after the text and a value
- * function. A quiet read and a check call no refusal, so one handed in either is a fault.
- */
-const RANGE_AT: Readonly<Record<string, number>> = { read: 1, readValue: 2, readString: 1 };
-
-/** The members whose refusal a write's refusal is: the writes of a value, its parts and a text. */
-const WRITERS: readonly string[] = ['write', 'writeParts', 'writeIpv4', 'writeIpv6', 'writeString'];
-
 /** The write refusals handed no text: a length's and what no text can spell. */
 const FORMAT_FIRST: readonly string[] = ['length', 'unwritable'];
 
 type Refusing = (...given: never[]) => CallerRefusal;
 
 /**
- * The format `build` makes, with the reader's caller refusals where `asCaller` is set, each of
- * which holds what it is handed to what the member called was given:
+ * The format `build` makes, with the reader's caller refusals where `asCaller` is set.
  *
- * - a read's: the very text, the range, `0` and the text's length where none was given, and the
- *   format made here;
- * - a write's: the format made here, and, where it is handed a text, the text written: a text's
- *   own, the write of the same value by `standard`, or, where that refuses it, the value's own
- *   text, which every value of this library is held as.
+ * - A read's refusal states what it is handed, `handed`, which the shared reader holds to the
+ *   very text, the range and the format the read was given.
+ * - A write's refusal states the format it is handed, which the reader holds the same way; and
+ *   where it is handed a text, this holds the text to the text written, which the reader does
+ *   not: a text's own, the write of the same value by `standard`, or, where that refuses it, the
+ *   value's own text, which every value of this library is held as. One handed another answers a
+ *   refusal no case states, which fails the case.
  *
- * A refusal handed anything else answers a refusal of a name no case states, which fails the
- * case. Each member records what it is given and calls the library's own, which it is otherwise;
- * {@link HANDING} alters what the refusals are handed, as a library at fault would.
+ * Each member of the format records what it is given, for the text a write's refusal is held to,
+ * and calls the library's own, which the library's format is handed as itself. {@link HANDING}
+ * alters what the refusals are handed, as a library at fault would.
  */
 function callerMade(
   asCaller: boolean,
@@ -425,18 +479,10 @@ function callerMade(
 ): object {
   if (!asCaller) return build({});
   const wrongly = HANDING;
-  const made: { format?: object; member?: string; args?: readonly unknown[] } = {};
-  const handed = (what: string) => caller('syntax', `the refusal was handed ${what}`);
-  const readFault = (text: unknown, from: unknown, to: unknown, format: unknown) => {
-    const at = made.member === undefined ? undefined : RANGE_AT[made.member];
-    const args = made.args ?? [];
-    if (at === undefined) return `a read's refusal in ${made.member ?? 'no member'}`;
-    if (format !== made.format) return 'another format';
-    if (text !== args[0] || typeof text !== 'string') return 'another text';
-    const start = args[at] ?? 0;
-    const end = args[at + 1] ?? text.length;
-    return from === start && to === end ? undefined : 'another range';
-  };
+  const made: { library?: object; format?: object; member?: string; args?: readonly unknown[] } =
+    {};
+  // The library hands its own format, which the reader knows as the format made here.
+  const asMade = (format: unknown): unknown => (format === made.library ? made.format : format);
   const written = (): string | undefined => {
     if (made.member === 'writeString') return made.args?.[0] as string;
     const member: unknown = Reflect.get(standard, made.member ?? '');
@@ -450,23 +496,12 @@ function callerMade(
       return made.member === 'write' && typeof value === 'string' ? value : undefined;
     }
   };
-  const writeFault = (format: unknown, text?: unknown) => {
-    if (made.member === undefined || !WRITERS.includes(made.member)) {
-      return `a write's refusal in ${made.member ?? 'no member'}`;
-    }
-    if (format !== made.format) return 'another format';
-    if (text === undefined) return undefined;
-    const want = written();
-    return typeof text === 'string' && (want === undefined || text === want)
-      ? undefined
-      : 'another text';
-  };
   const readRefusal: Record<string, Refusing> = {};
   for (const [key, answer] of Object.entries(read) as [string, Refusing][]) {
     readRefusal[key] = (...given: never[]) => {
       const [text, from, to, format, ...rest] = given as unknown[];
       const s = text as string;
-      const [t, f, e, m] =
+      const handed =
         wrongly === 'range from 0'
           ? [s.slice(from as number, to as number), 0, (to as number) - (from as number), format]
           : wrongly === 'the whole text'
@@ -474,8 +509,8 @@ function callerMade(
             : wrongly === 'another format'
               ? [s, from, to, standard]
               : [s, from, to, format];
-      const fault = readFault(t, f, e, m);
-      return fault !== undefined ? handed(fault) : answer(...([t, f, e, m, ...rest] as never[]));
+      const [t, f, e, m] = handed;
+      return answer(...([t, f, e, asMade(m), ...rest] as never[]));
     };
   }
   const writeRefusal: Record<string, Refusing> = {};
@@ -484,20 +519,22 @@ function callerMade(
       ? (...given: never[]) => {
           const [format, ...rest] = given as unknown[];
           const m = wrongly === 'another format' ? standard : format;
-          const fault = writeFault(m);
-          return fault !== undefined ? handed(fault) : answer(...([m, ...rest] as never[]));
+          return answer(...([asMade(m), ...rest] as never[]));
         }
       : (...given: never[]) => {
           const [text, format, ...rest] = given as unknown[];
           // Another text than any written: the very text, a space after it.
           const t = wrongly === 'another written text' ? `${String(text)} ` : text;
-          const m = wrongly === 'another format' ? standard : format;
-          const fault = writeFault(m, t);
-          return fault !== undefined ? handed(fault) : answer(...([t, m, ...rest] as never[]));
+          const m = asMade(wrongly === 'another format' ? standard : format);
+          const want = written();
+          if (typeof t !== 'string' || (want !== undefined && t !== want)) {
+            return writeSyntax(m, 'the refusal was handed another text', undefined);
+          }
+          return answer(...([t, m, ...rest] as never[]));
         };
   }
   const library = build({ readRefusal, writeRefusal } as never);
-  made.format = library;
+  made.library = library;
   const out: Record<string, unknown> = {};
   for (const key of Object.keys(library)) {
     const member: unknown = Reflect.get(library, key);
@@ -510,7 +547,8 @@ function callerMade(
           }
         : member;
   }
-  return Object.freeze(out);
+  made.format = Object.freeze(out);
+  return made.format;
 }
 
 // ── the library's refusals ──────────────────────────────────────────────────────────────────
@@ -552,7 +590,6 @@ function refusalOf(classes: Classes): (thrown: unknown) => PortRefusal | undefin
       kind,
       name: name ?? '',
       ...refusalFigures(thrown),
-      caller: false,
     };
   };
 }
@@ -566,9 +603,21 @@ function noCaller(asCaller: boolean, functions: object): object {
   return functions;
 }
 
-/** Whether what a factory threw is its refusal of the options: a `RangeError`. */
-function refusesOptions(thrown: unknown): boolean {
-  return thrown instanceof RangeError;
+/**
+ * The adapter's own object of the package's plain functions, a format of none: each member calls
+ * its function through `recorded`, so that the reader holds it to be the package's export of its
+ * name, but those named in `unexported`, which `src/` holds and the package does not export, and
+ * which are called as they are.
+ */
+function plainFunctions(
+  functions: object,
+  unexported: readonly string[] = [],
+): Readonly<Record<string, (...args: never[]) => unknown>> {
+  const out: Record<string, (...args: never[]) => unknown> = {};
+  for (const [name, fn] of Object.entries(functions) as [string, (...args: never[]) => unknown][]) {
+    out[name] = unexported.includes(name) ? fn : (...args: never[]) => recorded(fn, ...args);
+  }
+  return Object.freeze(out);
 }
 
 // ── a case's options, as the library's ──────────────────────────────────────────────────────
@@ -607,22 +656,11 @@ function readOf<T>(format: {
 
 // What a case asks of those functions, by its shape: each name the tally must hold of the case,
 // and no other. A value a case states is made of its fields; a value read is stated as fields,
-// of an accepted text, or of a text refused for a constraint on the value, read again.
-
-/** The reads of the networks a case's `within` and `excluding` list, one of each family. */
-function networksAsked(c: HubCase): readonly string[] {
-  const listed = [c.options?.within, c.options?.excluding].flatMap((held) =>
-    Array.isArray(held) ? (held as readonly Json[]) : [],
-  );
-  return [
-    ...(listed.some((held) => typeof held === 'string' && !held.includes(':'))
-      ? [parseIpv4Network.name]
-      : []),
-    ...(listed.some((held) => typeof held === 'string' && held.includes(':'))
-      ? [parseIpv6Network.name]
-      : []),
-  ];
-}
+// of an accepted text, or of a text refused for a constraint on the value, read again. The reads
+// of an option's networks, `parseIpv4Network` and `parseIpv6Network`, and the making of a
+// network's value, `ipv4Network` and `ipv6Network`, are the exports `cidr4`'s and `cidr6`'s
+// entries call, which the reader notes itself where it asks those entries and not where the
+// adapter calls them, so no rule here names them.
 
 /** Whether a case's text is refused for one of `constraints`, of which the value is read again. */
 function refusedOf(c: HubCase, constraints?: readonly string[]): boolean {
@@ -809,8 +847,27 @@ function writes(parts?: (fields: Json) => readonly unknown[] | undefined): Write
 
 const WRITE_TEXT = { name: 'writeString', check: 'isWritableString' } as const;
 
-/** A character that continues every format's grammar, on either side of a range. */
-const AROUND = { before: '0', after: '0' } as const;
+/**
+ * A character that continues every format's grammar, on either side of a range, and before it a
+ * character beyond U+FFFF, two UTF-16 units, so that an index counted from the range's start, or
+ * in code points, fails.
+ */
+const AROUND = { before: '\u{1F600}0', after: '0' } as const;
+
+/** A format's `max_length`, which it holds in its `options` as `maxLength`. */
+const HELD_LENGTH = (format: object): number | undefined => {
+  const options: unknown = Reflect.get(format, 'options');
+  const held: unknown =
+    typeof options === 'object' && options !== null ? Reflect.get(options, 'maxLength') : undefined;
+  return typeof held === 'number' ? held : undefined;
+};
+
+/** Why a format of no length leaves its `options` unasked. */
+const OPTIONS_HELD = 'the options the format was made with, which every read is held to';
+
+/** Why an EUI format leaves its `options` unasked: its width alone, which a test holds. */
+const EUI_OPTIONS_HELD =
+  "its width, which every read is held to and the port's test of the adapter holds";
 
 // ── addresses and networks ──────────────────────────────────────────────────────────────────
 
@@ -874,13 +931,13 @@ function address(
     factory: factory.name,
     make: (options, asCaller) =>
       callerMade(asCaller, READ.address, WRITE.address, standard, (given) =>
-        make({ ...addressOptions(options), ...given }),
+        recorded(make, { ...addressOptions(options), ...given }),
       ),
     standard: { name: standardName, format: standard },
-    refusesOptions,
+    optionsRefusal: RangeError,
     violations: {
       name: violations.name,
-      refuses: (options) => judge(addressOptions(options)).length > 0,
+      refuses: (options) => recorded(judge, addressOptions(options)).length > 0,
     },
     reads: reads((bits: number | bigint) => base16(bitsOctets(bits, family.width))),
     writes: writes((fields) => [family.bits(digits(fields))]),
@@ -892,9 +949,9 @@ function address(
     value: (fields) => family.fromBytes(digits(fields)),
     valueFields: (held) => addressFields(family, held),
     around: AROUND,
+    unasked: { options: OPTIONS_HELD },
     readsOctets: false,
     moreRequired: (c) => [
-      ...networksAsked(c),
       ...(c.value !== undefined
         ? [family.named.fromBytes]
         : c.accepted !== undefined || refusedOf(c)
@@ -941,7 +998,7 @@ function networkParts(family: Family, fields: Fields): readonly unknown[] {
  * functions, and its write, the value itself, made by `ipv4Network` or `ipv6Network`.
  */
 function plainNetwork(family: Family, functions: Record<string, unknown>): FormatAdapter {
-  const plain = Object.freeze(functions);
+  const plain = plainFunctions(functions);
   const [parse, tryParse, isValid, network] = Object.keys(functions) as [
     string,
     string,
@@ -951,17 +1008,19 @@ function plainNetwork(family: Family, functions: Record<string, unknown>): Forma
   return {
     listing: CIDR_LISTING,
     factory: network,
+    factoryExported: false,
     make: (_options, asCaller) => noCaller(asCaller, plain),
     callerRefusals: false,
-    refusesOptions,
+    optionsRefusal: RangeError,
     reads: [
-      { name: parse, kind: 'raising', ranged: false },
-      { name: tryParse, kind: 'quiet', ranged: false },
-      { name: isValid, kind: 'whether', ranged: false },
+      { name: parse, kind: 'raising', ranged: false, exported: parse },
+      { name: tryParse, kind: 'quiet', ranged: false, exported: tryParse },
+      { name: isValid, kind: 'whether', ranged: false, exported: isValid },
     ],
     writes: [
       {
         name: network,
+        exported: network,
         args: (fields) => {
           const held = fieldsOf(fields);
           return [family.fromBytes(octetsOf(text(held, 'address'))), number(held, 'prefix_length')];
@@ -996,13 +1055,13 @@ function network(
     factory: factory.name,
     make: (options, asCaller) =>
       callerMade(asCaller, READ.network, WRITE.network, standard, (given) =>
-        make({ ...networkOptions(options), ...given }),
+        recorded(make, { ...networkOptions(options), ...given }),
       ),
     standard: { name: standardName, format: standard },
-    refusesOptions,
+    optionsRefusal: RangeError,
     violations: {
       name: violations.name,
-      refuses: (options) => judge(networkOptions(options)).length > 0,
+      refuses: (options) => recorded(judge, networkOptions(options)).length > 0,
     },
     reads: reads((bits: number | bigint, prefixLength: number) => ({
       address: base16(bitsOctets(bits, family.width)),
@@ -1019,11 +1078,11 @@ function network(
     valueFields: (held) => networkFields(family, held),
     // The bounds of a prefix hold no default: an unset one admits every length.
     around: AROUND,
+    unasked: { options: OPTIONS_HELD },
     readsOctets: false,
     moreRequired: (c) => [
-      ...networksAsked(c),
       ...(c.value !== undefined
-        ? [family.named.fromBytes, family.named.network]
+        ? [family.named.fromBytes]
         : c.accepted !== undefined || refusedOf(c, VALUE_NETWORK_CONSTRAINTS)
           ? NETWORK_FIELDS_ASKED(family)
           : []),
@@ -1041,12 +1100,12 @@ function eui(width: 'EUI_48' | 'EUI_64'): FormatAdapter {
     factory: euiFormat.name,
     make: (_options, asCaller) =>
       callerMade(asCaller, READ.eui, WRITE.eui, euiStandard, (given) =>
-        euiFormat({ ...(width === 'EUI_64' ? { width } : {}), ...given }),
+        recorded(euiFormat, { ...(width === 'EUI_64' ? { width } : {}), ...given }),
       ),
     ...(width === 'EUI_48'
       ? { standard: { name: 'STANDARD_EUI_FORMAT', format: STANDARD_EUI_FORMAT } }
       : {}),
-    refusesOptions,
+    optionsRefusal: RangeError,
     reads: reads((bits: bigint) => base16(bitsOctets(bits, octets))),
     writes: writes((fields) => [octetsBits(digits(fields))]),
     writeText: WRITE_TEXT,
@@ -1054,6 +1113,7 @@ function eui(width: 'EUI_48' | 'EUI_64'): FormatAdapter {
     value: (fields) => digits(fields),
     valueFields: (held) => base16(held as Uint8Array),
     around: AROUND,
+    unasked: { options: EUI_OPTIONS_HELD },
     readsOctets: false,
   };
 }
@@ -1175,14 +1235,15 @@ const HOST_NAME: FormatAdapter = {
     reasons: reasons(HOST_NAME_REASONS, ['NAME_TOO_LONG']),
     constraints: ['allow_idn'],
     writes: true,
+    writesValue: true,
   },
   factory: hostNameFormat.name,
   make: (options, asCaller) =>
     callerMade(asCaller, READ.hostName, WRITE.hostName, STANDARD_HOST_NAME_FORMAT, (given) =>
-      hostNameFormat({ ...hostNameOptions(options), ...given }),
+      recorded(hostNameFormat, { ...hostNameOptions(options), ...given }),
     ),
   standard: { name: 'STANDARD_HOST_NAME_FORMAT', format: STANDARD_HOST_NAME_FORMAT },
-  refusesOptions,
+  optionsRefusal: RangeError,
   reads: reads(nameHanded),
   writes: writes(),
   writeText: WRITE_TEXT,
@@ -1190,6 +1251,7 @@ const HOST_NAME: FormatAdapter = {
   value: (fields) => text(fieldsOf(fields), 'unicode'),
   valueFields: (held) => nameFields(held as HostName),
   around: AROUND,
+  unasked: { options: OPTIONS_HELD },
   readsOctets: false,
   moreRequired: (c) =>
     c.value !== undefined
@@ -1210,12 +1272,15 @@ const HOST: FormatAdapter = {
     ),
     constraints: [],
     writes: true,
+    writesValue: false,
   },
   factory: hostFormat.name,
   make: (_options, asCaller) =>
-    callerMade(asCaller, READ.host, WRITE.host, STANDARD_HOST_FORMAT, (given) => hostFormat(given)),
+    callerMade(asCaller, READ.host, WRITE.host, STANDARD_HOST_FORMAT, (given) =>
+      recorded(hostFormat, given),
+    ),
   standard: { name: 'STANDARD_HOST_FORMAT', format: STANDARD_HOST_FORMAT },
-  refusesOptions,
+  optionsRefusal: RangeError,
   reads: reads(HOST_HANDED),
   writes: [...writes(), ...hostPartWrites(NO_PORT)],
   writeText: WRITE_TEXT,
@@ -1223,6 +1288,7 @@ const HOST: FormatAdapter = {
   value: (fields) => hostOf(fieldsOf(fields)),
   valueFields: (held) => hostFields(held as Host),
   around: AROUND,
+  unasked: { options: OPTIONS_HELD },
   readsOctets: false,
   moreRequired: (c) =>
     c.value !== undefined
@@ -1249,20 +1315,21 @@ const HOST_PORT: FormatAdapter = {
     ),
     constraints: HOST_PORT_OPTIONS,
     writes: true,
+    writesValue: true,
   },
   factory: hostPortFormat.name,
   make: (options, asCaller) =>
     callerMade(asCaller, READ.hostPort, WRITE.hostPort, STANDARD_HOST_PORT_FORMAT, (given) =>
-      hostPortFormat({
+      recorded(hostPortFormat, {
         ...hostPortOptions(options),
         ...given,
       }),
     ),
   standard: { name: 'STANDARD_HOST_PORT_FORMAT', format: STANDARD_HOST_PORT_FORMAT },
-  refusesOptions,
+  optionsRefusal: RangeError,
   violations: {
     name: hostPortOptionViolations.name,
-    refuses: (options) => hostPortOptionViolations(hostPortOptions(options)).length > 0,
+    refuses: (options) => recorded(hostPortOptionViolations, hostPortOptions(options)).length > 0,
   },
   reads: reads(HOST_PORT_HANDED),
   writes: [...writes(), ...hostPartWrites((fields) => [port(fields)])],
@@ -1278,6 +1345,7 @@ const HOST_PORT: FormatAdapter = {
   },
   valueFields: (held) => hostPortFields(held as HostPort),
   around: AROUND,
+  unasked: { options: OPTIONS_HELD },
   moreRequired: (c, again) =>
     c.value !== undefined
       ? [hostPort.name, ...HOST_OF_ASKED(kindOf(c.value, true))]
@@ -1332,18 +1400,19 @@ const MAILBOX: FormatAdapter = {
     constraints: LENGTHS,
     textConstraints: LENGTHS,
     writes: false,
+    writesValue: false,
     writesByText: true,
   },
   factory: mailboxFormat.name,
   make: (options, asCaller) =>
     callerMade(asCaller, READ.mailbox, WRITE.mailbox, STANDARD_MAILBOX_FORMAT, (given) =>
-      mailboxFormat({
+      recorded(mailboxFormat, {
         ...mailboxOptions(options),
         ...given,
       }),
     ),
   standard: { name: 'STANDARD_MAILBOX_FORMAT', format: STANDARD_MAILBOX_FORMAT },
-  refusesOptions,
+  optionsRefusal: RangeError,
   reads: reads((given: string, from: number, to: number, at: number) => ({
     domain: given.slice(at + 1, to),
     local_part: given.slice(from, at),
@@ -1354,6 +1423,7 @@ const MAILBOX: FormatAdapter = {
   value: textValue(WIDEST_MAILBOX),
   valueFields: (held) => mailboxFields(held as Mailbox),
   around: AROUND,
+  heldLength: HELD_LENGTH,
   readsOctets: false,
   moreRequired: (c) =>
     c.accepted !== undefined ? [mailboxDomain.name, mailboxLocalPart.name] : [],
@@ -1437,13 +1507,14 @@ function reference(uri: boolean): FormatAdapter {
     factory: iriFormat.name,
     make: (options, asCaller) =>
       callerMade(asCaller, READ.iri, WRITE.iri, standard, (given) =>
-        iriFormat({ ...referenceOptions(uri, options), ...given }),
+        recorded(iriFormat, { ...referenceOptions(uri, options), ...given }),
       ),
     standard: { name: standardName, format: standard },
-    refusesOptions,
+    optionsRefusal: RangeError,
     violations: {
       name: iriOptionViolations.name,
-      refuses: (options) => iriOptionViolations(referenceOptions(uri, options)).length > 0,
+      refuses: (options) =>
+        recorded(iriOptionViolations, referenceOptions(uri, options)).length > 0,
     },
     reads: reads(REFERENCE_HANDED),
     writes: writes(),
@@ -1452,6 +1523,7 @@ function reference(uri: boolean): FormatAdapter {
     value: textValue(WIDEST_IRI),
     valueFields: (held) => referenceFields(held as Iri),
     around: AROUND,
+    heldLength: HELD_LENGTH,
     readsOctets: false,
     moreRequired: (c) =>
       c.accepted !== undefined
@@ -1484,6 +1556,7 @@ const URI_TEMPLATE: FormatAdapter = {
     constraints: [...LENGTHS, 'max_level'],
     textConstraints: LENGTHS,
     writes: false,
+    writesValue: false,
     writesByText: true,
   },
   factory: uriTemplateFormat.name,
@@ -1494,16 +1567,17 @@ const URI_TEMPLATE: FormatAdapter = {
       WRITE.uriTemplate,
       STANDARD_URI_TEMPLATE_FORMAT,
       (given) =>
-        uriTemplateFormat({
+        recorded(uriTemplateFormat, {
           ...uriTemplateOptions(options),
           ...given,
         }),
     ),
   standard: { name: 'STANDARD_URI_TEMPLATE_FORMAT', format: STANDARD_URI_TEMPLATE_FORMAT },
-  refusesOptions,
+  optionsRefusal: RangeError,
   violations: {
     name: uriTemplateOptionViolations.name,
-    refuses: (options) => uriTemplateOptionViolations(uriTemplateOptions(options)).length > 0,
+    refuses: (options) =>
+      recorded(uriTemplateOptionViolations, uriTemplateOptions(options)).length > 0,
   },
   reads: reads((given: string, from: number, to: number, level: number) => ({
     level,
@@ -1515,6 +1589,7 @@ const URI_TEMPLATE: FormatAdapter = {
   value: textValue(WIDEST_TEMPLATE),
   valueFields: (held) => templateFields(held as UriTemplate),
   around: AROUND,
+  heldLength: HELD_LENGTH,
   readsOctets: false,
 };
 
@@ -1524,9 +1599,9 @@ const URI_TEMPLATE: FormatAdapter = {
 function punycodeAnswer(answer: object): PortRefusal | undefined {
   const held = answer as PunycodeRefusal;
   if ('limit' in held) {
-    return { kind: 'limit', name: held.limit, index: held.index, bound: held.bound, caller: false };
+    return { kind: 'limit', name: held.limit, index: held.index, bound: held.bound };
   }
-  return { kind: 'syntax', name: held.reason, index: held.index, caller: false };
+  return { kind: 'syntax', name: held.reason, index: held.index };
 }
 
 /**
@@ -1543,7 +1618,7 @@ export const PUNYCODE_FUNCTIONS = {
 
 /** The adapter of Punycode, whose functions are `functions`: the library's, or a test's planted. */
 export function punycode(functions: object = PUNYCODE_FUNCTIONS): FormatAdapter {
-  const made = Object.freeze({ ...functions });
+  const made = plainFunctions(functions, [punycodeWriteRefusal.name]);
   const one = (fields: Json): readonly unknown[] => {
     if (typeof fields !== 'string') throw new TypeError('the value is no text');
     return [fields];
@@ -1554,19 +1629,27 @@ export function punycode(functions: object = PUNYCODE_FUNCTIONS): FormatAdapter 
       reasons: reasons(['TOO_LONG', 'NOT_BASIC', 'DIGIT', 'TRUNCATED', 'OVERFLOW', 'CODE_POINT']),
       constraints: [],
       writes: true,
+      writesValue: true,
     },
     // Punycode has no factory: its read of a text stands for one, as the export it is.
     factory: 'parsePunycode',
+    factoryExported: false,
     make: (_options, asCaller) => noCaller(asCaller, made),
     callerRefusals: false,
-    refusesOptions,
+    optionsRefusal: RangeError,
     reads: [
-      { name: 'parsePunycode', kind: 'raising', ranged: false },
-      { name: 'decodePunycode', kind: 'quiet', ranged: false },
-      { name: 'punycodeRefusal', kind: 'refusal', ranged: false, refusal: punycodeAnswer },
+      { name: 'parsePunycode', kind: 'raising', ranged: false, exported: 'parsePunycode' },
+      { name: 'decodePunycode', kind: 'quiet', ranged: false, exported: 'decodePunycode' },
+      {
+        name: 'punycodeRefusal',
+        kind: 'refusal',
+        ranged: false,
+        refusal: punycodeAnswer,
+        exported: 'punycodeRefusal',
+      },
     ],
     writes: [
-      { name: 'encodePunycode', kind: 'quiet', args: one },
+      { name: 'encodePunycode', kind: 'quiet', args: one, exported: 'encodePunycode' },
       {
         name: 'punycodeWriteRefusal',
         kind: 'refusal',
@@ -1574,7 +1657,6 @@ export function punycode(functions: object = PUNYCODE_FUNCTIONS): FormatAdapter 
         refusal: (answer) => ({
           kind: 'unwritable',
           name: (answer as PunycodeWriteRefusal).reason,
-          caller: false,
         }),
       },
     ],
@@ -1621,18 +1703,27 @@ const STANDARD_TEMPLATE_READ = readOf(STANDARD_URI_TEMPLATE_FORMAT);
  * format, which takes no caller's refusal. The form with a format is set aside, beside
  * {@link EXPORTS}.
  */
-const EXPANSION_FUNCTIONS = Object.freeze({ expandUriTemplate });
+const EXPANSION_FUNCTIONS = plainFunctions({ expandUriTemplate });
 
 const EXPANSION: FormatAdapter = {
-  listing: { options: [], reasons: {}, constraints: [], writes: false },
+  listing: {
+    options: [],
+    reasons: {},
+    constraints: [],
+    writes: false,
+    writesValue: true,
+    readsText: false,
+  },
   factory: 'expandUriTemplate',
+  factoryExported: false,
   make: (_options, asCaller) => noCaller(asCaller, EXPANSION_FUNCTIONS),
   callerRefusals: false,
-  refusesOptions,
+  optionsRefusal: RangeError,
   reads: [],
   writes: [
     {
       name: 'expandUriTemplate',
+      exported: 'expandUriTemplate',
       args: (_fields, held) => {
         const { template, variables } = held as Expansion;
         return [template, variables];
@@ -1687,13 +1778,6 @@ const OWN = {
  * own `uriTemplate.test.ts` asks this one ('judges the expansion by a reference parser given
  * one'). It is the one way an expansion takes a caller's refusal, through the format given.
  */
-/**
- * Why a function of the package that `cidr4`, `cidr6` or `punycode` is made of is set aside: it is
- * asked as a member of that format, the package's functions with no format, which the reader's
- * check of the exports counts by the factory alone.
- */
-const PLAIN_MEMBER = 'a member of the plain functions asked as the format cidr4, cidr6 or punycode';
-
 const EXPORTS: PackageExports = {
   index: PACKAGE,
   setAside: {
@@ -1721,17 +1805,6 @@ const EXPORTS: PackageExports = {
     idnaProperty: 'IDNA2008 itself (idna.test.ts)',
     idnaUnicodeVersion: 'the Unicode version IDNA2008 is judged by (idna.test.ts)',
     isUcschar: "RFC 3987's ucschar (iri.test.ts)",
-    ...Object.fromEntries(
-      [
-        'tryParseIpv4Network',
-        'isValidIpv4Network',
-        'tryParseIpv6Network',
-        'isValidIpv6Network',
-        'decodePunycode',
-        'punycodeRefusal',
-        'encodePunycode',
-      ].map((name) => [name, PLAIN_MEMBER]),
-    ),
     networkContains: "a network's arithmetic (cidr.test.ts)",
     networkFamilyBits: "a network's arithmetic (cidr.test.ts)",
     networkHalves: "a network's arithmetic (cidr.test.ts)",
@@ -1750,92 +1823,128 @@ const DECLARED = {
  * it, every format a case is asked of counted. It changes with the pin.
  */
 const ASKED: Readonly<Record<string, number>> = {
+  decodePunycode: 162,
   'decodePunycode(string)': 162,
-  encodePunycode: 146,
-  expandUriTemplate: 667,
+  encodePunycode: 292,
+  expandUriTemplate: 1334,
   hostKind: 3145,
-  hostNameAscii: 11934,
+  hostNameAscii: 11938,
   hostPort: 65,
   hostPortFormat: 12,
   hostPortHost: 2137,
   hostPortOptionViolations: 429,
   hostPortPort: 2137,
-  ipv4AddressFormat: 12,
-  ipv4AddressFromBytes: 398,
-  ipv4AddressOptionViolations: 359,
+  ipv4AddressFormat: 22,
+  ipv4AddressFromBytes: 467,
+  ipv4AddressOptionViolations: 364,
   ipv4AddressToBytes: 1988,
-  ipv4Network: 173,
-  ipv4NetworkFormat: 22,
-  ipv4NetworkOptionViolations: 113,
+  ipv4Network: 138,
+  ipv4NetworkFormat: 32,
+  ipv4NetworkOptionViolations: 118,
   ipv6AddressFormat: 12,
-  ipv6AddressFromBytes: 335,
-  ipv6AddressOptionViolations: 372,
-  ipv6AddressToBytes: 2683,
-  ipv6Network: 109,
-  ipv6NetworkFormat: 22,
-  ipv6NetworkOptionViolations: 64,
+  ipv6AddressFromBytes: 364,
+  ipv6AddressOptionViolations: 378,
+  ipv6AddressToBytes: 2738,
+  ipv6Network: 58,
+  ipv6NetworkFormat: 24,
+  ipv6NetworkOptionViolations: 69,
   iriComponents: 9179,
   iriFormat: 32,
   iriOptionViolations: 1491,
-  isIdnHostName: 5460,
+  isIdnHostName: 5464,
   isRelativeIri: 9179,
-  'isValid(a range of a string)': 15944,
-  'isValid(string)': 15944,
+  'isValid(a range of a string)': 15964,
+  'isValid(string)': 15964,
+  isValidIpv4Network: 150,
   'isValidIpv4Network(string)': 150,
+  isValidIpv6Network: 111,
   'isValidIpv6Network(string)': 111,
-  isWritable: 8492,
-  'isWritable again': 628,
+  isWritable: 8502,
+  'isWritable again': 638,
   isWritableIpv4: 43,
   'isWritableIpv4 again': 10,
   isWritableIpv6: 114,
   'isWritableIpv6 again': 12,
-  isWritableParts: 1807,
-  'isWritableParts again': 308,
-  isWritableString: 15944,
+  isWritableParts: 1817,
+  'isWritableParts again': 318,
+  isWritableString: 15964,
   mailboxDomain: 2746,
   mailboxFormat: 24,
   mailboxLocalPart: 2746,
-  networkPrefix: 1114,
-  networkPrefixLength: 1114,
-  parseIpv4Network: 1485,
+  networkPrefix: 1136,
+  networkPrefixLength: 1136,
+  parseIpv4Network: 150,
   'parseIpv4Network(string)': 150,
-  parseIpv6Network: 1053,
+  parseIpv6Network: 111,
   'parseIpv6Network(string)': 111,
+  parsePunycode: 162,
   'parsePunycode(string)': 162,
+  punycodeRefusal: 162,
   'punycodeRefusal(string)': 162,
   punycodeWriteRefusal: 146,
-  'read again': 332,
+  'read again': 337,
   'read again, nothing read': 18,
-  'read back': 2547,
-  'read(a range of a string)': 15944,
-  'read(string)': 15944,
-  'readString(a range of a string)': 15944,
-  'readString(string)': 15944,
-  'readValue(a range of a string)': 15944,
-  'readValue(string)': 15944,
+  'read back': 2552,
+  'read(a range of a string)': 15964,
+  'read(string)': 15964,
+  'readString(a range of a string)': 15964,
+  'readString(string)': 15964,
+  'readValue(a range of a string)': 15964,
+  'readValue(string)': 15964,
+  tryParseIpv4Network: 150,
   'tryParseIpv4Network(string)': 150,
+  tryParseIpv6Network: 111,
   'tryParseIpv6Network(string)': 111,
-  'tryRead(a range of a string)': 15944,
-  'tryRead(string)': 15944,
-  'tryReadString(a range of a string)': 15944,
-  'tryReadString(string)': 15944,
-  'tryReadValue(a range of a string)': 15944,
-  'tryReadValue(string)': 15944,
+  'tryRead(a range of a string)': 15964,
+  'tryRead(string)': 15964,
+  'tryReadString(a range of a string)': 15964,
+  'tryReadString(string)': 15964,
+  'tryReadValue(a range of a string)': 15964,
+  'tryReadValue(string)': 15964,
   uriTemplateFormat: 20,
   uriTemplateOptionViolations: 954,
-  write: 8492,
-  'write again': 628,
+  write: 8502,
+  'write again': 638,
   writeIpv4: 43,
   'writeIpv4 again': 10,
   writeIpv6: 114,
   'writeIpv6 again': 12,
-  writeParts: 1807,
-  'writeParts again': 308,
-  writeString: 15944,
+  writeParts: 1817,
+  'writeParts again': 318,
+  writeString: 15964,
 };
 
 /** What the suite comes to at the pinned commit. It changes with the pin. */
-export const COUNTS: Counts = { run: 7540, skipped: { octets: 1541 }, asked: ASKED };
+/** The commit of the hub the figures are of. */
+export const PIN = '99f10ce3ac7bdf94b97640c8f8b66fa9241b2658';
+
+/**
+ * The own fields of the library's refusals beside `message` and `stack`, each with what it holds.
+ * `idnaViolation`, of a host name refused for `CHARACTER_NOT_PERMITTED` or `BIDI_RULE`, is a
+ * frozen record of the IDNA2008 rule broken, its index and fixed words; it is listed as words
+ * until the reader holds a record.
+ */
+const REFUSAL_FIELDS = {
+  name: 'name',
+  reason: 'name',
+  constraint: 'name',
+  limit: 'name',
+  index: 'figure',
+  count: 'figure',
+  bound: 'bound',
+  detail: 'words',
+  idnaViolation: 'words',
+} as const;
+
+/**
+ * The names of the listing no table of the README states, each under the heading of the README
+ * that names it: the rule of a network's host bits, which no option sets.
+ */
+const UNTABLED = {
+  'constraint zero_host_bits': 'The options',
+};
+
+export const COUNTS: Counts = { run: 7561, skipped: { octets: 1541 }, asked: ASKED };
 
 /** The adapter of ltr8-internet, whose Punycode is `punycodeFunctions`. */
 export function internetAdapter(
@@ -1925,6 +2034,12 @@ function internetFormats(punycodeFunctions: object): Adapter {
     exports: EXPORTS,
     own: OWN,
     counts: COUNTS,
+    // The commit of the hub these figures are of, which scripts/fetch-references.sh fetches.
+    pin: PIN,
+    // A refusal's class name and the name of its reason, constraint or limit; its figures; and
+    // its detail, in fixed words.
+    refusalFields: REFUSAL_FIELDS,
+    untabled: UNTABLED,
     // Punycode of more than 256 code points, read: the one limit, and its bound.
     limitBounds: (format, limit) => (format === 'punycode' && limit === 'TOO_LONG' ? [256] : []),
   };

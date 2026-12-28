@@ -89,11 +89,24 @@ function refusing(
     };
 }
 
-/** A member that answers `answer` in place of the library's. */
-const answering = (answer: unknown) => (): Member => () => answer;
+/**
+ * A member that answers `answer` in place of the library's, having called the library's, so that
+ * a member of the package's plain functions still calls its export, as the reader holds it to.
+ */
+const answering =
+  (answer: unknown) =>
+  (original: Member): Member =>
+  (...args) => {
+    try {
+      original(...args);
+    } catch {
+      // The library's refusal: the plant answers in its place.
+    }
+    return answer;
+  };
 
 function callerRefusal(refusal: Omit<PortRefusal, 'caller'>): () => CallerRefusal {
-  return () => new CallerRefusal({ ...refusal, caller: true });
+  return () => new CallerRefusal({ ...refusal, caller: 'read' });
 }
 
 /** Where the range a read was given begins: 0 of a whole text. */
@@ -202,28 +215,6 @@ describe.skipIf(HUB === undefined)('the reader of ltr8-internet, given a wrong a
         enumerable: true,
       });
     expect(planted(c, 'read', refusing(indexed))).not.toEqual([]);
-  });
-
-  it('fails what a factory throws that is not its refusal of the options', () => {
-    const c = first((o) => o.format === 'ipv4' && o.refused?.options === true);
-    if (HUB === undefined) return;
-    const formats = HUB.adapter.formats;
-    const ipv4 = formats.ipv4;
-    if (ipv4 === undefined) throw new Error('no ipv4');
-    const throwing = (error: Error) => ({
-      ...HUB.adapter,
-      formats: {
-        ...formats,
-        ipv4: {
-          ...ipv4,
-          make: () => {
-            throw error;
-          },
-        },
-      },
-    });
-    expect(judgeCase({ ...HUB, adapter: throwing(new RangeError('x')) }, c)).toEqual([]);
-    expect(judgeCase({ ...HUB, adapter: throwing(new TypeError('x')) }, c)).not.toEqual([]);
   });
 
   it('reads an IPv6 network of an option written in full, with no "::"', () => {
@@ -386,7 +377,7 @@ describe.skipIf(HUB === undefined)('the reader of ltr8-internet, given a wrong a
     const hub = HUB;
     const handed = (handing: Handing, c: HubCase): boolean =>
       judgeCase({ ...hub, adapter: internetAdapter(PUNYCODE_FUNCTIONS, handing) }, c).some((line) =>
-        line.includes('the refusal was handed'),
+        line.includes('refusal was handed'),
       );
     const reads: readonly Handing[] = ['range from 0', 'the whole text', 'another format'];
     const all: readonly Handing[] = [...reads, 'another written text'];
@@ -501,26 +492,22 @@ describe.skipIf(HUB === undefined)("the README's list of limits", () => {
   });
 });
 
-describe("the adapter's plain functions", () => {
-  it("are the package's own, and Punycode's write refusal the library's", () => {
-    const formats = internetAdapter().formats;
-    let held = 0;
-    for (const name of ['cidr4', 'cidr6', 'punycode', 'uri-template-expansion']) {
-      const made = formats[name]?.make(undefined, false) ?? {};
-      for (const [key, member] of Object.entries(made)) {
-        const own: unknown =
-          key === 'punycodeWriteRefusal' ? punycodeWriteRefusal : Reflect.get(PACKAGE, key);
-        expect(member, `${name}.${key}`).toBe(own);
-        held += 1;
-      }
-    }
-    // cidr4 and cidr6 of four each, Punycode of five, the expansion of one.
-    expect(held).toBe(14);
+describe("the adapter's Punycode", () => {
+  // The reader holds every other plain function to the package's export it names (exported);
+  // this one the package does not export.
+  it("writes its refusal by the library's function", () => {
+    expect(PUNYCODE_FUNCTIONS.punycodeWriteRefusal).toBe(punycodeWriteRefusal);
   });
 });
 
+/**
+ * The shared reader holds, through `heldLength`, the standard format to the default of a row of no
+ * option and a format made at the ceiling to the ceiling. This holds what it does not: a row given
+ * `with` an option, as `mailbox`'s; a format past its ceiling refused as options; every format
+ * whose options hold a maximum length of a row; and each EUI format's width.
+ */
 describe.skipIf(HUB === undefined)("the README's defaults and ceilings of max_length", () => {
-  it("are each format's, the ceiling made and one past it refused; a width held", () => {
+  it('are held where a row is given an option, past each ceiling, and of each format', () => {
     const formats = internetAdapter().formats;
     const rows = HUB?.readme.lengthDefaults ?? [];
     const listed: string[] = [];
@@ -528,27 +515,20 @@ describe.skipIf(HUB === undefined)("the README's defaults and ceilings of max_le
       const given = Object.fromEntries(row.with.map((o) => [o, true]));
       for (const name of row.formats) {
         const fa = formats[name];
-        if (fa === undefined) throw new Error(`no format ${name}`);
+        if (fa?.heldLength === undefined) throw new Error(`no heldLength of ${name}`);
+        const held = fa.heldLength;
         listed.push(name);
-        const options = (o: object): unknown =>
-          Reflect.get(fa.make({ ...given, ...o }, false), 'options');
-        expect(options({}), name).toMatchObject({ maxLength: row.default });
-        if (row.with.length === 0) {
-          expect(Reflect.get(fa.standard?.format ?? {}, 'options'), name).toMatchObject({
-            maxLength: row.default,
-          });
-        }
-        expect(options({ max_length: row.ceiling }), name).toMatchObject({
-          maxLength: row.ceiling,
-        });
+        expect(held(fa.make(given, false)), name).toBe(row.default);
+        expect(held(fa.make({ ...given, max_length: row.ceiling }, false)), name).toBe(row.ceiling);
         let thrown: unknown;
         try {
           fa.make({ ...given, max_length: row.ceiling + 1 }, false);
         } catch (e) {
           thrown = e;
         }
-        expect(thrown, `${name} past its ceiling`).toBeDefined();
-        expect(fa.refusesOptions(thrown), name).toBe(true);
+        expect(Object.getPrototypeOf(thrown), `${name} past its ceiling`).toBe(
+          fa.optionsRefusal.prototype,
+        );
       }
     }
     // Every format whose options hold a maximum length is of a row.
