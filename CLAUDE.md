@@ -222,7 +222,8 @@ Each is easy to break silently; the test that holds it is named.
   spelling not of the one form is refused (`host.test.ts`, `address.test.ts`).
 - **Every form is read and written by a format**, frozen with its options, each read of a whole
   text or of a range `[from, to)`, every index then counted in the text given; a range that is none
-  is a `RangeError` of every read, a quiet one too (`format.test.ts`, `test/hub/internet.test.ts`).
+  is a `RangeError` of every read, a quiet one too (`format.test.ts`; the suite's reader asks
+  no such range).
 - **The write rule**: what a format writes, its read reads back as the same value; what its read
   refuses, its write refuses for the same reason, index, constraint and figures, a length included,
   the write judging the length of the text it writes. A write of a record, a URI Template, checks
@@ -232,8 +233,8 @@ Each is easy to break silently; the test that holds it is named.
   value it is given, but what the caller's own code throws. No `try` is in `src/` but `isMap`'s, in
   the expansion, which ESLint's `no-restricted-syntax` holds and `snapshot.test.ts` checks. A check
   and a write read each field of the value once, an array by index over one read of its `length`,
-  into a snapshot, and judge and spell the snapshot alone (`format.test.ts`, `snapshot.test.ts`,
-  `test/hub/internet.test.ts`).
+  into a snapshot, and judge and spell the snapshot alone (`format.test.ts`, `snapshot.test.ts`;
+  the suite's reader hands plain values, whose reads it cannot count).
 - **Octets are read through the runtime's own accessors**, `src/octets.ts`: the intrinsic
   `%TypedArray%.prototype` getters, and each octet by index from a view the library made. A
   detached or out-of-bounds view holds no octets, and a proxy, revoked or not, is no `Uint8Array`
@@ -252,7 +253,8 @@ Each is easy to break silently; the test that holds it is named.
   given, the range, the format and why; a write's the text it would have written, never the value;
   a write's `length` the format, the constraint, the count and the bound; `unwritable` the format
   and a reason of `InternetTextError`'s. Every method of one must be a function, checked when the
-  format is made (`format.test.ts`, `tie.test.ts`, `test/hub/internet.test.ts`).
+  format is made (`format.test.ts`, `tie.test.ts`, and `test/hub/internet.test.ts`, whose caller
+  refusals hold what they are handed over every case).
 - **A host name is judged by the runtime's Unicode version**, by the owner's ruling
   (ltr8-io/ltr8-internet#24), so two runtimes may differ over a character one does not assign. What
   is derived is what that version's data gives (`unicodeData.test.ts`, on the runtime's version).

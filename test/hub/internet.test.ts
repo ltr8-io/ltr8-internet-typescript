@@ -10,7 +10,13 @@ import {
   UriTemplateExpansionError,
   type PunycodeLimit,
 } from '../../src/index.js';
-import { CallerRefusal, COUNTS, internetAdapter, PUNYCODE_FUNCTIONS } from './internet.js';
+import {
+  CallerRefusal,
+  COUNTS,
+  type Handing,
+  internetAdapter,
+  PUNYCODE_FUNCTIONS,
+} from './internet.js';
 import {
   describeHubSuite,
   describeReaderProofs,
@@ -93,6 +99,8 @@ function from(args: readonly unknown[]): number {
   const start = args[1];
   return typeof start === 'number' ? start : 0;
 }
+
+const LENGTHS: readonly string[] = ['min_length', 'max_length'];
 
 const accepted = (c: HubCase) =>
   c.input !== undefined && c.refused === undefined && c.accepted !== undefined;
@@ -369,6 +377,52 @@ describe.skipIf(HUB === undefined)('the reader of ltr8-internet, given a wrong a
     ).toEqual([]);
     expect(planted(c, 'readValue', flipped)).not.toEqual([]);
     expect(planted(c, 'tryReadValue', flipped)).not.toEqual([]);
+  });
+
+  it('fails a case where the library hands its refusal another text, range or format', () => {
+    if (HUB === undefined) return;
+    const hub = HUB;
+    const handed = (handing: Handing, c: HubCase): boolean =>
+      judgeCase({ ...hub, adapter: internetAdapter(PUNYCODE_FUNCTIONS, handing) }, c).some((line) =>
+        line.includes('the refusal was handed'),
+      );
+    const reads: readonly Handing[] = ['range from 0', 'the whole text', 'another format'];
+    const all: readonly Handing[] = [...reads, 'another written text'];
+    const shapes: readonly [string, (o: HubCase) => boolean, readonly Handing[]][] = [
+      [
+        'a text refused for a reason',
+        (o) => o.input !== undefined && o.refused?.reason !== undefined,
+        all,
+      ],
+      [
+        'a text refused for a constraint',
+        (o) => o.input !== undefined && o.refused?.constraint !== undefined,
+        all,
+      ],
+      [
+        'a value refused for a constraint',
+        (o) => o.value !== undefined && o.refused?.constraint !== undefined,
+        ['another format', 'another written text'],
+      ],
+    ];
+    const proved: string[] = [];
+    for (const [name, fa] of Object.entries(hub.adapter.formats)) {
+      if (fa.callerRefusals === false) continue;
+      for (const [shape, fits, handings] of shapes) {
+        const c = ALL.find((o) => o.format === name && fits(o));
+        if (c === undefined) continue;
+        expect(judgeCase(hub, c), c.id).toEqual([]);
+        for (const handing of handings) {
+          // A write of a length is handed no text, so another text cannot reach it.
+          if (handing === 'another written text' && LENGTHS.includes(c.refused?.constraint ?? '')) {
+            continue;
+          }
+          expect(handed(handing, c), `${c.id}: ${handing}`).toBe(true);
+          proved.push(`${name} ${shape}`);
+        }
+      }
+    }
+    expect(new Set(proved).size).toBeGreaterThanOrEqual(26);
   });
 
   it('fails a write of a value refused for another constraint, or written', () => {

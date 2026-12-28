@@ -251,7 +251,10 @@ function syntax(reason: string, index: number | undefined): CallerRefusal {
   return caller('syntax', reason, index === undefined ? {} : { index });
 }
 
-/** The reader's read refusals of each format: each answers what it is handed. */
+/**
+ * The reader's read refusals of each format: each answers the refusal it is handed, once
+ * {@link callerMade} has held the text, the range and the format it is handed.
+ */
 const READ: {
   readonly address: Ipv4AddressReadRefusal;
   readonly network: Ipv4NetworkReadRefusal;
@@ -310,7 +313,10 @@ const READ: {
   },
 };
 
-/** The reader's write refusals of each format: each answers what it is handed. */
+/**
+ * The reader's write refusals of each format: each answers the refusal it is handed, once
+ * {@link callerMade} has held the text and the format it is handed.
+ */
 const WRITE: {
   readonly address: Ipv4AddressWriteRefusal;
   readonly network: Ipv4NetworkWriteRefusal;
@@ -372,16 +378,139 @@ const WRITE: {
   },
 };
 
-/** The reader's two refusals of a format, where `asCaller` is set, as its options name them. */
-function refusals(
+/**
+ * A way the library could hand its refusal other than what it was given, which the adapter is made
+ * with to show that the reader fails it: the text of a range from 0 in place of the text and its
+ * range, the whole text in place of its range, another format, or another text to a write's.
+ */
+export type Handing = 'range from 0' | 'the whole text' | 'another format' | 'another written text';
+
+/** The handing of the formats being made, which {@link internetAdapter} sets while it makes one. */
+let HANDING: Handing | undefined;
+
+/**
+ * Where the range of each raising read starts among its arguments, after the text and a value
+ * function. A quiet read and a check call no refusal, so one handed in either is a fault.
+ */
+const RANGE_AT: Readonly<Record<string, number>> = { read: 1, readValue: 2, readString: 1 };
+
+/** The members whose refusal a write's refusal is: the writes of a value, its parts and a text. */
+const WRITERS: readonly string[] = ['write', 'writeParts', 'writeIpv4', 'writeIpv6', 'writeString'];
+
+/** The write refusals handed no text: a length's and what no text can spell. */
+const FORMAT_FIRST: readonly string[] = ['length', 'unwritable'];
+
+type Refusing = (...given: never[]) => CallerRefusal;
+
+/**
+ * The format `build` makes, with the reader's caller refusals where `asCaller` is set, each of
+ * which holds what it is handed to what the member called was given:
+ *
+ * - a read's: the very text, the range, `0` and the text's length where none was given, and the
+ *   format made here;
+ * - a write's: the format made here, and, where it is handed a text, the text written: a text's
+ *   own, the write of the same value by `standard`, or, where that refuses it, the value's own
+ *   text, which every value of this library is held as.
+ *
+ * A refusal handed anything else answers a refusal of a name no case states, which fails the
+ * case. Each member records what it is given and calls the library's own, which it is otherwise;
+ * {@link HANDING} alters what the refusals are handed, as a library at fault would.
+ */
+function callerMade(
   asCaller: boolean,
   read: object,
   write: object,
-): { readRefusal?: never; writeRefusal?: never } {
-  return (asCaller ? { readRefusal: read, writeRefusal: write } : {}) as {
-    readRefusal?: never;
-    writeRefusal?: never;
+  standard: object,
+  build: (refusals: { readRefusal?: never; writeRefusal?: never }) => object,
+): object {
+  if (!asCaller) return build({});
+  const wrongly = HANDING;
+  const made: { format?: object; member?: string; args?: readonly unknown[] } = {};
+  const handed = (what: string) => caller('syntax', `the refusal was handed ${what}`);
+  const readFault = (text: unknown, from: unknown, to: unknown, format: unknown) => {
+    const at = made.member === undefined ? undefined : RANGE_AT[made.member];
+    const args = made.args ?? [];
+    if (at === undefined) return `a read's refusal in ${made.member ?? 'no member'}`;
+    if (format !== made.format) return 'another format';
+    if (text !== args[0] || typeof text !== 'string') return 'another text';
+    const start = args[at] ?? 0;
+    const end = args[at + 1] ?? text.length;
+    return from === start && to === end ? undefined : 'another range';
   };
+  const written = (): string | undefined => {
+    if (made.member === 'writeString') return made.args?.[0] as string;
+    const member: unknown = Reflect.get(standard, made.member ?? '');
+    if (typeof member !== 'function') return undefined;
+    try {
+      return Reflect.apply(member, standard, made.args ?? []) as string;
+    } catch {
+      // A value the standard format refuses, as a network of host bits: every value of this
+      // library is held as its text, which is the text its write is handed.
+      const value = made.args?.[0];
+      return made.member === 'write' && typeof value === 'string' ? value : undefined;
+    }
+  };
+  const writeFault = (format: unknown, text?: unknown) => {
+    if (made.member === undefined || !WRITERS.includes(made.member)) {
+      return `a write's refusal in ${made.member ?? 'no member'}`;
+    }
+    if (format !== made.format) return 'another format';
+    if (text === undefined) return undefined;
+    const want = written();
+    return typeof text === 'string' && (want === undefined || text === want)
+      ? undefined
+      : 'another text';
+  };
+  const readRefusal: Record<string, Refusing> = {};
+  for (const [key, answer] of Object.entries(read) as [string, Refusing][]) {
+    readRefusal[key] = (...given: never[]) => {
+      const [text, from, to, format, ...rest] = given as unknown[];
+      const s = text as string;
+      const [t, f, e, m] =
+        wrongly === 'range from 0'
+          ? [s.slice(from as number, to as number), 0, (to as number) - (from as number), format]
+          : wrongly === 'the whole text'
+            ? [s, 0, s.length, format]
+            : wrongly === 'another format'
+              ? [s, from, to, standard]
+              : [s, from, to, format];
+      const fault = readFault(t, f, e, m);
+      return fault !== undefined ? handed(fault) : answer(...([t, f, e, m, ...rest] as never[]));
+    };
+  }
+  const writeRefusal: Record<string, Refusing> = {};
+  for (const [key, answer] of Object.entries(write) as [string, Refusing][]) {
+    writeRefusal[key] = FORMAT_FIRST.includes(key)
+      ? (...given: never[]) => {
+          const [format, ...rest] = given as unknown[];
+          const m = wrongly === 'another format' ? standard : format;
+          const fault = writeFault(m);
+          return fault !== undefined ? handed(fault) : answer(...([m, ...rest] as never[]));
+        }
+      : (...given: never[]) => {
+          const [text, format, ...rest] = given as unknown[];
+          // Another text than any written: the very text, a space after it.
+          const t = wrongly === 'another written text' ? `${String(text)} ` : text;
+          const m = wrongly === 'another format' ? standard : format;
+          const fault = writeFault(m, t);
+          return fault !== undefined ? handed(fault) : answer(...([t, m, ...rest] as never[]));
+        };
+  }
+  const library = build({ readRefusal, writeRefusal } as never);
+  made.format = library;
+  const out: Record<string, unknown> = {};
+  for (const key of Object.keys(library)) {
+    const member: unknown = Reflect.get(library, key);
+    out[key] =
+      typeof member === 'function'
+        ? (...args: unknown[]): unknown => {
+            made.member = key;
+            made.args = args;
+            return Reflect.apply(member, library, args) as unknown;
+          }
+        : member;
+  }
+  return Object.freeze(out);
 }
 
 // ── the library's refusals ──────────────────────────────────────────────────────────────────
@@ -744,7 +873,9 @@ function address(
     listing: ADDRESS_LISTING(names),
     factory: factory.name,
     make: (options, asCaller) =>
-      make({ ...addressOptions(options), ...refusals(asCaller, READ.address, WRITE.address) }),
+      callerMade(asCaller, READ.address, WRITE.address, standard, (given) =>
+        make({ ...addressOptions(options), ...given }),
+      ),
     standard: { name: standardName, format: standard },
     refusesOptions,
     violations: {
@@ -864,7 +995,9 @@ function network(
     listing: NETWORK_LISTING,
     factory: factory.name,
     make: (options, asCaller) =>
-      make({ ...networkOptions(options), ...refusals(asCaller, READ.network, WRITE.network) }),
+      callerMade(asCaller, READ.network, WRITE.network, standard, (given) =>
+        make({ ...networkOptions(options), ...given }),
+      ),
     standard: { name: standardName, format: standard },
     refusesOptions,
     violations: {
@@ -902,14 +1035,14 @@ function network(
 
 function eui(width: 'EUI_48' | 'EUI_64'): FormatAdapter {
   const octets = width === 'EUI_48' ? 6 : 8;
+  const euiStandard = width === 'EUI_48' ? STANDARD_EUI_FORMAT : euiFormat({ width });
   return {
     listing: EUI_LISTING,
     factory: euiFormat.name,
     make: (_options, asCaller) =>
-      euiFormat({
-        ...(width === 'EUI_64' ? { width } : {}),
-        ...refusals(asCaller, READ.eui, WRITE.eui),
-      }),
+      callerMade(asCaller, READ.eui, WRITE.eui, euiStandard, (given) =>
+        euiFormat({ ...(width === 'EUI_64' ? { width } : {}), ...given }),
+      ),
     ...(width === 'EUI_48'
       ? { standard: { name: 'STANDARD_EUI_FORMAT', format: STANDARD_EUI_FORMAT } }
       : {}),
@@ -1045,10 +1178,9 @@ const HOST_NAME: FormatAdapter = {
   },
   factory: hostNameFormat.name,
   make: (options, asCaller) =>
-    hostNameFormat({
-      ...hostNameOptions(options),
-      ...refusals(asCaller, READ.hostName, WRITE.hostName),
-    }),
+    callerMade(asCaller, READ.hostName, WRITE.hostName, STANDARD_HOST_NAME_FORMAT, (given) =>
+      hostNameFormat({ ...hostNameOptions(options), ...given }),
+    ),
   standard: { name: 'STANDARD_HOST_NAME_FORMAT', format: STANDARD_HOST_NAME_FORMAT },
   refusesOptions,
   reads: reads(nameHanded),
@@ -1080,7 +1212,8 @@ const HOST: FormatAdapter = {
     writes: true,
   },
   factory: hostFormat.name,
-  make: (_options, asCaller) => hostFormat(refusals(asCaller, READ.host, WRITE.host)),
+  make: (_options, asCaller) =>
+    callerMade(asCaller, READ.host, WRITE.host, STANDARD_HOST_FORMAT, (given) => hostFormat(given)),
   standard: { name: 'STANDARD_HOST_FORMAT', format: STANDARD_HOST_FORMAT },
   refusesOptions,
   reads: reads(HOST_HANDED),
@@ -1119,10 +1252,12 @@ const HOST_PORT: FormatAdapter = {
   },
   factory: hostPortFormat.name,
   make: (options, asCaller) =>
-    hostPortFormat({
-      ...hostPortOptions(options),
-      ...refusals(asCaller, READ.hostPort, WRITE.hostPort),
-    }),
+    callerMade(asCaller, READ.hostPort, WRITE.hostPort, STANDARD_HOST_PORT_FORMAT, (given) =>
+      hostPortFormat({
+        ...hostPortOptions(options),
+        ...given,
+      }),
+    ),
   standard: { name: 'STANDARD_HOST_PORT_FORMAT', format: STANDARD_HOST_PORT_FORMAT },
   refusesOptions,
   violations: {
@@ -1201,10 +1336,12 @@ const MAILBOX: FormatAdapter = {
   },
   factory: mailboxFormat.name,
   make: (options, asCaller) =>
-    mailboxFormat({
-      ...mailboxOptions(options),
-      ...refusals(asCaller, READ.mailbox, WRITE.mailbox),
-    }),
+    callerMade(asCaller, READ.mailbox, WRITE.mailbox, STANDARD_MAILBOX_FORMAT, (given) =>
+      mailboxFormat({
+        ...mailboxOptions(options),
+        ...given,
+      }),
+    ),
   standard: { name: 'STANDARD_MAILBOX_FORMAT', format: STANDARD_MAILBOX_FORMAT },
   refusesOptions,
   reads: reads((given: string, from: number, to: number, at: number) => ({
@@ -1299,7 +1436,9 @@ function reference(uri: boolean): FormatAdapter {
     listing: REFERENCE_LISTING,
     factory: iriFormat.name,
     make: (options, asCaller) =>
-      iriFormat({ ...referenceOptions(uri, options), ...refusals(asCaller, READ.iri, WRITE.iri) }),
+      callerMade(asCaller, READ.iri, WRITE.iri, standard, (given) =>
+        iriFormat({ ...referenceOptions(uri, options), ...given }),
+      ),
     standard: { name: standardName, format: standard },
     refusesOptions,
     violations: {
@@ -1349,10 +1488,17 @@ const URI_TEMPLATE: FormatAdapter = {
   },
   factory: uriTemplateFormat.name,
   make: (options, asCaller) =>
-    uriTemplateFormat({
-      ...uriTemplateOptions(options),
-      ...refusals(asCaller, READ.uriTemplate, WRITE.uriTemplate),
-    }),
+    callerMade(
+      asCaller,
+      READ.uriTemplate,
+      WRITE.uriTemplate,
+      STANDARD_URI_TEMPLATE_FORMAT,
+      (given) =>
+        uriTemplateFormat({
+          ...uriTemplateOptions(options),
+          ...given,
+        }),
+    ),
   standard: { name: 'STANDARD_URI_TEMPLATE_FORMAT', format: STANDARD_URI_TEMPLATE_FORMAT },
   refusesOptions,
   violations: {
@@ -1680,7 +1826,32 @@ const ASKED: Readonly<Record<string, number>> = {
 export const COUNTS: Counts = { run: 7540, skipped: { octets: 1541 }, asked: ASKED };
 
 /** The adapter of ltr8-internet, whose Punycode is `punycodeFunctions`. */
-export function internetAdapter(punycodeFunctions: object = PUNYCODE_FUNCTIONS): Adapter {
+export function internetAdapter(
+  punycodeFunctions: object = PUNYCODE_FUNCTIONS,
+  wrongly?: Handing,
+): Adapter {
+  const adapter = internetFormats(punycodeFunctions);
+  if (wrongly === undefined) return adapter;
+  const handing = (fa: FormatAdapter): FormatAdapter => ({
+    ...fa,
+    make: (options, asCaller) => {
+      HANDING = wrongly;
+      try {
+        return fa.make(options, asCaller);
+      } finally {
+        HANDING = undefined;
+      }
+    },
+  });
+  return {
+    ...adapter,
+    formats: Object.fromEntries(
+      Object.entries(adapter.formats).map(([name, fa]) => [name, handing(fa)]),
+    ),
+  };
+}
+
+function internetFormats(punycodeFunctions: object): Adapter {
   return {
     hub: 'ltr8-internet',
     formats: {
