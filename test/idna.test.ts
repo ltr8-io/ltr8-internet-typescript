@@ -22,6 +22,8 @@ import {
   parsePunycode,
   punycodeRefusal,
 } from '../src/index.js';
+import * as index from '../src/index.js';
+import { punycodeWriteRefusal } from '../src/punycode.js';
 import { refusalOf } from './support.js';
 import { isBefore, judgesAt, unassignedHere } from '../src/hostUnicode.js';
 
@@ -193,6 +195,31 @@ describe('Punycode (RFC 3492)', () => {
     // The surrogate is found wherever it stands, and the rest of the text is still written.
     expect(encodePunycode(steps.slice(0, 10).join(''))).toBeTypeOf('string');
     expect(encodePunycode(`\uD800${steps.slice(0, 10).join('')}`)).toBeUndefined();
+  });
+
+  it('says why it writes no text, in its order, by a function the package does not export', () => {
+    const steps = Array.from({ length: 100 }, (_, i) => String.fromCodePoint(0x4e00 + 37 * i));
+    const cases: readonly (readonly [string, string | undefined])[] = [
+      ['bücher', undefined],
+      ['\u{1F600}', undefined],
+      ['a'.repeat(255), undefined],
+      ['\uD800', 'CODE_POINT'],
+      ['a\uD800b', 'CODE_POINT'],
+      [`${steps.join('')}\uD800`, 'CODE_POINT'],
+      [`${'a'.repeat(256)}\uD800`, 'TOO_LONG'],
+      ['a'.repeat(257), 'TOO_LONG'],
+      ['a'.repeat(256), 'TOO_LONG'],
+      [steps.join(''), 'TOO_LONG'],
+      ['\u{10ffff}'.repeat(500_000), 'TOO_LONG'],
+    ];
+    for (const [text, reason] of cases) {
+      const refusal = punycodeWriteRefusal(text);
+      expect(refusal?.reason).toBe(reason);
+      expect(encodePunycode(text) === undefined).toBe(reason !== undefined);
+      if (refusal !== undefined) expect(Object.isFrozen(refusal)).toBe(true);
+    }
+    expect(() => punycodeWriteRefusal(1 as never)).toThrow(TypeError);
+    expect('punycodeWriteRefusal' in index).toBe(false);
   });
 
   it('encodes no text of more than 256 characters, however long', () => {

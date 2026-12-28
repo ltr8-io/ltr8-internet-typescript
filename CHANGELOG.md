@@ -84,6 +84,10 @@ gives each removed name its replacement.
   index in the text given, as its `index` is. The `cause` of a network's, a host and port's and a
   mailbox's syntax error counts its index, and its detail's, from its part's start, in a range as in
   a whole text.
+- A `HostSyntaxError`'s `idnaViolation` is frozen wherever the error is made, as its doc said:
+  a host name's and a host's read and write left it open, where a host and port's and a mailbox's
+  domain froze it. A caller that wrote to it now throws in strict code. The error freezes a copy,
+  so that an object a caller gives its constructor is left as it is.
 - The `...ParserError` unions and their guards keep their names.
 - `encodePunycode` answers `undefined` for a text holding a lone surrogate, where 1.0 wrote it:
   U+D800 as `ib9b`, which every read refuses for `CODE_POINT`. It judges a text's count of code
@@ -91,7 +95,8 @@ gives each removed name its replacement.
   hub's order; it gives no reason for any of them. No read of a host name reaches it with one: a
   label holding a surrogate is refused before it is encoded.
 - No answer of a read changes: every text is read or refused as 1.0 read or refused it, for the same
-  reason, index and constraint. The conformance suite is the hub's at `a1d0e1d`.
+  reason, index and constraint. The conformance suite is the hub's at `99f10ce`, of version 3 of
+  its case format.
 
 ## 1.0.1 - 2026-12-17
 

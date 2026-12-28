@@ -613,8 +613,9 @@ export class HostSyntaxError extends SyntaxError {
   readonly detail: string;
 
   /**
-   * The IDNA2008 rule broken, its index in the label judged -- the U-label, where the text wrote
-   * an A-label -- for `CHARACTER_NOT_PERMITTED` and `BIDI_RULE`; absent for every other reason.
+   * The IDNA2008 rule broken, frozen, its index in the label judged -- the U-label, where the text
+   * wrote an A-label -- for `CHARACTER_NOT_PERMITTED` and `BIDI_RULE`; absent for every other
+   * reason.
    */
   declare readonly idnaViolation?: IdnaViolation;
 
@@ -632,7 +633,7 @@ export class HostSyntaxError extends SyntaxError {
     }
     this.detail = detail;
     if (idnaViolation !== undefined) {
-      this.idnaViolation = idnaViolation;
+      this.idnaViolation = Object.freeze({ ...idnaViolation });
     }
   }
 }

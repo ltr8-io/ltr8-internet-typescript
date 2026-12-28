@@ -5,6 +5,8 @@ import {
   type IdnaRule,
   STANDARD_HOST_FORMAT,
   STANDARD_HOST_NAME_FORMAT,
+  STANDARD_HOST_PORT_FORMAT,
+  STANDARD_MAILBOX_FORMAT,
   hostKind,
   hostNameAscii,
   isIdnHostName,
@@ -339,6 +341,43 @@ describe('a host refusal', () => {
       index: 0,
       message: 'the character at index 0 is DISALLOWED, never permitted in a U-label (RFC 5892)',
     });
+  });
+
+  it('the IDNA violation is frozen wherever the error is made', () => {
+    // The host's own error, or the one a host and port's and a mailbox's error holds as its cause.
+    const held = (make: () => unknown): HostSyntaxError => {
+      try {
+        make();
+      } catch (error) {
+        const cause: unknown = error instanceof Error ? error.cause : undefined;
+        if (error instanceof HostSyntaxError) return error;
+        if (cause instanceof HostSyntaxError) return cause;
+        throw error;
+      }
+      throw new Error('nothing was thrown');
+    };
+    const bidi = `${ARABIC}.a${ARABIC}`;
+    const ways: readonly (readonly [string, () => unknown])[] = [
+      ['a host name read', () => STANDARD_HOST_NAME_FORMAT.read('x.xn--wca')],
+      ['a host name read of a range', () => STANDARD_HOST_NAME_FORMAT.read('(x.xn--wca)', 1, 10)],
+      ['a host name write', () => STANDARD_HOST_NAME_FORMAT.writeString('x.xn--wca')],
+      ['a host name read for the Bidi rule', () => STANDARD_HOST_NAME_FORMAT.read(bidi)],
+      ['a host read', () => STANDARD_HOST_FORMAT.read('x.xn--wca')],
+      ['a host write', () => STANDARD_HOST_FORMAT.writeString('x.xn--wca')],
+      ['a host and port read', () => STANDARD_HOST_PORT_FORMAT.read('x.xn--wca:80')],
+      ['a mailbox domain read', () => STANDARD_MAILBOX_FORMAT.read('a@x.xn--wca')],
+    ];
+    for (const [way, make] of ways) {
+      const violation = held(make).idnaViolation;
+      expect(violation, way).toBeDefined();
+      expect(Object.isFrozen(violation), way).toBe(true);
+    }
+    // A caller's own error freezes a copy, and leaves the object it is given as it was.
+    const given = { rule: 'DISALLOWED_CHARACTER' as const, index: 0, message: "a caller's words" };
+    const made = new HostSyntaxError('a host name', 'CHARACTER_NOT_PERMITTED', 0, 'words', given);
+    expect(made.idnaViolation).toEqual(given);
+    expect(Object.isFrozen(made.idnaViolation)).toBe(true);
+    expect(Object.isFrozen(given)).toBe(false);
   });
 
   it('an index counts UTF-16 units', () => {
