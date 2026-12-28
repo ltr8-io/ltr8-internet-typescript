@@ -336,6 +336,21 @@ describe.skipIf(HUB === undefined)('the reader of ltr8-internet, given a wrong a
     expect(planted(host, 'isWritableIpv4', answering(false))).not.toEqual([]);
   });
 
+  // Every value of these formats is written, so each check answers true of every case, and only
+  // a check answering false can show it asked.
+  it('fails each check of a format whose every value is written, answering false', () => {
+    for (const format of ['eui48', 'eui64']) {
+      const c = first((o) => o.format === format && accepted(o));
+      expect(planted(c, 'isWritable', answering(false)), format).not.toEqual([]);
+      expect(planted(c, 'isWritableParts', answering(false)), format).not.toEqual([]);
+    }
+    const kind = (k: string) => (o: HubCase) =>
+      o.format === 'host' && accepted(o) && JSON.stringify(o.accepted).includes(`"${k}"`);
+    expect(planted(first(kind('name')), 'isWritable', answering(false))).not.toEqual([]);
+    expect(planted(first(kind('ipv4')), 'isWritableIpv4', answering(false))).not.toEqual([]);
+    expect(planted(first(kind('ipv6')), 'isWritableIpv6', answering(false))).not.toEqual([]);
+  });
+
   it('fails a write of a value refused for another constraint, or written', () => {
     const c = first(
       (o) => o.format === 'ipv4' && o.value !== undefined && o.refused?.constraint === 'within',
