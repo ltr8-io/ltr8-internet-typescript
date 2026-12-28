@@ -51,7 +51,10 @@ gives each removed name its replacement.
   `ipv6AddressFromBytes` and an EUI's write and check: a subclass's `length`, iterator,
   `subarray` or species is not called, a `Uint8Array` of another realm is taken, and a view over a
   detached buffer or out of its buffer's bounds holds no octets. A proxy of a `Uint8Array`, revoked
-  or not, is no `Uint8Array`, and a `TypeError`.
+  or not, is no `Uint8Array`, and a `TypeError`. A typed array of another type, or a `DataView`,
+  given `Uint8Array.prototype` is no `Uint8Array`, and a `TypeError`, where 1.0 read its elements as
+  octets: `ipv4AddressFromBytes` of a `Float64Array(4)` of 1.5 given that prototype answered
+  `'1.5.1.5.1.5.1.5'`.
 - An expansion reads a list's `length` once and each member once by index, and a `Map` by the
   runtime's own `forEach`: 1.0 checked a list through its iterator and spelled it by index.
 - `IriConstraintError`, `MailboxConstraintError` and `UriTemplateConstraintError` of a length

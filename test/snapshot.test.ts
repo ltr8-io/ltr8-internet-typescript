@@ -5,8 +5,10 @@ import { runInNewContext } from 'node:vm';
 import { describe, expect, it } from 'vitest';
 import {
   ipv4AddressFromBytes,
+  ipv6AddressFromBytes,
   euiFormat,
   expandUriTemplate,
+  InternetTextError,
   IRI_READ_REFUSAL,
   iriFormat,
   ipv4AddressFormat,
@@ -306,6 +308,109 @@ describe('a check and a write of octets', () => {
     expect(format.isWritable(foreign)).toBe(true);
     expect(format.write(foreign)).toBe('AA-BB-CC-DD-EE-FF');
     expect(ipv4AddressFromBytes(foreign.subarray(0, 4))).toBe('170.187.204.221');
+  });
+
+  /** Each entry that takes octets, given `value`: its answer, or the class of what it threw. */
+  function entries(value: unknown): unknown[] {
+    const octets = value as Uint8Array;
+    const answer = (f: () => unknown): unknown => {
+      try {
+        return f();
+      } catch (error) {
+        return (error as Error).constructor;
+      }
+    };
+    const eui64 = euiFormat({ width: 'EUI_64' });
+    return [
+      format.isWritable(octets),
+      eui64.isWritable(octets),
+      answer(() => format.write(octets)),
+      answer(() => eui64.write(octets)),
+      answer(() => ipv4AddressFromBytes(octets)),
+      answer(() => ipv6AddressFromBytes(octets)),
+    ];
+  }
+
+  it('take no other typed array and no DataView given the prototype of a Uint8Array', () => {
+    // Rule 11: `instanceof` and `ArrayBuffer.isView` take each of these; the brand takes none.
+    const forged = [
+      new DataView(new ArrayBuffer(16)),
+      new Float64Array(6).fill(1.5),
+      new Float64Array(4).fill(1.5),
+      new Uint8ClampedArray(16).fill(200),
+      new Uint16Array(8).fill(0x101),
+    ].map((view) => Object.setPrototypeOf(view, Uint8Array.prototype) as Uint8Array);
+    for (const value of forged) {
+      expect(value instanceof Uint8Array && ArrayBuffer.isView(value)).toBe(true);
+      expect(entries(value)).toEqual([false, false, TypeError, TypeError, TypeError, TypeError]);
+    }
+  });
+
+  it("read a subclass through the host's getters, whose buffer, byteOffset and length lie", () => {
+    class Lying extends Uint8Array {
+      override get length(): number {
+        return 16;
+      }
+      override get byteOffset(): number {
+        return 3;
+      }
+      override get buffer(): ArrayBuffer {
+        return new ArrayBuffer(32);
+      }
+    }
+    const storage = Uint8Array.of(9, 9, 192, 0, 2, 1, 0xee, 0xff, 9, 9).buffer;
+    expect(entries(new Lying(storage, 2, 4))).toEqual([
+      false,
+      false,
+      InternetTextError,
+      InternetTextError,
+      '192.0.2.1',
+      RangeError,
+    ]);
+    expect(entries(new Lying(storage, 2, 6))).toEqual([
+      true,
+      false,
+      'C0-00-02-01-EE-FF',
+      InternetTextError,
+      RangeError,
+      RangeError,
+    ]);
+  });
+
+  it('take a Buffer, pooled at an offset or not, as octets', () => {
+    const pooled = Buffer.from([0xaa, 0xbb, 0xcc, 0xdd, 0xee, 0xff]);
+    const own = Buffer.alloc(6, 0xab);
+    expect(pooled.byteOffset >= 0 && own.byteOffset === 0).toBe(true);
+    expect(entries(pooled)).toEqual([
+      true,
+      false,
+      'AA-BB-CC-DD-EE-FF',
+      InternetTextError,
+      RangeError,
+      RangeError,
+    ]);
+    expect(entries(own)[2]).toBe('AB-AB-AB-AB-AB-AB');
+    expect(entries(pooled.subarray(1, 5))[4]).toBe('187.204.221.238');
+    expect(entries(Buffer.alloc(16, 0))[5]).toBe('::');
+  });
+
+  it('take a Uint8Array of another realm at every entry', () => {
+    const foreign = (text: string): unknown => runInNewContext(text);
+    expect(entries(foreign('Uint8Array.of(0xaa, 0xbb, 0xcc, 0xdd, 0xee, 0xff)'))).toEqual([
+      true,
+      false,
+      'AA-BB-CC-DD-EE-FF',
+      InternetTextError,
+      RangeError,
+      RangeError,
+    ]);
+    expect(entries(foreign('Uint8Array.of(192, 0, 2, 1)'))[4]).toBe('192.0.2.1');
+    expect(entries(foreign('new Uint8Array(16)'))[5]).toBe('::');
+    expect(entries(foreign('new Uint8Array(8)'))[1]).toBe(true);
+    // Another realm's forged view is no Uint8Array there either.
+    expect(
+      entries(foreign('Object.setPrototypeOf(new Float64Array(6), Uint8Array.prototype)')),
+    ).toEqual([false, false, TypeError, TypeError, TypeError, TypeError]);
   });
 
   it('take a revoked proxy as no octets: a check answers false, and a write throws TypeError', () => {

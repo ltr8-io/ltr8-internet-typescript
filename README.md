@@ -338,14 +338,19 @@ with a `reason`: `EUI_WIDTH` for octets or a number of another width than the fo
 `PREFIX_LENGTH` for a network's prefix length outside its family's, and `PORT` for a port outside 0
 to 65535. A value of the wrong type, `null` among them, is a `TypeError` from a write, and a check,
 `isWritable` and the rest, answers `false` of it. A check never throws for the value it is given,
-but what the caller's own code throws: a getter of the value, or a revoked proxy. A check and a
-write read each field of the value once, an array by index, and judge and spell what they read.
+but what the caller's own code throws: a getter of the value, or a revoked proxy of a template (of
+octets, a revoked proxy is no `Uint8Array`, below). A check and a write read each field of the
+value once, an array by index, and judge and spell what they read.
 
-Octets are read through the runtime's own typed-array accessors, and by index, and nothing of the
-caller's is called: no getter, iterator, `subarray` or `Symbol.species` of a subclass. A view over
-a detached buffer, or out of its resizable buffer's bounds, holds no octets. A proxy of a
-`Uint8Array`, revoked or not, is no `Uint8Array`: a check answers `false` of it, as of an array,
-and a write throws `TypeError`. An expansion reads a list's `length` once and each member once by
+Octets are a `Uint8Array` by the runtime's own brand, the `%TypedArray%.prototype` getter of
+`Symbol.toStringTag`, and by nothing else: a `Buffer`, a subclass and a `Uint8Array` of another
+realm are octets, and a typed array of another type, or a `DataView`, given `Uint8Array.prototype`
+is none. Octets are read through the runtime's own typed-array accessors, and by index, and
+nothing of the caller's is called: no getter, iterator, `subarray` or `Symbol.species` of a
+subclass, whose `buffer`, `byteOffset` and `length` change nothing. A view over a detached buffer,
+or out of its resizable buffer's bounds, holds no octets. A proxy of a `Uint8Array`, revoked or
+not, is no `Uint8Array`: a check answers `false` of it, as of an array, and a write throws
+`TypeError`. An expansion reads a list's `length` once and each member once by
 index, and walks a `Map` by the runtime's own `forEach`, never by the caller's iterator.
 
 Each family's kinds are one union, with a guard that stands for catching them all:
