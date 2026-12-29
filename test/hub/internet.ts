@@ -1941,7 +1941,7 @@ const ASKED: Readonly<Record<string, number>> = {
 
 /** What the suite comes to at the pinned commit. It changes with the pin. */
 /** The commit of the hub the figures are of. */
-export const PIN = '99f10ce3ac7bdf94b97640c8f8b66fa9241b2658';
+export const PIN = '407e72020971da346507568b4f34376557ec0f4c';
 
 /**
  * The own fields of the library's refusals beside `message` and `stack`, each with what it holds.
