@@ -95,7 +95,7 @@ gives each removed name its replacement.
   hub's order; it gives no reason for any of them. No read of a host name reaches it with one: a
   label holding a surrogate is refused before it is encoded.
 - No answer of a read changes: every text is read or refused as 1.0 read or refused it, for the same
-  reason, index and constraint. The conformance suite is the hub's at `99f10ce`, of version 3 of
+  reason, index and constraint. The conformance suite is the hub's at `407e720`, of version 3 of
   its case format.
 
 ## 1.0.1 - 2026-12-17
