@@ -321,6 +321,9 @@ Each is easy to break silently; the test that holds it is named.
 - **A host's syntax error holds its IDNA violation frozen**, however the error is made: by a host
   name's or a host's read or write, or as the cause of a host and port's or a mailbox's
   (`host.test.ts`).
+- **A host and port's syntax refusal is handed the host's reason**, of a read and of a write: the
+  reason of its library error's `cause` under the format's options for `HOST` and `HOST_TOO_LONG`,
+  and `undefined` for every other reason (`host-reason.test.ts`).
 - **A refusal holds nothing of the input**, by the owner's ruling (ltr8-io/ltr8-internet#49), so
   that it is safe to log: its message, every field, a `detail` and an IDNA violation's `message`
   among them, and every cause hold no character of the text, quoted, named `U+XXXX` or otherwise,

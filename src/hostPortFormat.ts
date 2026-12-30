@@ -13,6 +13,7 @@ import {
   InternetTextError,
   type HostPortConstraint,
   type HostPortSyntaxReason,
+  type HostSyntaxReason,
   type InternetTextReason,
 } from './errors.js';
 import {
@@ -75,7 +76,10 @@ export interface HostPortReadRefusal {
   /**
    * The error for `[from, to)` of `text`, which is no host and port, or one `refuseIdn` or
    * `refuseNoPort` refuses, for `reason` at `index`, an index into `text`; `undefined` where the
-   * reason names no place (`HOST_TOO_LONG`).
+   * reason names no place (`HOST_TOO_LONG`). `hostReason` is the reason of the host's own refusal,
+   * under the format's options, `refuseIdn` among them, for `HOST` and `HOST_TOO_LONG`, the reasons
+   * the library's own refusal carries the host's refusal for as its cause; `undefined` for every
+   * other reason. `HOST`'s `index` is the place of the host's fault in `text`.
    */
   syntax(
     text: string,
@@ -84,6 +88,7 @@ export interface HostPortReadRefusal {
     format: HostPortFormat,
     reason: HostPortSyntaxReason,
     index: number | undefined,
+    hostReason: HostSyntaxReason | undefined,
   ): Error;
   /** The error for a host and port whose `port` breaks `constraint`, the option `bound`. */
   bound(
@@ -108,13 +113,15 @@ export interface HostPortWriteRefusal {
    * The error for `text` that the read refuses for `reason` at `index`, an index into `text`: of
    * a value's write, or of its parts', the canonical text, so that `refuseIdn` refuses a host name
    * with an internationalized label at that label's U-label, and `refuseNoPort` a value with no
-   * port at the text's length.
+   * port at the text's length. `hostReason` is the host's own reason, as the read's refusal is
+   * handed it: for `HOST` and `HOST_TOO_LONG`, and `undefined` for every other reason.
    */
   syntax(
     text: string,
     format: HostPortFormat,
     reason: HostPortSyntaxReason,
     index: number | undefined,
+    hostReason: HostSyntaxReason | undefined,
   ): Error;
   bound(
     text: string,
@@ -128,8 +135,10 @@ export interface HostPortWriteRefusal {
 }
 
 /**
- * The error of a syntax refusal of `range`, read again under the format's options, the host's own
- * refusal its cause where there is one.
+ * The error of a syntax refusal of `range`, the host's own refusal its cause where there is one:
+ * for `HOST` and `HOST_TOO_LONG`, whose cause is read again under the format's options, since the
+ * cause holds the host's index, detail and IDNA violation, which its reason alone does not. Every
+ * other reason has no cause, and is not read again.
  */
 function hostPortSyntaxError(
   range: string,
@@ -137,6 +146,9 @@ function hostPortSyntaxError(
   reason: HostPortSyntaxReason,
   index: number | undefined,
 ): HostPortSyntaxError {
+  if (reason !== 'HOST' && reason !== 'HOST_TOO_LONG') {
+    return new HostPortSyntaxError(reason, index, undefined);
+  }
   const { refuseIdn, refuseNoPort } = format.options;
   const read = judgeHostPort(range, refuseIdn, refuseNoPort);
   const cause =
@@ -444,8 +456,16 @@ export function hostPortFormat(options: HostPortFormatOptions = {}): HostPortFor
     if (isFault(read)) {
       if (mode === 'quiet') return REFUSED;
       throw mode === 'read'
-        ? readRefusal.syntax(text, from, to, format, read.reason, moved(read.index, from))
-        : writeRefusal.syntax(text, format, read.reason, read.index);
+        ? readRefusal.syntax(
+            text,
+            from,
+            to,
+            format,
+            read.reason,
+            moved(read.index, from),
+            read.host?.reason,
+          )
+        : writeRefusal.syntax(text, format, read.reason, read.index, read.host?.reason);
     }
     const why = broken(read);
     if (why === undefined) return read;

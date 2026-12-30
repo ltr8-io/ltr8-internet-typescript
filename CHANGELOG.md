@@ -69,6 +69,16 @@ gives each removed name its replacement.
   range, the format and why; a write's the text it would have written and the format. A length is
   handed its constraint, the count and the bound; a network's prefix length out of bounds, and a
   port, to `bound`; a network with host bits to `hostBits`, with its prefix length.
+- A host and port's `syntax` refusal, of a read and of a write, is handed the host's reason last,
+  a `HostSyntaxReason` or `undefined` (ltr8-io/ltr8-io-standards#114): the reason of the host's own
+  refusal under the format's options, `refuseIdn` among them, for `HOST` and `HOST_TOO_LONG`, and
+  `undefined` for every other reason. A caller's refusal words why the host was refused from it,
+  without reading the text again. A refusal written with one parameter fewer keeps working, and is
+  handed the argument, which it may leave unread. A call of `HOST_PORT_READ_REFUSAL.syntax` or
+  `HOST_PORT_WRITE_REFUSAL.syntax`, as a refusal that delegates to the library's own makes, passes
+  the argument, `undefined` where there is none: one that passes the old six, or four, no longer
+  type-checks. The library's own refusal throws what it threw, and reads the text again only for
+  `HOST` and `HOST_TOO_LONG`, to make the cause.
 - `InternetTextError`, a `RangeError`, new: a value a write is given that no text of the form
   spells, with a `reason` of `InternetTextReason`: `EUI_WIDTH`, `PREFIX_LENGTH` or `PORT`. Octets of
   the wrong width given to an EUI's write are refused so, where 1.0's `eui48Text` and `eui64Text`
