@@ -118,14 +118,15 @@ export const REMOVED_OPTIONS = {
 export type RemovedOption = keyof typeof REMOVED_OPTIONS;
 
 /**
- * A copy of `options`, where it is an object, of the options `names` alone, each read once: what
- * a format is made from and states, so that a getter or an iterator of the caller's runs at most
- * once and cannot hand the format what its checks did not judge. A list, `within`, `excluding`
- * or `schemes`, is read by index over one read of its `length`, a hole being `undefined`; any
- * other value is kept as given, for the format to judge. `Object` answers its argument only where
- * it is an object. An option of `removed` that is given, as anything but `undefined`, is a
- * `TypeError` naming its replacement, judged before any other option is read, so that a caller who narrowed a read by it is told and not
- * widened; the old option is never honoured. Any other option the format does not take is left.
+ * A copy of `options`, where it is an object, of the options `names` alone, each read once: what a
+ * format is made from and states, so that a getter or an iterator of the caller's runs at most once
+ * and cannot hand the format what its checks did not judge. A list, `within`, `excluding` or
+ * `schemes`, is read by index over one read of its `length`, a hole being `undefined`; any other
+ * value is kept as given, for the format to judge. `Object` answers its argument only where it is
+ * an object. An option of `removed` that is given, as anything but `undefined`, is a `TypeError`
+ * naming its replacement, judged before any other option is read, so that a caller who narrowed a
+ * read by it is told and not widened; the old option is never honoured. Any other option the format
+ * does not take is left.
  */
 export function optionsOf<O extends object>(
   options: O,
