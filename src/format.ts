@@ -124,7 +124,7 @@ export type RemovedOption = keyof typeof REMOVED_OPTIONS;
  * or `schemes`, is read by index over one read of its `length`, a hole being `undefined`; any
  * other value is kept as given, for the format to judge. `Object` answers its argument only where
  * it is an object. An option of `removed` that is given, as anything but `undefined`, is a
- * `TypeError` naming its replacement, so that a caller who narrowed a read by it is told and not
+ * `TypeError` naming its replacement, judged before any other option is read, so that a caller who narrowed a read by it is told and not
  * widened; the old option is never honoured. Any other option the format does not take is left.
  */
 export function optionsOf<O extends object>(
@@ -138,9 +138,7 @@ export function optionsOf<O extends object>(
   for (const old of removed) {
     if ((options as Readonly<Record<string, unknown>>)[old] !== undefined) {
       const replacement = REMOVED_OPTIONS[old];
-      throw new TypeError(
-        `${old} is no longer an option: ${replacement}: true refuses what ${old}: false refused`,
-      );
+      throw new TypeError(`${old} is removed: ${replacement} takes its place`);
     }
   }
   const copy: Record<string, unknown> = {};

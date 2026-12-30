@@ -244,8 +244,8 @@ Each parser, and each parse function of a form a format reads, is gone:
 network with its host bits, which no format reads.
 
 A factory, or `hostPortOptionViolations` or `iriOptionViolations`, given one of the four options
-gone, of any value but `undefined`, throws a `TypeError` whose message names the option that took
-its place, so that a caller who narrowed a read by one is told and not widened. The old option is
+gone, of any value but `undefined`, throws a `TypeError`, `allowIdn is removed: refuseIdn takes its
+place` and the like, before any other option is read, so that a caller who narrowed a read by one is told and not widened. The old option is
 never honoured. A format that never took it, such as `allowIdn` to `iriFormat`, leaves it, as it
 leaves every other option it does not take.
 

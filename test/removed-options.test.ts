@@ -38,7 +38,7 @@ describe('an option of 1.0 that is gone is refused, and never honoured', () => {
         }
         expect(thrown).toBeInstanceOf(TypeError);
         expect((thrown as TypeError).message).toBe(
-          `${old} is no longer an option: ${replacement}: true refuses what ${old}: false refused`,
+          `${old} is removed: ${replacement} takes its place`,
         );
       });
     }
@@ -47,7 +47,7 @@ describe('an option of 1.0 that is gone is refused, and never honoured', () => {
     });
     it(`${name} refuses ${old} beside the new option, and the grammar too`, () => {
       expect(() => take({ [replacement]: true, [old]: false })).toThrow(TypeError);
-      expect(() => take({ [replacement]: 'x', [old]: false })).toThrow(`${old} is no longer`);
+      expect(() => take({ [replacement]: 'x', [old]: false })).toThrow(`${old} is removed`);
     });
     it(`${name} refuses ${old} inherited, as it reads every option`, () => {
       expect(() => take(Object.create({ [old]: false }) as object)).toThrow(TypeError);
@@ -63,9 +63,30 @@ describe('an option of 1.0 that is gone is refused, and never honoured', () => {
       },
     };
     expect(() => hostNameFormat(options as object)).toThrow(
-      'allowIdn is no longer an option: refuseIdn: true refuses what allowIdn: false refused',
+      'allowIdn is removed: refuseIdn takes its place',
     );
     expect(reads).toBe(1);
+  });
+
+  it('judges the old option before any other option is read', () => {
+    for (const [take, old, other] of [
+      [hostNameFormat, 'allowIdn', 'refuseIdn'],
+      [hostPortFormat, 'allowNoPort', 'minPort'],
+      [hostPortOptionViolations, 'allowIdn', 'maxPort'],
+      [iriFormat, 'allowFragment', 'grammar'],
+      [iriOptionViolations, 'allowRelative', 'schemes'],
+    ] as const) {
+      let reads = 0;
+      const options = {
+        [old]: false,
+        get [other](): unknown {
+          reads++;
+          return undefined;
+        },
+      };
+      expect(() => (take as Taking)(options)).toThrow(TypeError);
+      expect(reads).toBe(0);
+    }
   });
 
   it('leaves an old option to a format that never took it, as any key it does not take', () => {
