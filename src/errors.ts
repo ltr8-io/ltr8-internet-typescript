@@ -5,7 +5,7 @@
  *   carries a `reason` and an `index` that are the same in every port of this library.
  * - a `...ConstraintError`, a `RangeError`, for a text or a value of the form that a format's
  *   options refuse, which an option moves. It carries the `constraint`: the option's name in upper
- *   snake case (`ALLOW_IDN` for `allowIdn`), or the rule's where the format holds every value to
+ *   snake case (`MAX_LENGTH` for `maxLength`), or the rule's where the format holds every value to
  *   one no option sets; and, for a length, the `bound` the text was held to and the text's
  *   length, its `count`, in code points, the two figures a caller's own refusal is handed.
  * - an {@link InternetTextError}, a `RangeError`, for a value a write is given that no text of the
@@ -489,8 +489,10 @@ export function isPunycodeParserError(error: unknown): error is PunycodeParserEr
  * whole text (`EMPTY`, `PERCENT_ENCODED`, `TRAILING_DOT`); then each label from the left, wholly
  * before the next; then the name (`LAST_LABEL_DIGIT`, `BIDI_RULE`, `NAME_TOO_LONG`). A label is
  * `EMPTY_LABEL`, or `LABEL_TOO_LONG` where its size alone says so, more than 63 characters or more
- * than 59 with one beyond ASCII, so that no longer label is judged further; or else judged by its
- * form, then `LABEL_TOO_LONG` by the size of its A-label. An ASCII label beginning
+ * than 59 with one beyond ASCII, so that no longer label is judged further; then, under
+ * `refuseIdn`, `INTERNATIONALIZED_LABEL` where it is internationalized, before any of IDNA's rules;
+ * or else judged by its form, then `LABEL_TOO_LONG` by the size of its A-label. An ASCII label
+ * beginning
  * `xn--` (any case) is an A-label: `NOT_AN_A_LABEL` where it does not decode to a label beyond
  * ASCII, its U-label's checks, then `NOT_AN_A_LABEL` where the U-label does not encode back to
  * it. Another ASCII label is an LDH label: `LABEL_CHARACTER`, `LABEL_HYPHEN`, `RESERVED_HYPHENS`.
@@ -507,7 +509,11 @@ export function isPunycodeParserError(error: unknown): error is PunycodeParserEr
  * - `TRAILING_DOT`: the text ends with a `.`, and a host name is written without the root's; the
  *   index is the dot.
  * - `EMPTY_LABEL`: a label is empty: the text begins with a dot or holds two together; the index
- *   is the dot ending it.
+ *   is the dot ending it. It is judged in the label's place, so a fault of a label before it is
+ *   reported first.
+ * - `INTERNATIONALIZED_LABEL`: under a host name format's `refuseIdn`, a label begins `xn--` in any
+ *   case, or holds a character beyond ASCII, a surrogate standing alone among them; the index is
+ *   the label's first character. A host format never gives it.
  * - `NOT_AN_A_LABEL`: a label beginning `xn--` is not the A-label of a U-label; the index is the
  *   label's first character.
  * - `LABEL_CHARACTER`: an LDH label holds a character other than an ASCII letter, digit or hyphen
@@ -550,6 +556,7 @@ export type HostSyntaxReason =
   | 'PERCENT_ENCODED'
   | 'TRAILING_DOT'
   | 'EMPTY_LABEL'
+  | 'INTERNATIONALIZED_LABEL'
   | 'NOT_AN_A_LABEL'
   | 'LABEL_CHARACTER'
   | 'LABEL_HYPHEN'
@@ -639,38 +646,15 @@ export class HostSyntaxError extends SyntaxError {
 }
 
 /**
- * The option that refused a host name:
- *
- * - `ALLOW_IDN`: the name holds an internationalized label, and `allowIdn` is false.
- *
- * A minor version may add a constraint;
- * a caller that matches every constraint keeps a default case.
+ * Every refusal of a host name or a host read: a {@link HostSyntaxError}, since no option of either
+ * refuses a name it reads. A minor version may add a kind; a caller that matches every kind keeps a
+ * default case.
  */
-export type HostNameConstraint = 'ALLOW_IDN';
-
-/** Thrown by a host name format when the text is a host name an option refuses. */
-export class HostNameConstraintError extends RangeError {
-  override readonly name = 'HostNameConstraintError';
-
-  /** The option that refused the name. */
-  readonly constraint: HostNameConstraint;
-
-  constructor(constraint: HostNameConstraint) {
-    super('the host name is internationalized, and only ASCII labels are admitted');
-    this.constraint = constraint;
-  }
-}
-
-/**
- * Every refusal of a host name or a host read: a {@link HostSyntaxError} or a
- * {@link HostNameConstraintError}. A minor version may add a kind; a caller that matches every kind
- * keeps a default case.
- */
-export type HostParserError = HostSyntaxError | HostNameConstraintError;
+export type HostParserError = HostSyntaxError;
 
 /** Whether `error` is a refusal of a host name or a host read, of any kind. */
 export function isHostParserError(error: unknown): error is HostParserError {
-  return error instanceof HostSyntaxError || error instanceof HostNameConstraintError;
+  return error instanceof HostSyntaxError;
 }
 
 /** Which RFC's grammar a reference is read under: RFC 3986's, or RFC 3987's. */
@@ -681,10 +665,11 @@ export type IriGrammar = 'URI' | 'IRI';
  * reports.
  *
  * **The order a reference is judged in**, which decides the reason where text breaks two rules:
- * under the URI grammar, `NON_ASCII` before anything else; then the components from the left,
- * each wholly before the next -- the authority (userinfo, host, port), the path, the query, the
- * fragment. The delimiters are found first and each component's characters judged over its span,
- * so a refusal in one component is reported whatever follows it.
+ * under the URI grammar, `NON_ASCII` before anything else; then, once the delimiters are found,
+ * `MISSING_SCHEME` under `refuseRelative`; then the components from the left, each wholly before
+ * the next -- the authority (userinfo, host, port), the path, the query, then `FRAGMENT` under
+ * `refuseFragment`, then the fragment. Each component's characters are judged over its span, so a
+ * refusal in one component is reported whatever follows it.
  *
  * - `NON_ASCII`: under the URI grammar, a character beyond US-ASCII, which RFC 3986 section 2
  *   admits nowhere; the index is the first such character.
@@ -709,6 +694,10 @@ export type IriGrammar = 'URI' | 'IRI';
  * - `COLON_IN_FIRST_SEGMENT`: a reference with neither scheme nor authority whose first path
  *   segment holds a `:`, which RFC 3986 section 4.2 refuses so that it cannot read as a scheme;
  *   the index is the `:`.
+ * - `MISSING_SCHEME`: under a format's `refuseRelative`, a reference with no scheme, a relative
+ *   one; the index is 0, the start, since the fault is an absence.
+ * - `FRAGMENT`: under a format's `refuseFragment`, a reference with a fragment, an empty one among
+ *   them; the index is the first `#`.
  *
  * A minor version may add a reason; a caller that matches every reason keeps a default case.
  */
@@ -723,7 +712,9 @@ export type IriSyntaxReason =
   | 'IPV6_ADDRESS'
   | 'IP_FUTURE'
   | 'PORT'
-  | 'COLON_IN_FIRST_SEGMENT';
+  | 'COLON_IN_FIRST_SEGMENT'
+  | 'MISSING_SCHEME'
+  | 'FRAGMENT';
 
 /**
  * Thrown when text is not a URI reference (RFC 3986) or an IRI reference (RFC 3987) under the
@@ -759,19 +750,16 @@ export class IriSyntaxError extends SyntaxError {
 
 /**
  * The option that refused a text as a reference, or the reference it is, in the order a format
- * judges them: the two lengths before the text is read, and the rest of the reference it is.
+ * judges them: the two lengths before the text is read, and the scheme of the reference it is.
  *
  * - `MIN_LENGTH`: the text is shorter than `minLength`, whatever it holds.
  * - `MAX_LENGTH`: the text is longer than `maxLength`, whatever it holds.
- * - `ALLOW_RELATIVE`: the reference is relative, and `allowRelative` is false.
  * - `SCHEMES`: the reference has no scheme, or one outside `schemes`, where that list is given.
- * - `ALLOW_FRAGMENT`: the reference has a fragment, an empty one included, and `allowFragment`
- *   is false.
  *
  * A minor version may add a constraint;
  * a caller that matches every constraint keeps a default case.
  */
-export type IriConstraint = LengthConstraint | 'ALLOW_RELATIVE' | 'SCHEMES' | 'ALLOW_FRAGMENT';
+export type IriConstraint = LengthConstraint | 'SCHEMES';
 
 /**
  * Thrown when an option refuses a text's length, by default a length above 8,192, or the reference
@@ -822,14 +810,10 @@ function iriConstraintText(constraint: IriConstraint, about: boolean | number | 
     case 'MIN_LENGTH':
     case 'MAX_LENGTH':
       return `the text ${brokenLengthText(constraint, typeof about === 'number' ? about : undefined)}`;
-    case 'ALLOW_RELATIVE':
-      return 'the reference is relative, and a scheme is required';
     case 'SCHEMES':
       return about === true
         ? 'the reference has no scheme, and one of a list is required'
         : 'the reference has a scheme outside the list admitted';
-    case 'ALLOW_FRAGMENT':
-      return 'the reference has a fragment, which is refused';
   }
 }
 
@@ -1000,8 +984,8 @@ export function isMailboxParserError(error: unknown): error is MailboxParserErro
 
 /**
  * What was wrong with a text refused as a host and port, judged in this order: the delimiters,
- * the host, the port's characters, the port's value. A text beginning `[` has its host to the
- * first `]`; any other has it to the first `:`.
+ * the host, under `refuseNoPort` the port's absence, the port's characters, the port's value. A
+ * text beginning `[` has its host to the first `]`; any other has it to the first `:`.
  *
  * - `UNCLOSED_IP_LITERAL`: the text begins `[` and holds no `]`; the index is the `[`.
  * - `AFTER_IP_LITERAL`: a character other than `:` follows the first `]`; the index is that
@@ -1009,11 +993,14 @@ export function isMailboxParserError(error: unknown): error is MailboxParserErro
  * - `UNBRACKETED_IPV6`: the text does not begin `[` and holds a second `:`, as an IPv6 address
  *   does: one is written in brackets before a port (RFC 3986 section 3.2.2), where the colons
  *   would otherwise be ambiguous. The index is the second `:`.
- * - `HOST`: the host is not one as a host format reads a host, an empty one included. The index is
- *   where that refuses it, counted from the text's start, and the `cause` is its
- *   `HostSyntaxError`.
+ * - `HOST`: the host is not one as a host format reads a host, an empty one included, or, under
+ *   `refuseIdn`, a host name with an internationalized label. The index is where that refuses it,
+ *   counted from the text's start, and the `cause` is its `HostSyntaxError`, its index into the
+ *   host: `INTERNATIONALIZED_LABEL` for a label `refuseIdn` refuses.
  * - `HOST_TOO_LONG`: the host is a host name of more than 253 octets in its A-label form; it
  *   names no place, and the refusal has no index. The `cause` is the host's `NAME_TOO_LONG`.
+ * - `MISSING_PORT`: under `refuseNoPort`, no `:` follows the host, or nothing follows the `:`;
+ *   the index is the text's length.
  * - `PORT`: the port holds a character other than an ASCII digit; the index is that character.
  * - `PORT_RANGE`: the port is digits alone and above 65535; the index is its first digit.
  *
@@ -1025,6 +1012,7 @@ export type HostPortSyntaxReason =
   | 'UNBRACKETED_IPV6'
   | 'HOST'
   | 'HOST_TOO_LONG'
+  | 'MISSING_PORT'
   | 'PORT'
   | 'PORT_RANGE';
 
@@ -1034,6 +1022,7 @@ const HOST_PORT_MESSAGES: Readonly<Record<HostPortSyntaxReason, string>> = Objec
   UNBRACKETED_IPV6: 'expected an IPv6 address in brackets',
   HOST: 'expected a host',
   HOST_TOO_LONG: 'expected a host name of at most 253 octets',
+  MISSING_PORT: 'expected a port',
   PORT: 'expected a port of digits',
   PORT_RANGE: 'expected a port of at most 65535',
 });
@@ -1071,21 +1060,18 @@ export class HostPortSyntaxError extends SyntaxError {
 }
 
 /**
- * The option that refused a host and port, in the order a format judges them:
+ * The option that refused a host and port, in the order a format judges them, neither of which
+ * holds a value with no port:
  *
- * - `ALLOW_IDN`: the host is an internationalized host name, and `allowIdn` is false.
- * - `ALLOW_NO_PORT`: there is no port, `host` and `host:` alike, and `allowNoPort` is false.
  * - `MIN_PORT`: the port is below `minPort`.
  * - `MAX_PORT`: the port is above `maxPort`.
  *
  * A minor version may add a constraint;
  * a caller that matches every constraint keeps a default case.
  */
-export type HostPortConstraint = 'ALLOW_IDN' | 'ALLOW_NO_PORT' | 'MIN_PORT' | 'MAX_PORT';
+export type HostPortConstraint = 'MIN_PORT' | 'MAX_PORT';
 
 const HOST_PORT_CONSTRAINT_MESSAGES: Readonly<Record<HostPortConstraint, string>> = Object.freeze({
-  ALLOW_IDN: 'the host is an internationalized host name, and only ASCII labels are admitted',
-  ALLOW_NO_PORT: 'the host has no port, and one is required',
   MIN_PORT: 'the port is below the minimum',
   MAX_PORT: 'the port is above the maximum',
 });

@@ -5,7 +5,6 @@ import {
   encodePunycode,
   euiFormat,
   expandUriTemplate,
-  HostNameConstraintError,
   hostFormat,
   hostKind,
   hostNameAscii,
@@ -177,6 +176,7 @@ const HOST_NAME_REASONS = [
   'PERCENT_ENCODED',
   'TRAILING_DOT',
   'EMPTY_LABEL',
+  'INTERNATIONALIZED_LABEL',
   'NOT_AN_A_LABEL',
   'LABEL_CHARACTER',
   'LABEL_HYPHEN',
@@ -201,13 +201,16 @@ const REFERENCE_REASONS = reasons([
   'IP_FUTURE',
   'PORT',
   'COLON_IN_FIRST_SEGMENT',
+  'MISSING_SCHEME',
+  'FRAGMENT',
 ]);
 
 const LENGTHS = ['min_length', 'max_length'];
 const ADDRESS_OPTIONS = ['within', 'excluding'];
 const NETWORK_OPTIONS = ['min_prefix', 'max_prefix', 'within', 'excluding'];
-const HOST_PORT_OPTIONS = ['allow_idn', 'allow_no_port', 'min_port', 'max_port'];
-const REFERENCE_OPTIONS = [...LENGTHS, 'allow_relative', 'schemes', 'allow_fragment'];
+const HOST_PORT_BOUNDS = ['min_port', 'max_port'];
+const HOST_PORT_OPTIONS = ['refuse_idn', 'refuse_no_port', ...HOST_PORT_BOUNDS];
+const REFERENCE_OPTIONS = [...LENGTHS, 'refuse_relative', 'schemes', 'refuse_fragment'];
 
 const ADDRESS_LISTING = (names: readonly string[]): Listing => ({
   options: ADDRESS_OPTIONS,
@@ -241,7 +244,7 @@ const EUI_LISTING: Listing = {
 const REFERENCE_LISTING: Listing = {
   options: REFERENCE_OPTIONS,
   reasons: REFERENCE_REASONS,
-  constraints: REFERENCE_OPTIONS,
+  constraints: [...LENGTHS, 'schemes'],
   textConstraints: LENGTHS,
   writes: false,
   writesValue: false,
@@ -336,8 +339,6 @@ const READ: {
   hostName: {
     syntax: (text, from, to, format, reason, index) =>
       readSyntax({ text, from, to, format }, reason, index),
-    constraint: (text, from, to, format, constraint) =>
-      read({ text, from, to, format }, 'constraint', constraint),
   },
   host: {
     syntax: (text, from, to, format, reason, index) =>
@@ -346,8 +347,6 @@ const READ: {
   hostPort: {
     syntax: (text, from, to, format, reason, index) =>
       readSyntax({ text, from, to, format }, reason, index),
-    constraint: (text, from, to, format, constraint) =>
-      read({ text, from, to, format }, 'constraint', constraint),
     bound: (text, from, to, format, constraint, _port, bound) =>
       read({ text, from, to, format }, 'constraint', constraint, { bound }),
   },
@@ -408,14 +407,12 @@ const WRITE: {
   },
   hostName: {
     syntax: (_text, format, reason, index) => writeSyntax(format, reason, index),
-    constraint: (_text, format, constraint) => write(format, 'constraint', constraint),
   },
   host: {
     syntax: (_text, format, reason, index) => writeSyntax(format, reason, index),
   },
   hostPort: {
     syntax: (_text, format, reason, index) => writeSyntax(format, reason, index),
-    constraint: (_text, format, constraint) => write(format, 'constraint', constraint),
     bound: (_text, format, constraint, _port, bound) =>
       write(format, 'constraint', constraint, { bound }),
     unwritable: (format, reason) => write(format, 'unwritable', reason),
@@ -752,13 +749,13 @@ function lengths(options: Options): Record<string, number> {
 }
 
 function hostNameOptions(options: Options = {}): Record<string, boolean> {
-  return set('allowIdn', flag(options, 'allow_idn'));
+  return set('refuseIdn', flag(options, 'refuse_idn'));
 }
 
 function hostPortOptions(options: Options = {}): Record<string, unknown> {
   return {
-    ...set('allowIdn', flag(options, 'allow_idn')),
-    ...set('allowNoPort', flag(options, 'allow_no_port')),
+    ...set('refuseIdn', flag(options, 'refuse_idn')),
+    ...set('refuseNoPort', flag(options, 'refuse_no_port')),
     ...set('minPort', integer(options, 'min_port')),
     ...set('maxPort', integer(options, 'max_port')),
   };
@@ -776,9 +773,9 @@ function referenceOptions(uri: boolean, options: Options = {}): IriFormatOptions
   return {
     ...(uri ? { grammar: 'URI' as const } : {}),
     ...lengths(options),
-    ...set('allowRelative', flag(options, 'allow_relative')),
+    ...set('refuseRelative', flag(options, 'refuse_relative')),
     ...set('schemes', strings(options, 'schemes')),
-    ...set('allowFragment', flag(options, 'allow_fragment')),
+    ...set('refuseFragment', flag(options, 'refuse_fragment')),
   };
 }
 
@@ -1251,9 +1248,9 @@ const HOST_PORT_HANDED: HostPortValue<Json> = {
 
 const HOST_NAME: FormatAdapter = {
   listing: {
-    options: ['allow_idn'],
+    options: ['refuse_idn'],
     reasons: reasons(HOST_NAME_REASONS, ['NAME_TOO_LONG']),
-    constraints: ['allow_idn'],
+    constraints: [],
     writes: true,
     writesValue: true,
   },
@@ -1267,7 +1264,7 @@ const HOST_NAME: FormatAdapter = {
   reads: reads(nameHanded),
   writes: writes(),
   writeText: WRITE_TEXT,
-  refusal: refusalOf({ syntax: HostSyntaxError, constraint: HostNameConstraintError }),
+  refusal: refusalOf({ syntax: HostSyntaxError }),
   value: (fields) => text(fieldsOf(fields), 'unicode'),
   valueFields: (held) => nameFields(held as HostName),
   around: AROUND,
@@ -1328,12 +1325,13 @@ const HOST_PORT: FormatAdapter = {
         'UNBRACKETED_IPV6',
         'HOST',
         'HOST_TOO_LONG',
+        'MISSING_PORT',
         'PORT',
         'PORT_RANGE',
       ],
       ['HOST_TOO_LONG'],
     ),
-    constraints: HOST_PORT_OPTIONS,
+    constraints: HOST_PORT_BOUNDS,
     writes: true,
     writesValue: true,
   },
@@ -1482,7 +1480,7 @@ function referenceFields(iri: Iri): Fields {
 const REFERENCE_FIELDS_ASKED = [iriComponents.name, isRelativeIri.name];
 
 /** The constraints on a reference's value, of which a refused text is read again. */
-const VALUE_REFERENCE_CONSTRAINTS = ['allow_fragment', 'allow_relative', 'schemes'];
+const VALUE_REFERENCE_CONSTRAINTS = ['schemes'];
 
 /** The components of a reference as its value function is handed them, as a case states them. */
 const REFERENCE_HANDED: IriValue<Json> = (
@@ -1852,47 +1850,47 @@ const ASKED: Readonly<Record<string, number>> = {
   'decodePunycode(string)': 162,
   encodePunycode: 146,
   expandUriTemplate: 667,
-  hostKind: 3145,
-  hostNameAscii: 11934,
+  hostKind: 3378,
+  hostNameAscii: 12348,
   hostPort: 65,
   hostPortFormat: 12,
-  hostPortHost: 2137,
-  hostPortOptionViolations: 429,
-  hostPortPort: 2137,
+  hostPortHost: 2370,
+  hostPortOptionViolations: 529,
+  hostPortPort: 2370,
   ipv4AddressFormat: 22,
   ipv4AddressFromBytes: 467,
   ipv4AddressOptionViolations: 364,
-  ipv4AddressToBytes: 1988,
+  ipv4AddressToBytes: 2068,
   ipv4Network: 69,
   ipv4NetworkFormat: 32,
   ipv4NetworkOptionViolations: 118,
   ipv6AddressFormat: 12,
   ipv6AddressFromBytes: 364,
   ipv6AddressOptionViolations: 378,
-  ipv6AddressToBytes: 2738,
+  ipv6AddressToBytes: 2795,
   ipv6Network: 29,
   ipv6NetworkFormat: 24,
   ipv6NetworkOptionViolations: 69,
-  iriComponents: 9179,
+  iriComponents: 9812,
   iriFormat: 32,
-  iriOptionViolations: 1491,
-  isIdnHostName: 5460,
-  isRelativeIri: 9179,
-  'isValid(a range of a string)': 15964,
-  'isValid(string)': 15964,
+  iriOptionViolations: 1723,
+  isIdnHostName: 5652,
+  isRelativeIri: 9812,
+  'isValid(a range of a string)': 16743,
+  'isValid(string)': 16743,
   isValidIpv4Network: 150,
   'isValidIpv4Network(string)': 150,
   isValidIpv6Network: 111,
   'isValidIpv6Network(string)': 111,
-  isWritable: 8502,
-  'isWritable again': 638,
-  isWritableIpv4: 43,
+  isWritable: 8866,
+  'isWritable again': 542,
+  isWritableIpv4: 59,
   'isWritableIpv4 again': 10,
-  isWritableIpv6: 114,
-  'isWritableIpv6 again': 12,
+  isWritableIpv6: 126,
+  'isWritableIpv6 again': 6,
   isWritableParts: 1817,
   'isWritableParts again': 318,
-  isWritableString: 15964,
+  isWritableString: 16743,
   mailboxDomain: 2746,
   mailboxFormat: 24,
   mailboxLocalPart: 2746,
@@ -1907,41 +1905,41 @@ const ASKED: Readonly<Record<string, number>> = {
   punycodeRefusal: 162,
   'punycodeRefusal(string)': 162,
   punycodeWriteRefusal: 146,
-  'read again': 337,
+  'read again': 289,
   'read again, nothing read': 18,
-  'read back': 2552,
-  'read(a range of a string)': 15964,
-  'read(string)': 15964,
-  'readString(a range of a string)': 15964,
-  'readString(string)': 15964,
-  'readValue(a range of a string)': 15964,
-  'readValue(string)': 15964,
+  'read back': 2656,
+  'read(a range of a string)': 16743,
+  'read(string)': 16743,
+  'readString(a range of a string)': 16743,
+  'readString(string)': 16743,
+  'readValue(a range of a string)': 16743,
+  'readValue(string)': 16743,
   tryParseIpv4Network: 150,
   'tryParseIpv4Network(string)': 150,
   tryParseIpv6Network: 111,
   'tryParseIpv6Network(string)': 111,
-  'tryRead(a range of a string)': 15964,
-  'tryRead(string)': 15964,
-  'tryReadString(a range of a string)': 15964,
-  'tryReadString(string)': 15964,
-  'tryReadValue(a range of a string)': 15964,
-  'tryReadValue(string)': 15964,
+  'tryRead(a range of a string)': 16743,
+  'tryRead(string)': 16743,
+  'tryReadString(a range of a string)': 16743,
+  'tryReadString(string)': 16743,
+  'tryReadValue(a range of a string)': 16743,
+  'tryReadValue(string)': 16743,
   uriTemplateFormat: 20,
   uriTemplateOptionViolations: 954,
-  write: 8502,
-  'write again': 638,
-  writeIpv4: 43,
+  write: 8866,
+  'write again': 542,
+  writeIpv4: 59,
   'writeIpv4 again': 10,
-  writeIpv6: 114,
-  'writeIpv6 again': 12,
+  writeIpv6: 126,
+  'writeIpv6 again': 6,
   writeParts: 1817,
   'writeParts again': 318,
-  writeString: 15964,
+  writeString: 16743,
 };
 
 /** What the suite comes to at the pinned commit. It changes with the pin. */
 /** The commit of the hub the figures are of. */
-export const PIN = '407e72020971da346507568b4f34376557ec0f4c';
+export const PIN = 'fca64b706fdaf8c5b3fdce305d3dceefcd1a6006';
 
 /**
  * The own fields of the library's refusals beside `message` and `stack`, each with what it holds.
@@ -1990,6 +1988,7 @@ const HOST_NAME_ALONE = 'a host name refused so, stated of host-name and of no h
 const UNCASED = {
   host: {
     BIDI_RULE: HOST_NAME_ALONE,
+    INTERNATIONALIZED_LABEL: 'a host name refused under refuse_idn, an option host does not take',
     LEADING_COMBINING_MARK: HOST_NAME_ALONE,
     NAME_TOO_LONG: HOST_NAME_ALONE,
     NOT_AN_A_LABEL: HOST_NAME_ALONE,
@@ -2048,7 +2047,7 @@ export function valueTexts(c: HubCase, value: Json): readonly string[] {
   return stringsHeld(value);
 }
 
-export const COUNTS: Counts = { run: 7561, skipped: { octets: 1541 }, asked: ASKED };
+export const COUNTS: Counts = { run: 7950, skipped: { octets: 1543 }, asked: ASKED };
 
 /** The adapter of ltr8-internet, whose Punycode is `punycodeFunctions`. */
 export function internetAdapter(

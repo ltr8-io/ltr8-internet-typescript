@@ -69,8 +69,8 @@ function readPort(text: string, start: number): number | undefined | HostPortFau
  * The host `hostText` names, standing at `start` in the text, or its refusal: `HOST` at the
  * host's index, or `HOST_TOO_LONG` where the host's refusal names no place.
  */
-function readHost(hostText: string, start: number): Host | HostPortFault {
-  const judged = judgeHost(hostText);
+function readHost(hostText: string, start: number, refuseIdn: boolean): Host | HostPortFault {
+  const judged = judgeHost(hostText, refuseIdn);
   if (!isRefusal(judged)) return judged;
   return judged.index === undefined
     ? { reason: 'HOST_TOO_LONG', host: judged }
@@ -78,10 +78,15 @@ function readHost(hostText: string, start: number): Host | HostPortFault {
 }
 
 /**
- * The host and port `text` names, or the refusal of it: the delimiters first, then the host, then
- * the port's characters, then its value.
+ * The host and port `text` names, or the refusal of it: the delimiters first, then the host, its
+ * name refused where `refuseIdn` refuses one, then where `refuseNoPort` is set the port's absence,
+ * then the port's characters, then its value.
  */
-export function judgeHostPort(text: string): ReadHostPort | HostPortFault {
+export function judgeHostPort(
+  text: string,
+  refuseIdn = false,
+  refuseNoPort = false,
+): ReadHostPort | HostPortFault {
   let host: Host | HostPortFault;
   let portStart: number;
   if (text.startsWith('[')) {
@@ -92,7 +97,7 @@ export function judgeHostPort(text: string): ReadHostPort | HostPortFault {
     if (close + 1 < text.length && text.charCodeAt(close + 1) !== 0x3a) {
       return { reason: 'AFTER_IP_LITERAL', index: close + 1 };
     }
-    host = readHost(text.slice(0, close + 1), 0);
+    host = readHost(text.slice(0, close + 1), 0, refuseIdn);
     if (isFault(host)) return host;
     portStart = close + 2;
   } else {
@@ -101,9 +106,12 @@ export function judgeHostPort(text: string): ReadHostPort | HostPortFault {
     if (second >= 0) {
       return { reason: 'UNBRACKETED_IPV6', index: second };
     }
-    host = readHost(colon < 0 ? text : text.slice(0, colon), 0);
+    host = readHost(colon < 0 ? text : text.slice(0, colon), 0, refuseIdn);
     if (isFault(host)) return host;
     portStart = colon < 0 ? text.length : colon + 1;
+  }
+  if (refuseNoPort && portStart >= text.length) {
+    return { reason: 'MISSING_PORT', index: text.length };
   }
   const port = readPort(text, Math.min(portStart, text.length));
   if (typeof port === 'object') return port;

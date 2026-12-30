@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  HostPortConstraintError,
   HostPortSyntaxError,
   type HostPortSyntaxReason,
   HostSyntaxError,
@@ -138,24 +137,122 @@ describe('a host and port parser', () => {
   it('reads every host and port with no option set', () => {
     const parser = hostPortFormat();
     expect(parser.read('bücher.example')).toBe('bücher.example');
-    expect(parser.options).toEqual({ allowIdn: true, allowNoPort: true });
+    expect(parser.options).toEqual({ refuseIdn: false, refuseNoPort: false });
   });
 
-  it('refuses an internationalized host name under allowIdn false, however written', () => {
-    const parser = hostPortFormat({ allowIdn: false });
-    expect(refusalOf(parser, 'xn--bcher-kva.example:80')).toStrictEqual({
-      constraint: 'ALLOW_IDN',
+  it('refuses an internationalized host name under refuseIdn as HOST, at the label, however written', () => {
+    const parser = hostPortFormat({ refuseIdn: true });
+    const idn = (text: string): unknown => {
+      const refused = refusalOf(parser, text);
+      return refused === undefined
+        ? undefined
+        : { reason: refused.reason, index: refused.index, cause: refused.cause?.reason };
+    };
+    expect(idn('xn--bcher-kva.example:80')).toEqual({
+      reason: 'HOST',
+      index: 0,
+      cause: 'INTERNATIONALIZED_LABEL',
     });
+    expect(idn('a.XN--bcher-kva:80')).toEqual({
+      reason: 'HOST',
+      index: 2,
+      cause: 'INTERNATIONALIZED_LABEL',
+    });
+    expect(idn('www.b\u00fccher.example')).toEqual({
+      reason: 'HOST',
+      index: 4,
+      cause: 'INTERNATIONALIZED_LABEL',
+    });
+    // The host's own faults before the label come first, and the delimiters before the host.
+    expect(idn('a_b.b\u00fccher:1')).toEqual({
+      reason: 'HOST',
+      index: 1,
+      cause: 'LABEL_CHARACTER',
+    });
+    expect(idn('b\u00fccher:1:2')).toEqual({
+      reason: 'UNBRACKETED_IPV6',
+      index: 8,
+      cause: undefined,
+    });
+    expect(idn('ab--c.example:1')).toEqual({ reason: 'HOST', index: 2, cause: 'RESERVED_HYPHENS' });
     expect(parser.isValid('example.com:80')).toBe(true);
     expect(parser.isValid('[::1]:80')).toBe(true);
-    expect(() => parser.read('bücher.example')).toThrow(HostPortConstraintError);
+    expect(parser.isValid('192.0.2.1:80')).toBe(true);
+    expect(() => parser.read('bücher.example')).toThrow(HostPortSyntaxError);
+    expect(hostPortFormat({ refuseIdn: false }).read('xn--bcher-kva.example')).toBe(
+      'bücher.example',
+    );
   });
 
-  it('refuses no port, an empty one included, under allowNoPort false', () => {
-    const parser = hostPortFormat({ allowNoPort: false });
-    expect(refusalOf(parser, 'example.com')).toMatchObject({ constraint: 'ALLOW_NO_PORT' });
-    expect(refusalOf(parser, 'example.com:')).toMatchObject({ constraint: 'ALLOW_NO_PORT' });
+  it("holds the host's INTERNATIONALIZED_LABEL as the cause of HOST, its index into the host", () => {
+    const thrown = thrownOf(() => hostPortFormat({ refuseIdn: true }).read('a.bücher.example:1'));
+    expect(thrown.reason).toBe('HOST');
+    expect(thrown.index).toBe(2);
+    expect(thrown.cause).toMatchObject({ reason: 'INTERNATIONALIZED_LABEL', index: 2 });
+    const error = (() => {
+      try {
+        hostPortFormat({ refuseIdn: true }).read('a.bücher.example:1');
+      } catch (caught) {
+        return caught;
+      }
+      return undefined;
+    })();
+    expect((error as Error).cause).toBeInstanceOf(HostSyntaxError);
+  });
+
+  it("refuses no port, an empty one included, under refuseNoPort, at the text's length", () => {
+    const parser = hostPortFormat({ refuseNoPort: true });
+    expect(refusalOf(parser, 'example.com')).toStrictEqual({ reason: 'MISSING_PORT', index: 11 });
+    expect(refusalOf(parser, 'example.com:')).toStrictEqual({ reason: 'MISSING_PORT', index: 12 });
+    expect(refusalOf(parser, '[::1]')).toStrictEqual({ reason: 'MISSING_PORT', index: 5 });
+    expect(refusalOf(parser, '[::1]:')).toStrictEqual({ reason: 'MISSING_PORT', index: 6 });
+    expect(refusalOf(parser, '192.0.2.1')).toStrictEqual({ reason: 'MISSING_PORT', index: 9 });
+    // A port's characters and value are judged after its absence, and the host before it.
+    expect(refusalOf(parser, 'example.com:x')).toStrictEqual({ reason: 'PORT', index: 12 });
+    expect(refusalOf(parser, 'example.com:65536')).toStrictEqual({
+      reason: 'PORT_RANGE',
+      index: 12,
+    });
+    expect(refusalOf(parser, 'a_b')).toMatchObject({ reason: 'HOST', index: 1 });
+    expect(refusalOf(parser, '[::1')).toStrictEqual({ reason: 'UNCLOSED_IP_LITERAL', index: 0 });
     expect(parser.isValid('example.com:0')).toBe(true);
+    expect(hostPortFormat({ refuseNoPort: false }).isValid('example.com')).toBe(true);
+  });
+
+  it('refuses under both as the read is judged: the host, then the port', () => {
+    const parser = hostPortFormat({ refuseIdn: true, refuseNoPort: true, minPort: 10 });
+    expect(refusalOf(parser, 'bücher.example')).toMatchObject({ reason: 'HOST', index: 0 });
+    expect(refusalOf(parser, 'example.com')).toStrictEqual({ reason: 'MISSING_PORT', index: 11 });
+    expect(refusalOf(parser, 'example.com:1')).toStrictEqual({ constraint: 'MIN_PORT' });
+  });
+
+  it('writes a value as its text is read: HOST, then MISSING_PORT, then the bounds', () => {
+    const parser = hostPortFormat({ refuseIdn: true, refuseNoPort: true, maxPort: 10 });
+    const value = (text: string) => STANDARD_HOST_PORT_FORMAT.read(text);
+    expect(thrownOf(() => parser.write(value('xn--bcher-kva.example')))).toMatchObject({
+      reason: 'HOST',
+      index: 0,
+      cause: { reason: 'INTERNATIONALIZED_LABEL', index: 0 },
+    });
+    expect(thrownOf(() => parser.write(value('example.com')))).toStrictEqual({
+      reason: 'MISSING_PORT',
+      index: 11,
+    });
+    expect(thrownOf(() => parser.write(value('example.com:11')))).toStrictEqual({
+      constraint: 'MAX_PORT',
+    });
+    expect(thrownOf(() => parser.writeIpv4(0xc0000201, undefined))).toStrictEqual({
+      reason: 'MISSING_PORT',
+      index: 9,
+    });
+    expect(thrownOf(() => parser.writeString('bücher.example:1'))).toMatchObject({
+      reason: 'HOST',
+    });
+    expect(parser.isWritable(value('xn--bcher-kva.example:1'))).toBe(false);
+    expect(parser.isWritable(value('example.com'))).toBe(false);
+    expect(parser.isWritableIpv6(1n, undefined)).toBe(false);
+    expect(parser.isWritableIpv6(1n, 1)).toBe(true);
+    expect(parser.write(value('example.com:1'))).toBe('example.com:1');
   });
 
   it('holds a port to its bounds, and a value with no port to none of them', () => {
@@ -169,15 +266,15 @@ describe('a host and port parser', () => {
       constraint: 'MIN_PORT',
     });
     expect(parser.options).toEqual({
-      allowIdn: true,
-      allowNoPort: true,
+      refuseIdn: false,
+      refuseNoPort: false,
       minPort: 1024,
       maxPort: 49151,
     });
   });
 
   it('answers a syntax refusal before a constraint', () => {
-    expect(refusalOf(hostPortFormat({ allowNoPort: false }), '::1')).toEqual({
+    expect(refusalOf(hostPortFormat({ minPort: 10 }), '::1')).toEqual({
       reason: 'UNBRACKETED_IPV6',
       index: 1,
     });
@@ -193,6 +290,6 @@ describe('a host and port parser', () => {
     ]);
     expect(hostPortOptionViolations({ minPort: 0, maxPort: 65535 })).toEqual([]);
     expect(() => hostPortFormat({ minPort: 2, maxPort: 1 })).toThrow(RangeError);
-    expect(() => hostPortFormat({ allowIdn: 'no' as unknown as boolean })).toThrow(TypeError);
+    expect(() => hostPortFormat({ refuseIdn: 'no' as unknown as boolean })).toThrow(TypeError);
   });
 });

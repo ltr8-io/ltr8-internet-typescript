@@ -261,13 +261,13 @@ describe.each(FORMATS)('the length of $name', (format) => {
 
 describe('a length beside the other options', () => {
   it('is judged before them, of a text read and of a value written', () => {
-    const references = iriFormat({ maxLength: 8, allowRelative: false, allowFragment: false });
+    const references = iriFormat({ maxLength: 8, refuseRelative: true, refuseFragment: true });
     expect(refusalOf(references, 'a/b#cdefg')).toStrictEqual({
       constraint: 'MAX_LENGTH',
       bound: 8,
       count: 9,
     });
-    expect(refusalOf(references, 'a/b#cdef')).toStrictEqual({ constraint: 'ALLOW_RELATIVE' });
+    expect(refusalOf(references, 'a/b#cdef')).toMatchObject({ reason: 'MISSING_SCHEME', index: 0 });
     expect(references.isWritable(STANDARD_IRI_FORMAT.read('https://example.com/a'))).toBe(false);
     expect(references.isWritable(STANDARD_IRI_FORMAT.read('https:a'))).toBe(true);
     expect(thrownBy(() => references.write(STANDARD_IRI_FORMAT.read('a/b#cdefg')))).toMatchObject({

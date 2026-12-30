@@ -1,8 +1,8 @@
 /**
- * The format of a host and port: it reads one as `HostPort` describes it, judges it against the
- * options in this order, an internationalized host name where `allowIdn` is false, no port where
- * `allowNoPort` is false, then the port's bounds, which a value with no port is not held to; and
- * writes it as its canonical text, an IPv6 address bracketed and the port in its fewest digits.
+ * The format of a host and port: it reads one as `HostPort` describes it, refusing as syntax an
+ * internationalized host name under `refuseIdn` and no port under `refuseNoPort`, then judges the
+ * port's bounds, which a value with no port is not held to; and writes it as its canonical text, an
+ * IPv6 address bracketed and the port in its fewest digits.
  */
 
 import { addressText, readAddress } from './address.js';
@@ -48,9 +48,6 @@ import {
   type ReadHostPort,
 } from './hostPort.js';
 
-/** A host and port's constraint on its kind: an internationalized name, or no port. */
-export type HostPortFlagConstraint = Extract<HostPortConstraint, 'ALLOW_IDN' | 'ALLOW_NO_PORT'>;
-
 /** A host and port's bound on its port. */
 export type HostPortBoundConstraint = Extract<HostPortConstraint, 'MIN_PORT' | 'MAX_PORT'>;
 
@@ -76,8 +73,9 @@ export interface HostPortValue<T> {
  */
 export interface HostPortReadRefusal {
   /**
-   * The error for `[from, to)` of `text`, which is no host and port, for `reason` at `index`, an
-   * index into `text`; `undefined` where the reason names no place (`HOST_TOO_LONG`).
+   * The error for `[from, to)` of `text`, which is no host and port, or one `refuseIdn` or
+   * `refuseNoPort` refuses, for `reason` at `index`, an index into `text`; `undefined` where the
+   * reason names no place (`HOST_TOO_LONG`).
    */
   syntax(
     text: string,
@@ -86,14 +84,6 @@ export interface HostPortReadRefusal {
     format: HostPortFormat,
     reason: HostPortSyntaxReason,
     index: number | undefined,
-  ): Error;
-  /** The error for a host and port that `allowIdn` or `allowNoPort` refuses. */
-  constraint(
-    text: string,
-    from: number,
-    to: number,
-    format: HostPortFormat,
-    constraint: HostPortFlagConstraint,
   ): Error;
   /** The error for a host and port whose `port` breaks `constraint`, the option `bound`. */
   bound(
@@ -114,13 +104,18 @@ export interface HostPortReadRefusal {
  * the value.
  */
 export interface HostPortWriteRefusal {
+  /**
+   * The error for `text` that the read refuses for `reason` at `index`, an index into `text`: of
+   * a value's write, or of its parts', the canonical text, so that `refuseIdn` refuses a host name
+   * with an internationalized label at that label's U-label, and `refuseNoPort` a value with no
+   * port at the text's length.
+   */
   syntax(
     text: string,
     format: HostPortFormat,
     reason: HostPortSyntaxReason,
     index: number | undefined,
   ): Error;
-  constraint(text: string, format: HostPortFormat, constraint: HostPortFlagConstraint): Error;
   bound(
     text: string,
     format: HostPortFormat,
@@ -132,13 +127,18 @@ export interface HostPortWriteRefusal {
   unwritable(format: HostPortFormat, reason: InternetTextReason): Error;
 }
 
-/** The error of a syntax refusal of `range`, the host's own refusal its cause where there is one. */
+/**
+ * The error of a syntax refusal of `range`, read again under the format's options, the host's own
+ * refusal its cause where there is one.
+ */
 function hostPortSyntaxError(
   range: string,
+  format: HostPortFormat,
   reason: HostPortSyntaxReason,
   index: number | undefined,
 ): HostPortSyntaxError {
-  const read = judgeHostPort(range);
+  const { refuseIdn, refuseNoPort } = format.options;
+  const read = judgeHostPort(range, refuseIdn, refuseNoPort);
   const cause =
     isFault(read) && read.reason === reason && read.host !== undefined
       ? hostSyntaxError('a host', hostSyntaxRefusal(read.host))
@@ -156,17 +156,10 @@ export const HOST_PORT_READ_REFUSAL: HostPortReadRefusal = Object.freeze({
     text: string,
     from: number,
     to: number,
-    _format: HostPortFormat,
+    format: HostPortFormat,
     reason: HostPortSyntaxReason,
     index: number | undefined,
-  ) => hostPortSyntaxError(sliced(text, from, to), reason, index),
-  constraint: (
-    _text: string,
-    _from: number,
-    _to: number,
-    _format: HostPortFormat,
-    constraint: HostPortFlagConstraint,
-  ) => new HostPortConstraintError(constraint),
+  ) => hostPortSyntaxError(sliced(text, from, to), format, reason, index),
   bound: (
     _text: string,
     _from: number,
@@ -183,12 +176,10 @@ export const HOST_PORT_READ_REFUSAL: HostPortReadRefusal = Object.freeze({
 export const HOST_PORT_WRITE_REFUSAL: HostPortWriteRefusal = Object.freeze({
   syntax: (
     text: string,
-    _format: HostPortFormat,
+    format: HostPortFormat,
     reason: HostPortSyntaxReason,
     index: number | undefined,
-  ) => hostPortSyntaxError(text, reason, index),
-  constraint: (_text: string, _format: HostPortFormat, constraint: HostPortFlagConstraint) =>
-    new HostPortConstraintError(constraint),
+  ) => hostPortSyntaxError(text, format, reason, index),
   bound: (_text: string, _format: HostPortFormat, constraint: HostPortBoundConstraint) =>
     new HostPortConstraintError(constraint),
   unwritable: (_format: HostPortFormat, reason: InternetTextReason) =>
@@ -198,12 +189,15 @@ export const HOST_PORT_WRITE_REFUSAL: HostPortWriteRefusal = Object.freeze({
 /** The options of a format of hosts and ports, each at its default where it is left out. */
 export interface HostPortFormatOptions {
   /**
-   * Whether the host may be an internationalized host name, written with a U-label or an A-label
-   * alike; true, the default, admits one.
+   * Whether a host that is a host name with an internationalized label, written as a U-label or
+   * an A-label alike, is refused, as `HOST` at the label's start; false, the default, reads one.
    */
-  readonly allowIdn?: boolean;
-  /** Whether a value may have no port, `host` and `host:` alike; true by default. */
-  readonly allowNoPort?: boolean;
+  readonly refuseIdn?: boolean;
+  /**
+   * Whether a value with no port, `host` and `host:` alike, is refused, as `MISSING_PORT` at the
+   * text's length; false, the default, reads one.
+   */
+  readonly refuseNoPort?: boolean;
   /** The lowest port admitted, an integer of 0 to 65535; unset, any. */
   readonly minPort?: number;
   /** The highest port admitted, an integer of 0 to 65535; unset, any. */
@@ -216,8 +210,8 @@ export interface HostPortFormatOptions {
 
 /** The options a format holds, frozen: the flags in force, a bound only where it is given. */
 export interface ResolvedHostPortFormatOptions {
-  readonly allowIdn: boolean;
-  readonly allowNoPort: boolean;
+  readonly refuseIdn: boolean;
+  readonly refuseNoPort: boolean;
   readonly minPort?: number;
   readonly maxPort?: number;
 }
@@ -263,7 +257,7 @@ export interface HostPortFormat {
   /**
    * The value's canonical text, which it is, where the options admit it.
    *
-   * @throws what the write refusal's `constraint` or `bound` answers
+   * @throws what the write refusal's `syntax` or `bound` answers
    * @throws TypeError if `value` is not a `HostPort`
    */
   readonly write: (value: HostPort) => string;
@@ -271,7 +265,7 @@ export interface HostPortFormat {
    * The text of an IPv4 address of these bits and a port, `undefined` for none.
    *
    * @throws what the write refusal's `unwritable` answers, `PORT`, where `port` is not an integer
-   *   of 0 to 65535 nor `undefined`; or what its `constraint` or `bound` answers
+   *   of 0 to 65535 nor `undefined`; or what its `syntax` or `bound` answers
    * @throws TypeError if `address` is not a number
    * @throws RangeError if it is not an integer of 0 to 2^32 - 1
    */
@@ -306,14 +300,14 @@ type HostPortOption = 'minPort' | 'maxPort';
 /** What is wrong with the options, in the order found, beside the bounds as given. */
 function judgeOptions(options: HostPortFormatOptions): {
   readonly violations: OptionViolation<HostPortOption>[];
-  readonly allowIdn: boolean;
-  readonly allowNoPort: boolean;
+  readonly refuseIdn: boolean;
+  readonly refuseNoPort: boolean;
   readonly minPort: number | undefined;
   readonly maxPort: number | undefined;
 } {
-  options = optionsOf(options, ['allowIdn', 'allowNoPort', 'minPort', 'maxPort']);
-  const allowIdn = flagOption(options.allowIdn, 'allowIdn', true);
-  const allowNoPort = flagOption(options.allowNoPort, 'allowNoPort', true);
+  options = optionsOf(options, ['refuseIdn', 'refuseNoPort', 'minPort', 'maxPort']);
+  const refuseIdn = flagOption(options.refuseIdn, 'refuseIdn', false);
+  const refuseNoPort = flagOption(options.refuseNoPort, 'refuseNoPort', false);
   const minPort = numberOption(options.minPort, 'minPort');
   const maxPort = numberOption(options.maxPort, 'maxPort');
   const violations: OptionViolation<HostPortOption>[] = [];
@@ -341,7 +335,7 @@ function judgeOptions(options: HostPortFormatOptions): {
       }),
     );
   }
-  return { violations, allowIdn, allowNoPort, minPort, maxPort };
+  return { violations, refuseIdn, refuseNoPort, minPort, maxPort };
 }
 
 function isPort(port: number): boolean {
@@ -361,18 +355,15 @@ export function hostPortOptionViolations(
   return Object.freeze(judgeOptions(options).violations);
 }
 
-/** What a value breaks first, in judging order. */
-type Broken =
-  | { readonly kind: 'constraint'; readonly constraint: HostPortFlagConstraint }
-  | {
-      readonly kind: 'bound';
-      readonly constraint: HostPortBoundConstraint;
-      readonly port: number;
-      readonly bound: number;
-    };
+/** The bound a value breaks first, in judging order. */
+interface Broken {
+  readonly constraint: HostPortBoundConstraint;
+  readonly port: number;
+  readonly bound: number;
+}
 
 const VALUE_METHODS = ['name', 'ipv4', 'ipv6'] as const;
-const READ_METHODS = ['syntax', 'constraint', 'bound'] as const;
+const READ_METHODS = ['syntax', 'bound'] as const;
 const WRITE_METHODS = [...READ_METHODS, 'unwritable'] as const;
 
 /** The end of the host in a range: after an IPv6 literal's `]`, or at the port's `:`. */
@@ -400,14 +391,14 @@ export function isHostPortValue(value: unknown): value is HostPort {
  */
 export function hostPortFormat(options: HostPortFormatOptions = {}): HostPortFormat {
   options = optionsOf(options, [
-    'allowIdn',
-    'allowNoPort',
+    'refuseIdn',
+    'refuseNoPort',
     'minPort',
     'maxPort',
     'readRefusal',
     'writeRefusal',
   ]);
-  const { violations, allowIdn, allowNoPort, minPort, maxPort } = judgeOptions(options);
+  const { violations, refuseIdn, refuseNoPort, minPort, maxPort } = judgeOptions(options);
   const first = violations[0];
   if (first !== undefined) {
     throw new RangeError(first.message);
@@ -426,25 +417,18 @@ export function hostPortFormat(options: HostPortFormatOptions = {}): HostPortFor
   );
 
   function broken(read: ReadHostPort): Broken | undefined {
-    if (!allowIdn && hostKind(read.host) === 'HOST_NAME' && !isAsciiText(read.host)) {
-      return { kind: 'constraint', constraint: 'ALLOW_IDN' };
-    }
-    if (read.port === undefined) {
-      return allowNoPort ? undefined : { kind: 'constraint', constraint: 'ALLOW_NO_PORT' };
-    }
+    if (read.port === undefined) return undefined;
     if (minPort !== undefined && read.port < minPort) {
-      return { kind: 'bound', constraint: 'MIN_PORT', port: read.port, bound: minPort };
+      return { constraint: 'MIN_PORT', port: read.port, bound: minPort };
     }
     if (maxPort !== undefined && read.port > maxPort) {
-      return { kind: 'bound', constraint: 'MAX_PORT', port: read.port, bound: maxPort };
+      return { constraint: 'MAX_PORT', port: read.port, bound: maxPort };
     }
     return undefined;
   }
 
   function writeBroken(text: string, why: Broken): Error {
-    return why.kind === 'constraint'
-      ? writeRefusal.constraint(text, format, why.constraint)
-      : writeRefusal.bound(text, format, why.constraint, why.port, why.bound);
+    return writeRefusal.bound(text, format, why.constraint, why.port, why.bound);
   }
 
   function judged(
@@ -453,7 +437,7 @@ export function hostPortFormat(options: HostPortFormatOptions = {}): HostPortFor
     to: number,
     mode: Mode,
   ): ReadHostPort | typeof REFUSED {
-    const read = judgeHostPort(sliced(text, from, to));
+    const read = judgeHostPort(sliced(text, from, to), refuseIdn, refuseNoPort);
     if (isFault(read)) {
       if (mode === 'quiet') return REFUSED;
       throw mode === 'read'
@@ -464,9 +448,18 @@ export function hostPortFormat(options: HostPortFormatOptions = {}): HostPortFor
     if (why === undefined) return read;
     if (mode === 'quiet') return REFUSED;
     if (mode === 'write') throw writeBroken(text, why);
-    throw why.kind === 'constraint'
-      ? readRefusal.constraint(text, from, to, format, why.constraint)
-      : readRefusal.bound(text, from, to, format, why.constraint, why.port, why.bound);
+    throw readRefusal.bound(text, from, to, format, why.constraint, why.port, why.bound);
+  }
+
+  /**
+   * Whether `read`, a value of the form, is one the read of its text refuses for `refuseIdn` or
+   * `refuseNoPort`: a host name of a label beyond ASCII, its canonical text's U-label, or no port.
+   */
+  function narrowed(read: ReadHostPort): boolean {
+    return (
+      (refuseIdn && hostKind(read.host) === 'HOST_NAME' && !isAsciiText(read.host)) ||
+      (refuseNoPort && read.port === undefined)
+    );
   }
 
   function call(
@@ -505,6 +498,7 @@ export function hostPortFormat(options: HostPortFormatOptions = {}): HostPortFor
 
   function writeRead(read: ReadHostPort): string {
     const text = hostPortText(read.host, read.port);
+    if (narrowed(read)) judged(text, 0, text.length, 'write');
     const why = broken(read);
     if (why !== undefined) throw writeBroken(text, why);
     return text;
@@ -518,7 +512,7 @@ export function hostPortFormat(options: HostPortFormatOptions = {}): HostPortFor
 
   function writableParts(host: Host, port: unknown): boolean {
     const read = partsValue(host, port);
-    return read !== undefined && broken(read) === undefined;
+    return read !== undefined && !narrowed(read) && broken(read) === undefined;
   }
 
   const reads = readsOf(
@@ -533,8 +527,8 @@ export function hostPortFormat(options: HostPortFormatOptions = {}): HostPortFor
 
   const format: HostPortFormat = Object.freeze({
     options: Object.freeze({
-      allowIdn,
-      allowNoPort,
+      refuseIdn,
+      refuseNoPort,
       ...(minPort === undefined ? {} : { minPort }),
       ...(maxPort === undefined ? {} : { maxPort }),
     }),
@@ -560,7 +554,8 @@ export function hostPortFormat(options: HostPortFormatOptions = {}): HostPortFor
       return string;
     },
     isWritable(value: HostPort): boolean {
-      return isHostPortValue(value) && broken(judgeHostPort(value) as ReadHostPort) === undefined;
+      const read = isHostPortValue(value) ? (judgeHostPort(value) as ReadHostPort) : undefined;
+      return read !== undefined && !narrowed(read) && broken(read) === undefined;
     },
     isWritableIpv4(address: number, port: number | undefined): boolean {
       return (

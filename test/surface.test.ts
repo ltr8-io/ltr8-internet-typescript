@@ -126,7 +126,6 @@ describe('the surface of the library', () => {
         'UriTemplateSyntaxError',
         'UriTemplateConstraintError',
         'UriTemplateExpansionError',
-        'HostNameConstraintError',
         'IriSyntaxError',
         'IriConstraintError',
         'MailboxConstraintError',

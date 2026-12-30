@@ -25,7 +25,9 @@
  * is handed the text, the range and the format, and a write's the text it would write and the
  * format, each with what refused it. By default they are `IPV4_ADDRESS_READ_REFUSAL` and the
  * rest, which answer the library's errors. Text that is not of the form is refused by a
- * `...SyntaxError` carrying a `reason` and an `index`; a value the format's options refuse by a
+ * `...SyntaxError` carrying a `reason` and an `index`, as is text an option narrows the read of,
+ * each such option named `refuse...` and false by default (`refuseIdn`, `refuseNoPort`,
+ * `refuseRelative`, `refuseFragment`); a value the format's options refuse by a
  * `...ConstraintError` naming the option, or the rule every network format holds a network to. A
  * reference and a URI Template outside the format's `minLength` and `maxLength`, by default more
  * than 8,192 code points, are refused so too, before the text is read, as is a mailbox with
@@ -193,7 +195,6 @@ export {
   hostPortOptionViolations,
   STANDARD_HOST_PORT_FORMAT,
   type HostPortBoundConstraint,
-  type HostPortFlagConstraint,
   type HostPortFormat,
   type HostPortFormatOptions,
   type HostPortReadRefusal,
@@ -287,7 +288,6 @@ export { idnaUnicodeVersion } from './hostUnicode.js';
 export {
   CidrConstraintError,
   CidrSyntaxError,
-  HostNameConstraintError,
   HostPortConstraintError,
   HostPortSyntaxError,
   HostSyntaxError,
@@ -315,7 +315,6 @@ export {
   type CidrConstraint,
   type CidrNetworkParserError,
   type CidrSyntaxReason,
-  type HostNameConstraint,
   type HostParserError,
   type HostPortConstraint,
   type HostPortParserError,

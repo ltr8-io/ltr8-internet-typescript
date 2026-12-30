@@ -3,7 +3,6 @@ import {
   type CidrConstraint,
   CidrConstraintError,
   CidrSyntaxError,
-  HostNameConstraintError,
   HostSyntaxError,
   InternetAddressConstraintError,
   InternetAddressSyntaxError,
@@ -39,7 +38,7 @@ import {
   tryParseIpv4Network,
   tryParseIpv6Network,
 } from '../src/index.js';
-import { EUI_64_FORMAT, thrownOf, uriFormat } from './support.js';
+import { EUI_64_FORMAT, refusalOf, thrownOf, uriFormat } from './support.js';
 
 const BUCHER = 'bücher.example';
 const ARABIC = 'مثال';
@@ -66,7 +65,6 @@ function constraintOf(run: () => unknown): string {
   if (
     error instanceof InternetAddressConstraintError ||
     error instanceof CidrConstraintError ||
-    error instanceof HostNameConstraintError ||
     error instanceof IriConstraintError
   ) {
     expect(error).toBeInstanceOf(RangeError);
@@ -95,8 +93,17 @@ const SUBNET_V6 = ipv6NetworkFormat({
   within: v6('2001:db8::/32'),
   excluding: v6('2001:db8:1::/48'),
 });
-const ASCII_NAMES = hostNameFormat({ allowIdn: false });
-const WEB = uriFormat({ schemes: ['http', 'HTTPS'], allowRelative: false, allowFragment: false });
+const ASCII_NAMES = hostNameFormat({ refuseIdn: true });
+const WEB = uriFormat({ schemes: ['http', 'HTTPS'], refuseRelative: true, refuseFragment: true });
+
+/** The reason and index `format` refuses `text` for, or `undefined` where it reads it. */
+function syntaxOf(
+  format: { readonly read: (text: string) => unknown },
+  text: string,
+): readonly [string | undefined, number | undefined] | undefined {
+  const refused = refusalOf(format, text);
+  return refused === undefined ? undefined : [refused.reason ?? refused.constraint, refused.index];
+}
 const WEB_REFERENCE = iriFormat({ schemes: ['https'] });
 
 function assertRefused(
@@ -368,48 +375,171 @@ describe('a network parser', () => {
 });
 
 describe('a host name parser', () => {
-  it('allowIdn refuses an internationalized name in either form', () => {
+  it('refuseIdn refuses an internationalized name in either form, at the label', () => {
     expect(ASCII_NAMES.read('Example.COM')).toBe(STANDARD_HOST_NAME_FORMAT.read('example.com'));
-    expect(constraintOf(() => ASCII_NAMES.read(BUCHER))).toBe('ALLOW_IDN');
-    expect(constraintOf(() => ASCII_NAMES.read('xn--bcher-kva.example'))).toBe('ALLOW_IDN');
-    const syntax = thrownBy(() => ASCII_NAMES.read('example.com.'));
-    expect(syntax).toBeInstanceOf(HostSyntaxError);
-    expect((syntax as HostSyntaxError).reason).toBe('TRAILING_DOT');
-    expect(ASCII_NAMES.options).toEqual({ allowIdn: false });
+    expect(syntaxOf(ASCII_NAMES, BUCHER)).toEqual(['INTERNATIONALIZED_LABEL', 0]);
+    expect(syntaxOf(ASCII_NAMES, 'xn--bcher-kva.example')).toEqual(['INTERNATIONALIZED_LABEL', 0]);
+    expect(syntaxOf(ASCII_NAMES, 'a.b.XN--bcher-kva')).toEqual(['INTERNATIONALIZED_LABEL', 4]);
+    expect(syntaxOf(ASCII_NAMES, 'a.Xn--bcher-kva')).toEqual(['INTERNATIONALIZED_LABEL', 2]);
+    expect(syntaxOf(ASCII_NAMES, 'a.xN--b')).toEqual(['INTERNATIONALIZED_LABEL', 2]);
+    expect(syntaxOf(ASCII_NAMES, 'a.\uD800b')).toEqual(['INTERNATIONALIZED_LABEL', 2]);
+    expect(syntaxOf(ASCII_NAMES, '\uDC00')).toEqual(['INTERNATIONALIZED_LABEL', 0]);
+    expect(ASCII_NAMES.options).toEqual({ refuseIdn: true });
+    const thrown = thrownBy(() => ASCII_NAMES.read(BUCHER));
+    expect(thrown).toBeInstanceOf(HostSyntaxError);
+    expect(Object.keys(thrown as object).sort()).toEqual(['detail', 'index', 'name', 'reason']);
   });
 
-  it('a constraint carries the constraint, and not the name refused', () => {
-    const thrown = thrownBy(() => ASCII_NAMES.read('xn--bcher-kva.example'));
-    expect(thrown).toBeInstanceOf(HostNameConstraintError);
-    expect(Object.keys(thrown as object).sort()).toEqual(['constraint', 'name']);
-    expect(ASCII_NAMES.isWritable(STANDARD_HOST_NAME_FORMAT.read(BUCHER))).toBe(false);
-    expect(thrownOf(() => ASCII_NAMES.write(STANDARD_HOST_NAME_FORMAT.read(BUCHER)))).toMatchObject(
-      { constraint: 'ALLOW_IDN' },
-    );
+  it("refuseIdn judges a label before IDNA's rules, and after its size where that alone tells", () => {
+    // IDNA's rules would refuse each of these otherwise.
+    expect(syntaxOf(ASCII_NAMES, 'xn--a.example')).toEqual(['INTERNATIONALIZED_LABEL', 0]);
+    expect(syntaxOf(STANDARD_HOST_NAME_FORMAT, 'xn--a.example')).toEqual([
+      'CHARACTER_NOT_PERMITTED',
+      0,
+    ]);
+    expect(syntaxOf(ASCII_NAMES, 'xn--.example')).toEqual(['INTERNATIONALIZED_LABEL', 0]);
+    expect(syntaxOf(STANDARD_HOST_NAME_FORMAT, 'xn--.example')).toEqual(['NOT_AN_A_LABEL', 0]);
+    expect(syntaxOf(ASCII_NAMES, 'B\u00DCCHER.example')).toEqual(['INTERNATIONALIZED_LABEL', 0]);
+    expect(syntaxOf(STANDARD_HOST_NAME_FORMAT, 'B\u00DCCHER.example')).toEqual([
+      'CHARACTER_NOT_PERMITTED',
+      1,
+    ]);
+    expect(syntaxOf(ASCII_NAMES, 'u\u0308.a')).toEqual(['INTERNATIONALIZED_LABEL', 0]);
+    expect(syntaxOf(ASCII_NAMES, `a.${ARABIC}1`)).toEqual(['INTERNATIONALIZED_LABEL', 2]);
+    // A label of 59 characters with one beyond ASCII may be short enough; one of 60 is not.
+    expect(syntaxOf(ASCII_NAMES, `${'a'.repeat(58)}\u00E9`)).toEqual([
+      'INTERNATIONALIZED_LABEL',
+      0,
+    ]);
+    expect(syntaxOf(ASCII_NAMES, '\u00E9'.repeat(60))).toEqual(['LABEL_TOO_LONG', 0]);
+    expect(syntaxOf(ASCII_NAMES, `x.xn--${'a'.repeat(60)}`)).toEqual(['LABEL_TOO_LONG', 2]);
+    // `--` in the third and fourth places is no A-label unless it begins `xn--`.
+    expect(syntaxOf(ASCII_NAMES, 'ab--c.example')).toEqual(['RESERVED_HYPHENS', 2]);
+    expect(syntaxOf(ASCII_NAMES, 'XY--c.example')).toEqual(['RESERVED_HYPHENS', 2]);
+    expect(syntaxOf(ASCII_NAMES, 'xn-a.example')).toBeUndefined();
+  });
+
+  it('refuseIdn comes after the whole text and the labels before, and before the labels after', () => {
+    expect(syntaxOf(ASCII_NAMES, 'b\u00FCcher.example.')).toEqual(['TRAILING_DOT', 14]);
+    expect(syntaxOf(ASCII_NAMES, 'b\u00FCcher%41')).toEqual(['PERCENT_ENCODED', 6]);
+    expect(syntaxOf(ASCII_NAMES, '')).toEqual(['EMPTY', 0]);
+    expect(syntaxOf(ASCII_NAMES, 'b\u00FCcher..a')).toEqual(['INTERNATIONALIZED_LABEL', 0]);
+    expect(syntaxOf(ASCII_NAMES, 'a..b\u00FCcher')).toEqual(['EMPTY_LABEL', 2]);
+    expect(syntaxOf(ASCII_NAMES, '-a.b\u00FCcher')).toEqual(['LABEL_HYPHEN', 0]);
+    expect(syntaxOf(ASCII_NAMES, 'a.b\u00FCcher.-a')).toEqual(['INTERNATIONALIZED_LABEL', 2]);
+    expect(syntaxOf(ASCII_NAMES, 'a.9')).toEqual(['LAST_LABEL_DIGIT', 2]);
+    // An empty label is judged in its place, with the option and without it.
+    expect(syntaxOf(ASCII_NAMES, 'a_b..c')).toEqual(['LABEL_CHARACTER', 1]);
+    expect(syntaxOf(STANDARD_HOST_NAME_FORMAT, 'a_b..c')).toEqual(['LABEL_CHARACTER', 1]);
+  });
+
+  it('refuseIdn refuses a write of a name with an internationalized label, as its U-label', () => {
+    for (const spelled of [BUCHER, 'xn--bcher-kva.example', 'XN--BCHER-KVA.example']) {
+      const name = STANDARD_HOST_NAME_FORMAT.read(`a.${spelled}`);
+      expect(ASCII_NAMES.isWritable(name)).toBe(false);
+      expect(thrownOf(() => ASCII_NAMES.write(name))).toMatchObject({
+        reason: 'INTERNATIONALIZED_LABEL',
+        index: 2,
+      });
+      expect(thrownOf(() => ASCII_NAMES.writeString(`a.${spelled}`))).toMatchObject({
+        reason: 'INTERNATIONALIZED_LABEL',
+        index: 2,
+      });
+    }
     expect(ASCII_NAMES.isWritable(STANDARD_HOST_NAME_FORMAT.read('example.com'))).toBe(true);
+    expect(ASCII_NAMES.write(STANDARD_HOST_NAME_FORMAT.read('Example.com'))).toBe('example.com');
     expect(ASCII_NAMES.isWritable(null as unknown as never)).toBe(false);
     expect(() => ASCII_NAMES.write(null as unknown as never)).toThrow(TypeError);
   });
 
   it('with no option set reads every host name', () => {
-    expect(hostNameFormat().options).toEqual({ allowIdn: true });
+    expect(hostNameFormat().options).toEqual({ refuseIdn: false });
     expect(hostNameFormat().read('xn--bcher-kva.example')).toBe(BUCHER);
-    expect(hostNameFormat({ allowIdn: true }).isValid(BUCHER)).toBe(true);
-    expect(() => hostNameFormat({ allowIdn: 'no' as unknown as boolean })).toThrow(TypeError);
+    expect(hostNameFormat({ refuseIdn: false }).isValid(BUCHER)).toBe(true);
+    expect(() => hostNameFormat({ refuseIdn: 'no' as unknown as boolean })).toThrow(TypeError);
     expect(Object.isFrozen(ASCII_NAMES)).toBe(true);
     expect(Object.isFrozen(ASCII_NAMES.options)).toBe(true);
   });
 });
 
 describe('a reference parser', () => {
-  it('judges relative, then scheme, then fragment', () => {
-    expect(constraintOf(() => WEB.read('foo/bar#x'))).toBe('ALLOW_RELATIVE');
-    expect(constraintOf(() => WEB.read('ftp://example.com/#x'))).toBe('SCHEMES');
-    expect(constraintOf(() => WEB.read('https://example.com/#x'))).toBe('ALLOW_FRAGMENT');
-    expect(constraintOf(() => WEB.read('https://example.com/#'))).toBe('ALLOW_FRAGMENT');
+  it('reads under refuseRelative and refuseFragment, then judges the scheme', () => {
+    expect(syntaxOf(WEB, 'foo/bar#x')).toEqual(['MISSING_SCHEME', 0]);
+    expect(syntaxOf(WEB, 'ftp://example.com/#x')).toEqual(['FRAGMENT', 18]);
+    expect(constraintOf(() => WEB.read('ftp://example.com/'))).toBe('SCHEMES');
+    expect(syntaxOf(WEB, 'https://example.com/#x')).toEqual(['FRAGMENT', 20]);
+    expect(syntaxOf(WEB, 'https://example.com/#')).toEqual(['FRAGMENT', 20]);
     expect(WEB.read('https://example.com/a?b')).toBe(
       STANDARD_URI_FORMAT.read('https://example.com/a?b'),
     );
+  });
+
+  it('refuseRelative refuses no scheme at 0, once the delimiters are found, before any component', () => {
+    const absolute = iriFormat({ refuseRelative: true });
+    for (const text of ['a', '//example.com/', '#f', '', 'ht tp://x', '?q', '//[::1/', 'a:b/c:d']) {
+      expect(syntaxOf(absolute, text), text).toEqual(
+        text === 'a:b/c:d' ? undefined : ['MISSING_SCHEME', 0],
+      );
+    }
+    expect(syntaxOf(STANDARD_IRI_FORMAT, 'ht tp://x')).toEqual(['COLON_IN_FIRST_SEGMENT', 5]);
+    // A scheme's place that is none: a digit first, or a `:` after the hierarchical part.
+    expect(syntaxOf(absolute, '1a:b')).toEqual(['MISSING_SCHEME', 0]);
+    expect(syntaxOf(absolute, 'a?b:c')).toEqual(['MISSING_SCHEME', 0]);
+    expect(syntaxOf(absolute, 's:a b')).toEqual(['CHARACTER', 3]);
+    // Under the URI grammar a character beyond ASCII is judged before it, wherever it stands.
+    expect(syntaxOf(uriFormat({ refuseRelative: true }), 'a/\u00E9')).toEqual(['NON_ASCII', 2]);
+    expect(syntaxOf(absolute, 'a/\u00E9')).toEqual(['MISSING_SCHEME', 0]);
+    expect(syntaxOf(iriFormat({ refuseRelative: false }), 'a')).toBeUndefined();
+  });
+
+  it('refuseFragment refuses at the first #, after every fault before it and before every after', () => {
+    for (const grammar of ['URI', 'IRI'] as const) {
+      const whole = iriFormat({ grammar, refuseFragment: true });
+      expect(syntaxOf(whole, 's:#'), grammar).toEqual(['FRAGMENT', 2]);
+      expect(syntaxOf(whole, '#'), grammar).toEqual(['FRAGMENT', 0]);
+      expect(syntaxOf(whole, 's:a#b#c'), grammar).toEqual(['FRAGMENT', 3]);
+      expect(syntaxOf(whole, 's:?q#'), grammar).toEqual(['FRAGMENT', 4]);
+      expect(syntaxOf(whole, 's:a#b c'), grammar).toEqual(['FRAGMENT', 3]);
+      expect(syntaxOf(whole, 's:a#%4'), grammar).toEqual(['FRAGMENT', 3]);
+      expect(syntaxOf(whole, 's:a b#c'), grammar).toEqual(['CHARACTER', 3]);
+      expect(syntaxOf(whole, 's:?a b#c'), grammar).toEqual(['CHARACTER', 4]);
+      expect(syntaxOf(whole, '//[::1#'), grammar).toEqual(['UNCLOSED_IP_LITERAL', 2]);
+      expect(syntaxOf(whole, 's:a?b'), grammar).toBeUndefined();
+    }
+    // The URI grammar refuses a character beyond ASCII first, wherever it is; the IRI's reads it.
+    expect(syntaxOf(uriFormat({ refuseFragment: true }), 's:#\u00E9')).toEqual(['NON_ASCII', 3]);
+    expect(syntaxOf(iriFormat({ refuseFragment: true }), 's:#\u00E9')).toEqual(['FRAGMENT', 2]);
+    expect(syntaxOf(iriFormat({ refuseFragment: true }), 's:#\uFDD0')).toEqual(['FRAGMENT', 2]);
+    expect(syntaxOf(iriFormat({ refuseFragment: false }), 's:#')).toBeUndefined();
+  });
+
+  it('refuses for the two before any constraint but a length', () => {
+    const both = iriFormat({ refuseRelative: true, refuseFragment: true });
+    expect(syntaxOf(both, '#f')).toEqual(['MISSING_SCHEME', 0]);
+    const listed = iriFormat({ schemes: ['https'], refuseFragment: true });
+    expect(syntaxOf(listed, '#f')).toEqual(['FRAGMENT', 0]);
+    expect(syntaxOf(listed, 'http:a#')).toEqual(['FRAGMENT', 6]);
+    expect(syntaxOf(listed, 'http:a')).toEqual(['SCHEMES', undefined]);
+    expect(syntaxOf(iriFormat({ maxLength: 2, refuseRelative: true }), 'abc')).toEqual([
+      'MAX_LENGTH',
+      undefined,
+    ]);
+  });
+
+  it('writes a reference as its text is read under the two', () => {
+    const both = iriFormat({ refuseRelative: true, refuseFragment: true });
+    expect(thrownOf(() => both.write(STANDARD_IRI_FORMAT.read('a#b')))).toMatchObject({
+      reason: 'MISSING_SCHEME',
+      index: 0,
+    });
+    expect(thrownOf(() => both.write(STANDARD_IRI_FORMAT.read('s:a#b')))).toMatchObject({
+      reason: 'FRAGMENT',
+      index: 3,
+    });
+    expect(thrownOf(() => both.writeString('s:#'))).toMatchObject({ reason: 'FRAGMENT', index: 2 });
+    expect(both.isWritable(STANDARD_IRI_FORMAT.read('s:a#b'))).toBe(false);
+    expect(both.isWritable(STANDARD_IRI_FORMAT.read('s:a'))).toBe(true);
+    expect(both.isWritableString('a')).toBe(false);
   });
 
   it('compares a scheme without ASCII case, and no scheme is outside every list', () => {
@@ -429,10 +559,13 @@ describe('a reference parser', () => {
     const thrown = thrownBy(() => WEB.read('ftp://example.com/'));
     expect(thrown).toBeInstanceOf(IriConstraintError);
     expect(Object.keys(thrown as object).sort()).toEqual(['constraint', 'name']);
-    expect(WEB.isWritable(STANDARD_URI_FORMAT.read('foo'))).toBe(false);
-    expect(thrownOf(() => WEB.write(STANDARD_URI_FORMAT.read('foo')))).toMatchObject({
-      constraint: 'ALLOW_RELATIVE',
+    expect(WEB.isWritable(STANDARD_URI_FORMAT.read('ftp:foo'))).toBe(false);
+    expect(thrownOf(() => WEB.write(STANDARD_URI_FORMAT.read('ftp:foo')))).toMatchObject({
+      constraint: 'SCHEMES',
     });
+    const syntax = thrownBy(() => WEB.read('foo'));
+    expect(syntax).toBeInstanceOf(IriSyntaxError);
+    expect(Object.keys(syntax as object).sort()).toEqual(['detail', 'index', 'name', 'reason']);
     expect(WEB.isWritable(STANDARD_URI_FORMAT.read('http://h/'))).toBe(true);
     expect(WEB.isWritable(null as unknown as never)).toBe(false);
     expect(() => WEB.write(null as unknown as never)).toThrow(TypeError);
@@ -456,8 +589,8 @@ describe('a reference parser', () => {
         grammar,
         minLength: 0,
         maxLength: 8192,
-        allowRelative: true,
-        allowFragment: true,
+        refuseRelative: false,
+        refuseFragment: false,
       });
       expect('schemes' in parser.options).toBe(false);
       expect(parser.isValid('foo/bar#x')).toBe(true);
@@ -470,7 +603,7 @@ describe('a reference parser', () => {
       [iriOptionViolations, uriFormat],
       [iriOptionViolations, iriFormat],
     ] as const) {
-      expect(violations({ schemes: [], allowRelative: true })).toEqual([
+      expect(violations({ schemes: [], refuseRelative: false })).toEqual([
         {
           rule: 'EMPTY',
           option: 'schemes',
@@ -485,7 +618,8 @@ describe('a reference parser', () => {
   it('is a TypeError for an option of the wrong type', () => {
     expect(() => uriFormat({ schemes: ['http', null as unknown as string] })).toThrow(TypeError);
     expect(() => uriFormat({ schemes: 'http' as unknown as string[] })).toThrow(TypeError);
-    expect(() => iriFormat({ allowRelative: 0 as unknown as boolean })).toThrow(TypeError);
+    expect(() => iriFormat({ refuseRelative: 0 as unknown as boolean })).toThrow(TypeError);
+    expect(() => iriFormat({ refuseFragment: 'yes' as unknown as boolean })).toThrow(TypeError);
   });
 
   it('is frozen, its options with it, and keeps its own list of schemes', () => {
@@ -661,7 +795,6 @@ const REFUSALS = [
   CidrConstraintError,
   MacAddressSyntaxError,
   HostSyntaxError,
-  HostNameConstraintError,
   IriSyntaxError,
   IriConstraintError,
   MailboxSyntaxError,

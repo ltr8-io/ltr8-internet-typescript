@@ -2,11 +2,11 @@
  * The format of URI and IRI references: it reads one under one grammar, `IRI` by default or
  * `URI`, judges it against the options, and writes it as its text. The text's length is judged
  * first, `minLength` and then `maxLength`, before any of it is read, so a text refused for it may be
- * a reference or not. The reference is then judged in this order: it must have a scheme where
- * `allowRelative` is false; its scheme must be one of `schemes` where that list is given, so a
- * reference with no scheme is outside every list; and it must have no fragment where
- * `allowFragment` is false, an empty one included. A scheme is compared without ASCII case, as RFC
- * 3986 section 3.1 compares one.
+ * a reference or not. The text is then read, `refuseRelative` refusing one with no scheme and
+ * `refuseFragment` one with a fragment, an empty one included, each as syntax in its place among
+ * the grammar's reasons. The reference read must then have a scheme of `schemes` where that list is
+ * given, so a reference with no scheme is outside every list. A scheme is compared without ASCII
+ * case, as RFC 3986 section 3.1 compares one.
  */
 
 import type { OptionViolation } from './addressFormat.js';
@@ -142,15 +142,19 @@ export interface IriWriteRefusal {
   ): Error;
 }
 
-/** The error of a syntax refusal of `range` under `grammar`, its detail found again from it. */
+/**
+ * The error of a syntax refusal of `range` under the format's grammar, its detail found again from
+ * it under the format's options.
+ */
 function iriSyntaxError(
   range: string,
-  grammar: IriGrammar,
+  format: IriFormat,
   reason: IriSyntaxReason,
   index: number,
 ): IriSyntaxError {
+  const { grammar, refuseRelative, refuseFragment } = format.options;
   const iri = grammar === 'IRI';
-  const read = readReference(range, iri);
+  const read = readReference(range, iri, refuseRelative, refuseFragment);
   const detail =
     isIriFault(read) && read.reason === reason
       ? iriDetail(iri, { ...read, index })
@@ -171,7 +175,7 @@ export const IRI_READ_REFUSAL: IriReadRefusal = Object.freeze({
     format: IriFormat,
     reason: IriSyntaxReason,
     index: number,
-  ) => iriSyntaxError(sliced(text, from, to), format.options.grammar, reason, index),
+  ) => iriSyntaxError(sliced(text, from, to), format, reason, index),
   length: (
     _text: string,
     _from: number,
@@ -194,7 +198,7 @@ export const IRI_READ_REFUSAL: IriReadRefusal = Object.freeze({
 /** The refusal a format writes with where it is given none, holding nothing of the value. */
 export const IRI_WRITE_REFUSAL: IriWriteRefusal = Object.freeze({
   syntax: (text: string, format: IriFormat, reason: IriSyntaxReason, index: number) =>
-    iriSyntaxError(text, format.options.grammar, reason, index),
+    iriSyntaxError(text, format, reason, index),
   length: (_format: IriFormat, constraint: LengthConstraint, count: number, bound: number) =>
     new IriConstraintError(constraint, bound, count),
   constraint: (
@@ -225,10 +229,16 @@ export interface IriFormatOptions {
   readonly maxLength?: number;
   /** The schemes a reference must have one of; unset, every reference is admitted. */
   readonly schemes?: readonly string[];
-  /** Whether a relative reference, one with no scheme, is admitted; true by default. */
-  readonly allowRelative?: boolean;
-  /** Whether a reference with a fragment is admitted; true by default. */
-  readonly allowFragment?: boolean;
+  /**
+   * Whether a relative reference, one with no scheme, is refused, as `MISSING_SCHEME` at 0; false,
+   * the default, reads one.
+   */
+  readonly refuseRelative?: boolean;
+  /**
+   * Whether a reference with a fragment, an empty one included, is refused, as `FRAGMENT` at its
+   * `#`; false, the default, reads one.
+   */
+  readonly refuseFragment?: boolean;
   /** What a read throws in place of a text it refuses. Default {@link IRI_READ_REFUSAL}. */
   readonly readRefusal?: IriReadRefusal;
   /** What a write throws in place of what it refuses. Default {@link IRI_WRITE_REFUSAL}. */
@@ -241,8 +251,8 @@ export interface ResolvedIriFormatOptions {
   readonly minLength: number;
   readonly maxLength: number;
   readonly schemes?: readonly string[];
-  readonly allowRelative: boolean;
-  readonly allowFragment: boolean;
+  readonly refuseRelative: boolean;
+  readonly refuseFragment: boolean;
 }
 
 /**
@@ -310,8 +320,8 @@ const IRI_OPTIONS = [
   'minLength',
   'maxLength',
   'schemes',
-  'allowRelative',
-  'allowFragment',
+  'refuseRelative',
+  'refuseFragment',
 ] as const;
 
 /** The schemes given, `undefined` where they are unset, each a string. */
@@ -341,8 +351,8 @@ function optionViolations(options: IriFormatOptions): OptionViolation<IriOption>
   grammarOf(options);
   const lengths = lengthViolations(options, REFERENCE_LENGTHS);
   const schemes = givenSchemes(options);
-  flagOption(options.allowRelative, 'allowRelative', true);
-  flagOption(options.allowFragment, 'allowFragment', true);
+  flagOption(options.refuseRelative, 'refuseRelative', false);
+  flagOption(options.refuseFragment, 'refuseFragment', false);
   return schemes?.length === 0
     ? [
         ...lengths,
@@ -407,8 +417,8 @@ export function iriFormat(options: IriFormatOptions = {}): IriFormat {
   const given = givenSchemes(options);
   const schemes = given === undefined ? undefined : Object.freeze([...given]);
   const folded = schemes?.map(asciiLowercase);
-  const allowRelative = flagOption(options.allowRelative, 'allowRelative', true);
-  const allowFragment = flagOption(options.allowFragment, 'allowFragment', true);
+  const refuseRelative = flagOption(options.refuseRelative, 'refuseRelative', false);
+  const refuseFragment = flagOption(options.refuseFragment, 'refuseFragment', false);
   const readRefusal = refusalOption('readRefusal', options.readRefusal, METHODS, IRI_READ_REFUSAL);
   const writeRefusal = refusalOption(
     'writeRefusal',
@@ -417,21 +427,13 @@ export function iriFormat(options: IriFormatOptions = {}): IriFormat {
     IRI_WRITE_REFUSAL,
   );
 
-  /** The first option the reference `range` breaks, with its scheme's end, or `undefined`. */
+  /** The option the reference `range` breaks, with its scheme's end, or `undefined`. */
   function broken(range: string): { constraint: IriHoldsConstraint; end: number } | undefined {
     // No scheme is looked for where no option asks for one.
-    if (!allowRelative || folded !== undefined) {
-      const end = schemeEnd(range, hierarchicalEnd(range));
-      if (!allowRelative && end < 0) return { constraint: 'ALLOW_RELATIVE', end };
-      if (
-        folded !== undefined &&
-        (end < 0 || !folded.includes(asciiLowercase(range.slice(0, end))))
-      ) {
-        return { constraint: 'SCHEMES', end };
-      }
-    }
-    return !allowFragment && range.includes('#')
-      ? { constraint: 'ALLOW_FRAGMENT', end: schemeEnd(range, hierarchicalEnd(range)) }
+    if (folded === undefined) return undefined;
+    const end = schemeEnd(range, hierarchicalEnd(range));
+    return end < 0 || !folded.includes(asciiLowercase(range.slice(0, end)))
+      ? { constraint: 'SCHEMES', end }
       : undefined;
   }
 
@@ -452,7 +454,7 @@ export function iriFormat(options: IriFormatOptions = {}): IriFormat {
       }
     }
     const range = sliced(text, from, to);
-    const read = readReference(range, iri);
+    const read = readReference(range, iri, refuseRelative, refuseFragment);
     if (isIriFault(read)) {
       if (mode === 'quiet') return REFUSED;
       throw mode === 'read'
@@ -494,8 +496,8 @@ export function iriFormat(options: IriFormatOptions = {}): IriFormat {
       grammar,
       ...lengths,
       ...(schemes === undefined ? {} : { schemes }),
-      allowRelative,
-      allowFragment,
+      refuseRelative,
+      refuseFragment,
     }),
     ...(reads as Pick<
       IriFormat,

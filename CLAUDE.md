@@ -302,7 +302,11 @@ Each is easy to break silently; the test that holds it is named.
   limits onto the limit kind, so a case refused with a reason the list names must be answered by
   it (`test/hub/internet.test.ts`).
 - **Every other option is judged after the text, in one order**, and options that admit nothing make
-  no format (`parsers.test.ts`, `hostPort.test.ts`).
+  no format (`parsers.test.ts`, `hostPort.test.ts`). The four `refuse...` options, `refuseIdn`,
+  `refuseNoPort`, `refuseRelative` and `refuseFragment`, are false where unset and narrow the read:
+  each refuses as syntax, with a reason and an index, in its place among the grammar's reasons and
+  before every constraint but a length, and a second read that finds a refusal's detail or cause
+  again is given them (`parsers.test.ts`, `hostPort.test.ts`, `test/hub/internet.test.ts`).
 - **A network format always judges host bits, and `parseIpv4Network` and `parseIpv6Network` never
   do** (`parsers.test.ts`).
 - **An IPv6 address beside a port is bracketed, and the delimiters are judged before the host**

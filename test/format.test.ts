@@ -531,7 +531,7 @@ describe("a caller's refusal", () => {
       expect((thrown as Error).message).not.toContain('it is');
     }
     // A constraint that is no length has neither figure.
-    const relative = caught(() => iriFormat({ allowRelative: false }).read('a'));
+    const relative = caught(() => iriFormat({ schemes: ['https'] }).read('a'));
     expect('count' in (relative as object) || 'bound' in (relative as object)).toBe(false);
 
     const networks = ipv4NetworkFormat({
@@ -573,15 +573,34 @@ describe("a caller's refusal", () => {
     expect(write.handed).toEqual(['http:x', written, 'SCHEMES', 4]);
     expect(() => written.writeString('x')).toThrow('constraint');
     expect(write.handed).toEqual(['x', written, 'SCHEMES', undefined]);
-    const absolute = iriFormat({ allowRelative: false, writeRefusal: write });
-    expect(() => absolute.write(STANDARD_IRI_FORMAT.read('a/b'))).toThrow('constraint');
-    expect(write.handed).toEqual(['a/b', absolute, 'ALLOW_RELATIVE', undefined]);
+    // The options that narrow a read refuse as syntax, a value's write at the place in its text.
+    const absolute = iriFormat({ refuseRelative: true, refuseFragment: true, writeRefusal: write });
+    expect(() => absolute.write(STANDARD_IRI_FORMAT.read('a/b'))).toThrow('syntax');
+    expect(write.handed).toEqual(['a/b', absolute, 'MISSING_SCHEME', 0]);
+    expect(() => absolute.write(STANDARD_IRI_FORMAT.read('s:a#b'))).toThrow('syntax');
+    expect(write.handed).toEqual(['s:a#b', absolute, 'FRAGMENT', 3]);
+    const ascii = hostNameFormat({ refuseIdn: true, writeRefusal: write });
+    expect(() => ascii.write(STANDARD_HOST_NAME_FORMAT.read('a.XN--Bcher-kva.b'))).toThrow(
+      'syntax',
+    );
+    expect(write.handed).toEqual(['a.bücher.b', ascii, 'INTERNATIONALIZED_LABEL', 2]);
+    const portsRequired = hostPortFormat({
+      refuseIdn: true,
+      refuseNoPort: true,
+      writeRefusal: write,
+    });
+    expect(() => portsRequired.write(STANDARD_HOST_PORT_FORMAT.read('a.xn--bcher-kva:1'))).toThrow(
+      'syntax',
+    );
+    expect(write.handed).toEqual(['a.bücher:1', portsRequired, 'HOST', 2]);
+    expect(() => portsRequired.writeIpv6(1n, undefined)).toThrow('syntax');
+    expect(write.handed).toEqual(['[::1]', portsRequired, 'MISSING_PORT', 5]);
   });
 
   it('must hold every method, each a function', () => {
     expect(() => ipv4AddressFormat({ readRefusal: {} as never })).toThrow(TypeError);
-    expect(() => hostNameFormat({ readRefusal: { syntax: () => new Error() } as never })).toThrow(
-      'readRefusal.constraint must be a function',
+    expect(() => hostPortFormat({ readRefusal: { syntax: () => new Error() } as never })).toThrow(
+      'readRefusal.bound must be a function',
     );
     expect(() => mailboxFormat({ writeRefusal: 7 as never })).toThrow(TypeError);
     expect(() => hostFormat({ readRefusal: null as never })).toThrow(TypeError);
@@ -659,7 +678,7 @@ describe('the options a format is made of', () => {
       'within is empty, so the format would admit nothing',
     );
     expect(() => iriFormat({ grammar: 'URL' as never })).toThrow(RangeError);
-    expect(() => hostPortFormat({ allowNoPort: 'no' as never })).toThrow(TypeError);
+    expect(() => hostPortFormat({ refuseNoPort: 'no' as never })).toThrow(TypeError);
     expect(() => uriTemplateFormat({ maxLevel: 5 })).toThrow(RangeError);
   });
 
@@ -667,13 +686,13 @@ describe('the options a format is made of', () => {
     expect(euiFormat().options).toEqual({ width: 'EUI_48' });
     expect(STANDARD_IPV4_NETWORK_FORMAT.options).toEqual({});
     expect(ipv4AddressFormat({ excluding: [] }).options).toEqual({});
-    expect(STANDARD_HOST_NAME_FORMAT.options).toEqual({ allowIdn: true });
+    expect(STANDARD_HOST_NAME_FORMAT.options).toEqual({ refuseIdn: false });
     expect(STANDARD_IRI_FORMAT.options).toEqual({
       grammar: 'IRI',
       minLength: 0,
       maxLength: 8192,
-      allowRelative: true,
-      allowFragment: true,
+      refuseRelative: false,
+      refuseFragment: false,
     });
     expect(STANDARD_EUI_FORMAT.read('00-1B-63-84-45-E6')).toBeInstanceOf(Uint8Array);
     expect(caught(() => STANDARD_EUI_FORMAT.read('00-1B'))).toBeInstanceOf(MacAddressSyntaxError);

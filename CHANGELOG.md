@@ -94,9 +94,40 @@ gives each removed name its replacement.
   points first, then a lone surrogate, before any of it is encoded, then the Punycode's length, the
   hub's order; it gives no reason for any of them. No read of a host name reaches it with one: a
   label holding a surrogate is refused before it is encoded.
-- No answer of a read changes: every text is read or refused as 1.0 read or refused it, for the same
-  reason, index and constraint. The conformance suite is the hub's at `407e720`, of version 3 of
-  its case format.
+- The four options that narrowed a read and were on where unset are renamed, their sense
+  inverted, and refuse as syntax (ltr8-io/ltr8-internet#80). This breaks every caller that set one
+  of them, gave a format a refusal of its own with a `constraint` method for a host name or a host
+  and port, or matched one of the four constraints or `HostNameConstraintError`:
+  - `allowIdn` of `hostNameFormat` and `hostPortFormat` is `refuseIdn`, `allowNoPort` is
+    `refuseNoPort`, and `allowRelative` and `allowFragment` of `iriFormat` are `refuseRelative`
+    and `refuseFragment`. Each is false where unset, and `format.options` states it so. A caller
+    that set `allowIdn: false` sets `refuseIdn: true`, and so for each; one that set one `true`,
+    or left it unset, sets nothing. No old name is kept beside the new.
+  - A text one refuses is a syntax error, with a reason and an index, in its place in the order the
+    text is read and before every constraint but a length: a host name's `INTERNATIONALIZED_LABEL`,
+    a reason new to `HostSyntaxReason`, at the start of the first label that begins `xn--` in any
+    case or holds a character beyond ASCII, judged after the label's size where that alone refuses
+    it and before IDNA's rules; a host and port's `HOST` at that label, its `cause` the host's
+    `INTERNATIONALIZED_LABEL`, and `MISSING_PORT`, new to `HostPortSyntaxReason`, at the text's
+    length, after the host and before the port's characters; and a reference's `MISSING_SCHEME`,
+    new to `IriSyntaxReason`, at 0, once the delimiters are found and before every component, and
+    `FRAGMENT`, new too, at the first `#`, after the query and before the fragment's characters.
+    Under the URI grammar `NON_ASCII` comes before either, wherever it stands. A write refuses a
+    value as the read of its text does, a host name's U-labels whatever spelling was read, and hands
+    the index into the text it would have written. A caller that caught a `HostNameConstraintError`
+    or a `...ConstraintError` of one of the four catches the format's `...SyntaxError` and reads
+    its `reason`.
+  - The constraints `ALLOW_IDN`, `ALLOW_NO_PORT`, `ALLOW_RELATIVE` and `ALLOW_FRAGMENT` are gone,
+    with their messages, from `HostPortConstraint` and `IriConstraint`. The host name has no
+    constraint left, so `HostNameConstraint` and `HostNameConstraintError` are gone, and
+    `HostParserError` is `HostSyntaxError` alone, `isHostParserError` kept. `HostPortFlagConstraint`
+    is gone, and the `constraint` method of `HostNameReadRefusal`, `HostNameWriteRefusal`,
+    `HostPortReadRefusal` and `HostPortWriteRefusal`: a refusal of a caller's own drops it, and is
+    handed the four's refusals by `syntax`. An `IriReadRefusal`'s `constraint` is handed `SCHEMES`
+    alone.
+- With none of the four options set, no answer of a read changes: every text is read or refused as
+  1.0 read or refused it, for the same reason, index and constraint. The conformance suite is the
+  hub's at `fca64b7`, of version 3 of its case format.
 
 ## 1.0.1 - 2026-12-17
 
