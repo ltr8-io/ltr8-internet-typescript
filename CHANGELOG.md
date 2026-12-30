@@ -74,8 +74,11 @@ gives each removed name its replacement.
   refusal under the format's options, `refuseIdn` among them, for `HOST` and `HOST_TOO_LONG`, and
   `undefined` for every other reason. A caller's refusal words why the host was refused from it,
   without reading the text again. A refusal written with one parameter fewer keeps working, and is
-  handed the argument, which it may leave unread. The library's own refusal throws what it threw,
-  and reads the text again only for `HOST` and `HOST_TOO_LONG`, to make the cause.
+  handed the argument, which it may leave unread. A call of `HOST_PORT_READ_REFUSAL.syntax` or
+  `HOST_PORT_WRITE_REFUSAL.syntax`, as a refusal that delegates to the library's own makes, passes
+  the argument, `undefined` where there is none: one that passes the old six, or four, no longer
+  type-checks. The library's own refusal throws what it threw, and reads the text again only for
+  `HOST` and `HOST_TOO_LONG`, to make the cause.
 - `InternetTextError`, a `RangeError`, new: a value a write is given that no text of the form
   spells, with a `reason` of `InternetTextReason`: `EUI_WIDTH`, `PREFIX_LENGTH` or `PORT`. Octets of
   the wrong width given to an EUI's write are refused so, where 1.0's `eui48Text` and `eui64Text`

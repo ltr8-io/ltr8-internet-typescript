@@ -207,7 +207,9 @@ reasons whose library error carries the host's refusal as its `cause`, and `unde
 other. So a caller's refusal words why the host was refused without reading the text again: with
 `refuseIdn`, `xn--zz:80` is `HOST` at 0 handed `INTERNATIONALIZED_LABEL`, and without it `HOST` at
 0 handed `NOT_AN_A_LABEL`. A refusal of a caller's that takes one argument fewer is called as it
-was, and is still a `HostPortReadRefusal`.
+was, and is still a `HostPortReadRefusal`. A call of `HOST_PORT_READ_REFUSAL.syntax` or
+`HOST_PORT_WRITE_REFUSAL.syntax` passes the argument, `undefined` where there is none: one that
+passes the old six, or four, no longer type-checks.
 
 ```ts
 import { HOST_PORT_READ_REFUSAL, hostPortFormat } from '@ltr8/internet';
