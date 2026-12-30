@@ -103,16 +103,45 @@ export function made<T>(answer: T, name = 'value'): T {
 const LIST_OPTIONS: ReadonlySet<string> = new Set(['within', 'excluding', 'schemes']);
 
 /**
+ * The options of 1.0 that a format took and takes no more, each by the option that replaced it.
+ * Each was on where unset and narrowed the read when false; its replacement is off where unset
+ * and narrows it when true.
+ */
+export const REMOVED_OPTIONS = {
+  allowIdn: 'refuseIdn',
+  allowNoPort: 'refuseNoPort',
+  allowRelative: 'refuseRelative',
+  allowFragment: 'refuseFragment',
+} as const;
+
+/** An option of {@link REMOVED_OPTIONS}. */
+export type RemovedOption = keyof typeof REMOVED_OPTIONS;
+
+/**
  * A copy of `options`, where it is an object, of the options `names` alone, each read once: what
  * a format is made from and states, so that a getter or an iterator of the caller's runs at most
  * once and cannot hand the format what its checks did not judge. A list, `within`, `excluding`
  * or `schemes`, is read by index over one read of its `length`, a hole being `undefined`; any
  * other value is kept as given, for the format to judge. `Object` answers its argument only where
- * it is an object.
+ * it is an object. An option of `removed` that is given, as anything but `undefined`, is a
+ * `TypeError` naming its replacement, so that a caller who narrowed a read by it is told and not
+ * widened; the old option is never honoured. Any other option the format does not take is left.
  */
-export function optionsOf<O extends object>(options: O, names: readonly (keyof O & string)[]): O {
+export function optionsOf<O extends object>(
+  options: O,
+  names: readonly (keyof O & string)[],
+  removed: readonly RemovedOption[] = [],
+): O {
   if (Object(options) !== options) {
     throw new TypeError('options must be an object');
+  }
+  for (const old of removed) {
+    if ((options as Readonly<Record<string, unknown>>)[old] !== undefined) {
+      const replacement = REMOVED_OPTIONS[old];
+      throw new TypeError(
+        `${old} is no longer an option: ${replacement}: true refuses what ${old}: false refused`,
+      );
+    }
   }
   const copy: Record<string, unknown> = {};
   for (const name of names) {

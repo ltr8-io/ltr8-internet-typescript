@@ -208,11 +208,11 @@ export function isHostNameValue(name: unknown): name is HostName {
  * A format of host names that may refuse an internationalized one. With no option it reads every
  * host name, as {@link STANDARD_HOST_NAME_FORMAT} does. No combination of options is incoherent.
  *
- * @throws TypeError if `options` is not an object, `refuseIdn` is not a boolean, or a refusal is
- *   not an object whose every method is a function
+ * @throws TypeError if `options` is not an object, `refuseIdn` is not a boolean, a refusal is not
+ *   an object whose every method is a function, or `allowIdn`, an option no more, is given
  */
 export function hostNameFormat(options: HostNameFormatOptions = {}): HostNameFormat {
-  options = optionsOf(options, ['refuseIdn', 'readRefusal', 'writeRefusal']);
+  options = optionsOf(options, ['refuseIdn', 'readRefusal', 'writeRefusal'], ['allowIdn']);
   const refuseIdn = flagOption(options.refuseIdn, 'refuseIdn', false);
   const readRefusal = refusalOption(
     'readRefusal',

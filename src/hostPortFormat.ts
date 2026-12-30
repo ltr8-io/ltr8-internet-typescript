@@ -305,7 +305,11 @@ function judgeOptions(options: HostPortFormatOptions): {
   readonly minPort: number | undefined;
   readonly maxPort: number | undefined;
 } {
-  options = optionsOf(options, ['refuseIdn', 'refuseNoPort', 'minPort', 'maxPort']);
+  options = optionsOf(
+    options,
+    ['refuseIdn', 'refuseNoPort', 'minPort', 'maxPort'],
+    ['allowIdn', 'allowNoPort'],
+  );
   const refuseIdn = flagOption(options.refuseIdn, 'refuseIdn', false);
   const refuseNoPort = flagOption(options.refuseNoPort, 'refuseNoPort', false);
   const minPort = numberOption(options.minPort, 'minPort');
@@ -347,7 +351,8 @@ function isPort(port: number): boolean {
  * outside 0 to 65535 or not an integer, `maxPort` likewise, then `minPort` above `maxPort`. Empty
  * where a format can be made. The refusals are not judged.
  *
- * @throws TypeError if `options` is not an object, a flag is not a boolean or a bound not a number
+ * @throws TypeError if `options` is not an object, a flag is not a boolean or a bound not a number,
+ *   or `allowIdn` or `allowNoPort`, options no more, is given
  */
 export function hostPortOptionViolations(
   options: HostPortFormatOptions = {},
@@ -387,17 +392,15 @@ export function isHostPortValue(value: unknown): value is HostPort {
  *
  * @throws RangeError at the first of {@link hostPortOptionViolations}
  * @throws TypeError if `options` is not an object, a flag is not a boolean, a bound not a number,
- *   or a refusal is not an object whose every method is a function
+ *   a refusal is not an object whose every method is a function, or `allowIdn` or `allowNoPort`,
+ *   options no more, is given
  */
 export function hostPortFormat(options: HostPortFormatOptions = {}): HostPortFormat {
-  options = optionsOf(options, [
-    'refuseIdn',
-    'refuseNoPort',
-    'minPort',
-    'maxPort',
-    'readRefusal',
-    'writeRefusal',
-  ]);
+  options = optionsOf(
+    options,
+    ['refuseIdn', 'refuseNoPort', 'minPort', 'maxPort', 'readRefusal', 'writeRefusal'],
+    ['allowIdn', 'allowNoPort'],
+  );
   const { violations, refuseIdn, refuseNoPort, minPort, maxPort } = judgeOptions(options);
   const first = violations[0];
   if (first !== undefined) {

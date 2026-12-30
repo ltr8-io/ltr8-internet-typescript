@@ -102,7 +102,11 @@ gives each removed name its replacement.
     `refuseNoPort`, and `allowRelative` and `allowFragment` of `iriFormat` are `refuseRelative`
     and `refuseFragment`. Each is false where unset, and `format.options` states it so. A caller
     that set `allowIdn: false` sets `refuseIdn: true`, and so for each; one that set one `true`,
-    or left it unset, sets nothing. No old name is kept beside the new.
+    or left it unset, sets nothing. No old name is kept beside the new, and none is honoured: a
+    factory given one, or `hostPortOptionViolations` or `iriOptionViolations`, of any value but
+    `undefined`, throws a `TypeError` whose message names the option that took its place, so that
+    a caller who narrowed a read by it is told and not widened. A format that never took it leaves
+    it, as every other option it does not take.
   - A text one refuses is a syntax error, with a reason and an index, in its place in the order the
     text is read and before every constraint but a length: a host name's `INTERNATIONALIZED_LABEL`,
     a reason new to `HostSyntaxReason`, at the start of the first label that begins `xn--` in any

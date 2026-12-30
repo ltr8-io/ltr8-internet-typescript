@@ -205,42 +205,49 @@ const references = iriFormat({
 
 Each parser, and each parse function of a form a format reads, is gone:
 
-| 1.0                                                                              | Now                                                                                                                     |
-| -------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| `parseIpv4Address`, `tryParseIpv4Address`, `isValidIpv4Address`                  | `STANDARD_IPV4_ADDRESS_FORMAT.read`, `.tryRead`, `.isValid`                                                             |
-| `parseIpv6Address`, `tryParseIpv6Address`, `isValidIpv6Address`                  | `STANDARD_IPV6_ADDRESS_FORMAT.read`, `.tryRead`, `.isValid`                                                             |
-| `ipv4AddressParser`, `ipv6AddressParser`                                         | `ipv4AddressFormat`, `ipv6AddressFormat`                                                                                |
-| `ipv4NetworkParser`, `ipv6NetworkParser`                                         | `ipv4NetworkFormat`, `ipv6NetworkFormat`                                                                                |
-| `parseEui48`, `tryParseEui48`, `isValidEui48`                                    | `STANDARD_EUI_FORMAT.read`, `.tryRead`, `.isValid`                                                                      |
-| `parseEui64`, `tryParseEui64`, `isValidEui64`                                    | `euiFormat({ width: 'EUI_64' })`'s `read`, `tryRead`, `isValid`                                                         |
-| `eui48Text`, `eui64Text`                                                         | `STANDARD_EUI_FORMAT.write`, `euiFormat({ width: 'EUI_64' }).write`                                                     |
-| `parseHostName`, `tryParseHostName`, `isValidHostName`                           | `STANDARD_HOST_NAME_FORMAT.read`, `.tryRead`, `.isValid`                                                                |
-| `hostNameParser`                                                                 | `hostNameFormat`                                                                                                        |
-| `parseHost`, `tryParseHost`, `isValidHost`                                       | `STANDARD_HOST_FORMAT.read`, `.tryRead`, `.isValid`                                                                     |
-| `parseHostPort`, `tryParseHostPort`, `isValidHostPort`                           | `STANDARD_HOST_PORT_FORMAT.read`, `.tryRead`, `.isValid`                                                                |
-| `hostPortParser`                                                                 | `hostPortFormat`                                                                                                        |
-| `parseMailbox`, `tryParseMailbox`, `isValidMailbox`                              | `STANDARD_MAILBOX_FORMAT.read`, `.tryRead`, `.isValid`                                                                  |
-| `mailboxParser`                                                                  | `mailboxFormat`                                                                                                         |
-| `parseIri`, `tryParseIri`, `isValidIri`                                          | `STANDARD_IRI_FORMAT.read`, `.tryRead`, `.isValid`                                                                      |
-| `parseUri`, `tryParseUri`, `isValidUri`                                          | `STANDARD_URI_FORMAT.read`, `.tryRead`, `.isValid`                                                                      |
-| `iriParser`, `uriParser`                                                         | `iriFormat`, `iriFormat({ grammar: 'URI' })`                                                                            |
-| `uriOptionViolations`                                                            | `iriOptionViolations({ grammar: 'URI', ... })`                                                                          |
-| `parseUriTemplate`, `tryParseUriTemplate`, `isValidUriTemplate`                  | `STANDARD_URI_TEMPLATE_FORMAT.read`, `.tryRead`, `.isValid`                                                             |
-| `uriTemplateParser`                                                              | `uriTemplateFormat`                                                                                                     |
-| `ipv4AddressRefusal` and each `...Refusal` function, a parser's `refusal`        | the error a read throws, or what a `readRefusal` of the caller's makes                                                  |
-| a parser's `violation(value)`                                                    | `isWritable(value)`, and the error `write(value)` throws                                                                |
-| the types `...Parser`, `...ParserOptions`, `Resolved...ParserOptions`            | `...Format`, `...FormatOptions`, `Resolved...FormatOptions`                                                             |
-| the data types `...SyntaxRefusal`, `...ConstraintRefusal`, `...Refusal`          | gone, but Punycode's, which `punycodeRefusal` answers                                                                   |
-| `allowIdn: false`, of a host name and of a host and port                         | `refuseIdn: true`                                                                                                       |
-| `allowNoPort: false`                                                             | `refuseNoPort: true`                                                                                                    |
-| `allowRelative: false`                                                           | `refuseRelative: true`                                                                                                  |
-| `allowFragment: false`                                                           | `refuseFragment: true`                                                                                                  |
-| the constraints `ALLOW_IDN`, `ALLOW_NO_PORT`, `ALLOW_RELATIVE`, `ALLOW_FRAGMENT` | the syntax reasons `INTERNATIONALIZED_LABEL` (of a host and port, `HOST`), `MISSING_PORT`, `MISSING_SCHEME`, `FRAGMENT` |
-| `HostNameConstraintError`, `HostNameConstraint`, `HostPortFlagConstraint`        | gone: `HostParserError` is `HostSyntaxError` alone                                                                      |
-| a refusal's `constraint` method, of a host name and of a host and port           | gone: the four are handed to `syntax`                                                                                   |
+| 1.0                                                                               | Now                                                                                                                     |
+| --------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `parseIpv4Address`, `tryParseIpv4Address`, `isValidIpv4Address`                   | `STANDARD_IPV4_ADDRESS_FORMAT.read`, `.tryRead`, `.isValid`                                                             |
+| `parseIpv6Address`, `tryParseIpv6Address`, `isValidIpv6Address`                   | `STANDARD_IPV6_ADDRESS_FORMAT.read`, `.tryRead`, `.isValid`                                                             |
+| `ipv4AddressParser`, `ipv6AddressParser`                                          | `ipv4AddressFormat`, `ipv6AddressFormat`                                                                                |
+| `ipv4NetworkParser`, `ipv6NetworkParser`                                          | `ipv4NetworkFormat`, `ipv6NetworkFormat`                                                                                |
+| `parseEui48`, `tryParseEui48`, `isValidEui48`                                     | `STANDARD_EUI_FORMAT.read`, `.tryRead`, `.isValid`                                                                      |
+| `parseEui64`, `tryParseEui64`, `isValidEui64`                                     | `euiFormat({ width: 'EUI_64' })`'s `read`, `tryRead`, `isValid`                                                         |
+| `eui48Text`, `eui64Text`                                                          | `STANDARD_EUI_FORMAT.write`, `euiFormat({ width: 'EUI_64' }).write`                                                     |
+| `parseHostName`, `tryParseHostName`, `isValidHostName`                            | `STANDARD_HOST_NAME_FORMAT.read`, `.tryRead`, `.isValid`                                                                |
+| `hostNameParser`                                                                  | `hostNameFormat`                                                                                                        |
+| `parseHost`, `tryParseHost`, `isValidHost`                                        | `STANDARD_HOST_FORMAT.read`, `.tryRead`, `.isValid`                                                                     |
+| `parseHostPort`, `tryParseHostPort`, `isValidHostPort`                            | `STANDARD_HOST_PORT_FORMAT.read`, `.tryRead`, `.isValid`                                                                |
+| `hostPortParser`                                                                  | `hostPortFormat`                                                                                                        |
+| `parseMailbox`, `tryParseMailbox`, `isValidMailbox`                               | `STANDARD_MAILBOX_FORMAT.read`, `.tryRead`, `.isValid`                                                                  |
+| `mailboxParser`                                                                   | `mailboxFormat`                                                                                                         |
+| `parseIri`, `tryParseIri`, `isValidIri`                                           | `STANDARD_IRI_FORMAT.read`, `.tryRead`, `.isValid`                                                                      |
+| `parseUri`, `tryParseUri`, `isValidUri`                                           | `STANDARD_URI_FORMAT.read`, `.tryRead`, `.isValid`                                                                      |
+| `iriParser`, `uriParser`                                                          | `iriFormat`, `iriFormat({ grammar: 'URI' })`                                                                            |
+| `uriOptionViolations`                                                             | `iriOptionViolations({ grammar: 'URI', ... })`                                                                          |
+| `parseUriTemplate`, `tryParseUriTemplate`, `isValidUriTemplate`                   | `STANDARD_URI_TEMPLATE_FORMAT.read`, `.tryRead`, `.isValid`                                                             |
+| `uriTemplateParser`                                                               | `uriTemplateFormat`                                                                                                     |
+| `ipv4AddressRefusal` and each `...Refusal` function, a parser's `refusal`         | the error a read throws, or what a `readRefusal` of the caller's makes                                                  |
+| a parser's `violation(value)`                                                     | `isWritable(value)`, and the error `write(value)` throws                                                                |
+| the types `...Parser`, `...ParserOptions`, `Resolved...ParserOptions`             | `...Format`, `...FormatOptions`, `Resolved...FormatOptions`                                                             |
+| the data types `...SyntaxRefusal`, `...ConstraintRefusal`, `...Refusal`           | gone, but Punycode's, which `punycodeRefusal` answers                                                                   |
+| `allowIdn: false`, of a host name and of a host and port                          | `refuseIdn: true`                                                                                                       |
+| `allowNoPort: false`                                                              | `refuseNoPort: true`                                                                                                    |
+| `allowRelative: false`                                                            | `refuseRelative: true`                                                                                                  |
+| `allowFragment: false`                                                            | `refuseFragment: true`                                                                                                  |
+| the constraints `ALLOW_IDN`, `ALLOW_NO_PORT`, `ALLOW_RELATIVE`, `ALLOW_FRAGMENT`  | the syntax reasons `INTERNATIONALIZED_LABEL` (of a host and port, `HOST`), `MISSING_PORT`, `MISSING_SCHEME`, `FRAGMENT` |
+| `HostNameConstraintError`, `HostNameConstraint`, `HostPortFlagConstraint`         | gone: `HostParserError` is `HostSyntaxError` alone                                                                      |
+| a refusal's `constraint` method, of a host name and of a host and port            | gone: the four are handed to `syntax`                                                                                   |
+| `allowIdn`, `allowNoPort`, `allowRelative` or `allowFragment` given, of any value | a `TypeError` naming the new option, from the factory and the option check that took it                                 |
 
 `parseIpv4Network`, `parseIpv6Network` and their `tryParse` and `isValid` are kept: they read a
 network with its host bits, which no format reads.
+
+A factory, or `hostPortOptionViolations` or `iriOptionViolations`, given one of the four options
+gone, of any value but `undefined`, throws a `TypeError` whose message names the option that took
+its place, so that a caller who narrowed a read by one is told and not widened. The old option is
+never honoured. A format that never took it, such as `allowIdn` to `iriFormat`, leaves it, as it
+leaves every other option it does not take.
 
 ## How long a text may be
 

@@ -324,6 +324,9 @@ const IRI_OPTIONS = [
   'refuseFragment',
 ] as const;
 
+/** The options of 1.0 a reference format took and takes no more. */
+const REMOVED_IRI_OPTIONS = ['allowRelative', 'allowFragment'] as const;
+
 /** The schemes given, `undefined` where they are unset, each a string. */
 function givenSchemes(options: IriFormatOptions): readonly string[] | undefined {
   const given: unknown = options.schemes;
@@ -347,7 +350,7 @@ function grammarOf(options: IriFormatOptions): IriGrammar {
 }
 
 function optionViolations(options: IriFormatOptions): OptionViolation<IriOption>[] {
-  options = optionsOf(options, IRI_OPTIONS);
+  options = optionsOf(options, IRI_OPTIONS, REMOVED_IRI_OPTIONS);
   grammarOf(options);
   const lengths = lengthViolations(options, REFERENCE_LENGTHS);
   const schemes = givenSchemes(options);
@@ -370,7 +373,8 @@ function optionViolations(options: IriFormatOptions): OptionViolation<IriOption>
  * `maxLength`, given or by default, and an empty `schemes`. Empty where a format can be made. The
  * options are the same under either grammar; the refusals are not judged.
  *
- * @throws TypeError if `options` is not an object or an option is of the wrong type
+ * @throws TypeError if `options` is not an object, an option is of the wrong type, or
+ *   `allowRelative` or `allowFragment`, options no more, is given
  */
 export function iriOptionViolations(
   options: IriFormatOptions = {},
@@ -400,13 +404,18 @@ const METHODS = ['syntax', 'length', 'constraint'] as const;
  * {@link STANDARD_URI_FORMAT} does.
  *
  * @throws RangeError at the first of {@link iriOptionViolations}
- * @throws TypeError if `options` is not an object, an option is of the wrong type, or a refusal is
- *   not an object whose every method is a function
+ * @throws TypeError if `options` is not an object, an option is of the wrong type, a refusal is not
+ *   an object whose every method is a function, or `allowRelative` or `allowFragment`, options no
+ *   more, is given
  */
 export function iriFormat(options: IriFormatOptions & { readonly grammar: 'URI' }): IriFormat<Uri>;
 export function iriFormat(options?: IriFormatOptions): IriFormat;
 export function iriFormat(options: IriFormatOptions = {}): IriFormat {
-  options = optionsOf(options, [...IRI_OPTIONS, 'readRefusal', 'writeRefusal']);
+  options = optionsOf(
+    options,
+    [...IRI_OPTIONS, 'readRefusal', 'writeRefusal'],
+    REMOVED_IRI_OPTIONS,
+  );
   const first = optionViolations(options)[0];
   if (first !== undefined) {
     throw new RangeError(first.message);
