@@ -592,9 +592,15 @@ describe("a caller's refusal", () => {
     expect(() => portsRequired.write(STANDARD_HOST_PORT_FORMAT.read('a.xn--bcher-kva:1'))).toThrow(
       'syntax',
     );
-    expect(write.handed).toEqual(['a.bücher:1', portsRequired, 'HOST', 2]);
+    expect(write.handed).toEqual([
+      'a.bücher:1',
+      portsRequired,
+      'HOST',
+      2,
+      'INTERNATIONALIZED_LABEL',
+    ]);
     expect(() => portsRequired.writeIpv6(1n, undefined)).toThrow('syntax');
-    expect(write.handed).toEqual(['[::1]', portsRequired, 'MISSING_PORT', 5]);
+    expect(write.handed).toEqual(['[::1]', portsRequired, 'MISSING_PORT', 5, undefined]);
   });
 
   it('must hold every method, each a function', () => {

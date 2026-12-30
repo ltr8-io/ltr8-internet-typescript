@@ -201,6 +201,27 @@ const references = iriFormat({
 });
 ```
 
+A host and port's `syntax`, of a read and of a write, is handed one argument more, last: the
+reason of the host's own refusal, under the format's options, for `HOST` and `HOST_TOO_LONG`, the
+reasons whose library error carries the host's refusal as its `cause`, and `undefined` for every
+other. So a caller's refusal words why the host was refused without reading the text again: with
+`refuseIdn`, `xn--zz:80` is `HOST` at 0 handed `INTERNATIONALIZED_LABEL`, and without it `HOST` at
+0 handed `NOT_AN_A_LABEL`. A refusal of a caller's that takes one argument fewer is called as it
+was, and is still a `HostPortReadRefusal`.
+
+```ts
+import { HOST_PORT_READ_REFUSAL, hostPortFormat } from '@ltr8/internet';
+
+const servers = hostPortFormat({
+  refuseIdn: true,
+  readRefusal: {
+    ...HOST_PORT_READ_REFUSAL,
+    syntax: (_text, _from, _to, _format, reason, index, hostReason) =>
+      new SyntaxError(`${hostReason ?? reason} at ${String(index)}`),
+  },
+});
+```
+
 ### From 1.0
 
 Each parser, and each parse function of a form a format reads, is gone:
