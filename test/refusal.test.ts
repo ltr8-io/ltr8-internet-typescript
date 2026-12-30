@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import {
   CidrConstraintError,
   CidrSyntaxError,
-  HostNameConstraintError,
   HostSyntaxError,
   InternetAddressConstraintError,
   InternetAddressSyntaxError,
@@ -73,7 +72,6 @@ function asData(e: unknown): object {
   if (
     e instanceof InternetAddressConstraintError ||
     e instanceof CidrConstraintError ||
-    e instanceof HostNameConstraintError ||
     e instanceof IriConstraintError
   ) {
     return { constraint: e.constraint };
@@ -812,13 +810,16 @@ describe("a parser's refusal", () => {
     });
   });
 
-  it('of a host name answers what parse throws, a syntax refusal or the constraint', () => {
-    const ascii = hostNameFormat({ allowIdn: false });
+  it('of a host name answers what parse throws, a syntax refusal', () => {
+    const ascii = hostNameFormat({ refuseIdn: true });
     held(hostNameFormat(), HOST_NAME_TEXTS.slice(0, 2000), 'any ');
     const seen = held(ascii, HOST_NAME_TEXTS.slice(0, 2000), 'ascii ');
-    expect(seen.has('ALLOW_IDN') && seen.has('EMPTY_LABEL')).toBe(true);
+    expect(seen.has('INTERNATIONALIZED_LABEL') && seen.has('EMPTY_LABEL')).toBe(true);
 
-    expect(refusalOf(ascii, 'XN--Bcher-kva.example')).toStrictEqual({ constraint: 'ALLOW_IDN' });
+    expect(refusalOf(ascii, 'XN--Bcher-kva.example')).toMatchObject({
+      reason: 'INTERNATIONALIZED_LABEL',
+      index: 0,
+    });
     expect(refusalOf(ascii, 'a..b')).toStrictEqual(refusalOf(STANDARD_HOST_NAME_FORMAT, 'a..b'));
     expect(refusalOf(ascii, 'example.com')).toBeUndefined();
   });
@@ -826,10 +827,10 @@ describe("a parser's refusal", () => {
   it('of a reference answers what parse throws, a syntax refusal or a constraint', () => {
     const options = [
       {},
-      { allowRelative: false },
+      { refuseRelative: true },
       { schemes: ['http', 'HTTPS'] },
-      { allowFragment: false },
-      { schemes: ['a'], allowRelative: false, allowFragment: false },
+      { refuseFragment: true },
+      { schemes: ['a'], refuseRelative: true, refuseFragment: true },
     ];
     const seen = new Set<string>();
     options.forEach((given, i) => {
@@ -842,19 +843,24 @@ describe("a parser's refusal", () => {
       }
     });
     for (const constraint of [
-      'ALLOW_RELATIVE',
+      'MISSING_SCHEME',
       'SCHEMES',
-      'ALLOW_FRAGMENT',
+      'FRAGMENT',
       'NON_ASCII',
       'PRIVATE_USE',
     ]) {
       expect(seen.has(constraint), constraint).toBe(true);
     }
 
-    const web = uriFormat({ schemes: ['https'], allowFragment: false });
-    expect(refusalOf(web, 'http://example.com/#a')).toStrictEqual({ constraint: 'SCHEMES' });
-    expect(refusalOf(web, 'https://example.com/#a')).toStrictEqual({
-      constraint: 'ALLOW_FRAGMENT',
+    const web = uriFormat({ schemes: ['https'], refuseFragment: true });
+    expect(refusalOf(web, 'http://example.com/#a')).toMatchObject({
+      reason: 'FRAGMENT',
+      index: 19,
+    });
+    expect(refusalOf(web, 'http://example.com/')).toStrictEqual({ constraint: 'SCHEMES' });
+    expect(refusalOf(web, 'https://example.com/#a')).toMatchObject({
+      reason: 'FRAGMENT',
+      index: 20,
     });
     expect(refusalOf(web, 'https://example.com/^')).toStrictEqual(
       refusalOf(STANDARD_URI_FORMAT, 'https://example.com/^'),

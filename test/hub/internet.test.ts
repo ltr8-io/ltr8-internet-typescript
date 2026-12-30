@@ -614,10 +614,10 @@ describe.skipIf(HUB === undefined)(
       ["a map pair's value", prefixMap, 'expandUriTemplate', 'valuevalue'],
       ["a write again's address", byId('address-options.ipv4.3'), 'write', '09ffffff'],
       ["a write again's network", byId('cidr-options.v4.18'), 'write', '0a000000'],
-      ["a write again's unicode", byId('host-port-options.options.9'), 'write', 'bücher.example'],
+      ["a write again's unicode", byId('host-port-options.options.84'), 'write', 'bücher.example'],
       [
         "a write again's ascii",
-        byId('host-port-options.options.9'),
+        byId('host-port-options.options.84'),
         'write',
         'xn--bcher-kva.example',
       ],

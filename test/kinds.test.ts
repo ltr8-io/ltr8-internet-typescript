@@ -55,16 +55,18 @@ const THROWN = {
   host: [
     thrownBy(() => STANDARD_HOST_NAME_FORMAT.read('a_b')),
     thrownBy(() => STANDARD_HOST_FORMAT.read('')),
-    thrownBy(() => hostNameFormat({ allowIdn: false }).read('bücher.example')),
+    thrownBy(() => hostNameFormat({ refuseIdn: true }).read('bücher.example')),
   ],
   hostPort: [
     thrownBy(() => STANDARD_HOST_PORT_FORMAT.read('a:b')),
-    thrownBy(() => hostPortFormat({ allowNoPort: false }).read('a')),
+    thrownBy(() => hostPortFormat({ refuseNoPort: true }).read('a')),
+    thrownBy(() => hostPortFormat({ minPort: 2 }).read('a:1')),
   ],
   reference: [
     thrownBy(() => STANDARD_URI_FORMAT.read('a b')),
     thrownBy(() => STANDARD_URI_FORMAT.read('a'.repeat(8193))),
-    thrownBy(() => uriFormat({ allowRelative: false }).read('a')),
+    thrownBy(() => uriFormat({ refuseRelative: true }).read('a')),
+    thrownBy(() => uriFormat({ schemes: ['b'] }).read('a')),
   ],
   mailbox: [
     thrownBy(() => STANDARD_MAILBOX_FORMAT.read('a')),
@@ -110,9 +112,10 @@ describe("each family's guard", () => {
   for (const [family, guard] of Object.entries(GUARDS)) {
     it(`${guard.name} is true of each kind of its family's refusals`, () => {
       const own = THROWN[family as keyof typeof THROWN];
-      // Each family has a syntax refusal and at least one other kind, which are told apart.
+      // Each family has a syntax refusal and, but a host's, which no option refuses, at least one
+      // other kind, which are told apart.
       expect(own.some((error) => error instanceof SyntaxError)).toBe(true);
-      expect(own.some((error) => error instanceof RangeError)).toBe(true);
+      expect(own.some((error) => error instanceof RangeError)).toBe(family !== 'host');
       for (const error of own) {
         expect(guard(error), String(error)).toBe(true);
       }
@@ -200,11 +203,10 @@ describe("a constraint's bound", () => {
   });
 
   it('is absent for every constraint that is no length, as data and as an error', () => {
-    const references = uriFormat({ allowRelative: false, schemes: ['http'], allowFragment: false });
+    const references = uriFormat({ schemes: ['http'] });
     for (const [text, constraint] of [
-      ['a', 'ALLOW_RELATIVE'],
+      ['a', 'SCHEMES'],
       ['ftp:a', 'SCHEMES'],
-      ['http:a#', 'ALLOW_FRAGMENT'],
     ] as const) {
       expect(refusalOf(references, text)).toStrictEqual({ constraint });
       const error = thrownBy(() => references.read(text));
@@ -214,10 +216,9 @@ describe("a constraint's bound", () => {
     const templates = uriTemplateFormat({ maxLevel: 1 });
     expect(refusalOf(templates, '{+a}')).toStrictEqual({ constraint: 'MAX_LEVEL' });
     expect('bound' in (thrownBy(() => templates.read('{+a}')) as object)).toBe(false);
-    expect(
-      refusalOf(STANDARD_HOST_PORT_FORMAT, 'a') === undefined &&
-        refusalOf(hostPortFormat({ allowNoPort: false }), 'a'),
-    ).toStrictEqual({ constraint: 'ALLOW_NO_PORT' });
+    expect(refusalOf(hostPortFormat({ maxPort: 1 }), 'a:2')).toStrictEqual({
+      constraint: 'MAX_PORT',
+    });
     for (const errors of [THROWN.address, THROWN.network, THROWN.host, THROWN.hostPort]) {
       for (const error of errors) {
         expect('bound' in (error as object), String(error)).toBe(false);

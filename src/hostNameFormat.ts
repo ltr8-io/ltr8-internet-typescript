@@ -1,14 +1,10 @@
 /**
- * The format of host names: it reads a name as `HostName` describes one, judges it against
- * `allowIdn`, and writes it as its canonical text, its U-labels with ASCII's letters lowercase.
+ * The format of host names: it reads a name as `HostName` describes one, of ASCII labels alone
+ * under `refuseIdn`, and writes it as its canonical text, its U-labels with ASCII's letters
+ * lowercase.
  */
 
-import {
-  HostNameConstraintError,
-  HostSyntaxError,
-  type HostNameConstraint,
-  type HostSyntaxReason,
-} from './errors.js';
+import { HostSyntaxError, type HostSyntaxReason } from './errors.js';
 import { isRefusal, judgeHostName, type HostName } from './hostName.js';
 import {
   flagOption,
@@ -28,21 +24,22 @@ import {
  * Makes the value of a host name a read admits, from the range of the text it spans and its kind.
  * Where `idn` is false every label is letters, digits and hyphens, and the name's canonical text
  * is the range with ASCII's letters lowercase; where it is true a label is a U-label or an A-label.
- * Given at the read, it is called once, after the text and the options are judged, and never for
- * a text refused. It must not answer `null` or `undefined`.
+ * Given at the read, it is called once, after the text is judged, and never for a text refused. It
+ * must not answer `null` or `undefined`.
  */
 export type HostNameValue<T> = (text: string, from: number, to: number, idn: boolean) => T;
 
 /**
- * What a read of a {@link HostNameFormat} throws in place of a text it refuses. Each method is
+ * What a read of a {@link HostNameFormat} throws in place of a text it refuses. Its method is
  * handed the very text the read was given and the range, then the format, then why, and answers
- * the error to throw. It is called only where a read refuses. No method has a default: a caller
- * that answers some kinds as the library does spreads {@link HOST_NAME_READ_REFUSAL}.
+ * the error to throw. It is called only where a read refuses. It has no default: a caller that
+ * answers as the library does spreads {@link HOST_NAME_READ_REFUSAL}.
  */
 export interface HostNameReadRefusal {
   /**
-   * The error for `[from, to)` of `text`, which is not a host name, for `reason` at `index`, an
-   * index into `text`; `undefined` where the reason names no place (`NAME_TOO_LONG`).
+   * The error for `[from, to)` of `text`, which is not a host name, or one `refuseIdn` refuses,
+   * for `reason` at `index`, an index into `text`; `undefined` where the reason names no place
+   * (`NAME_TOO_LONG`).
    */
   syntax(
     text: string,
@@ -52,14 +49,6 @@ export interface HostNameReadRefusal {
     reason: HostSyntaxReason,
     index: number | undefined,
   ): Error;
-  /** The error for `[from, to)` of `text`, a host name, which breaks `constraint`. */
-  constraint(
-    text: string,
-    from: number,
-    to: number,
-    format: HostNameFormat,
-    constraint: HostNameConstraint,
-  ): Error;
 }
 
 /**
@@ -68,28 +57,32 @@ export interface HostNameReadRefusal {
  * canonical text, which the name is.
  */
 export interface HostNameWriteRefusal {
-  /** The error for `text`, written as given, which the read refuses for `reason` at `index`. */
+  /**
+   * The error for `text`, written as given, which the read refuses for `reason` at `index`, an
+   * index into `text`: of a name's write, its canonical text, so that `refuseIdn` refuses a name
+   * with an internationalized label at that label's U-label, whatever spelling it was read from.
+   */
   syntax(
     text: string,
     format: HostNameFormat,
     reason: HostSyntaxReason,
     index: number | undefined,
   ): Error;
-  /** The error for `text`, a host name, which breaks `constraint`. */
-  constraint(text: string, format: HostNameFormat, constraint: HostNameConstraint): Error;
 }
 
 /**
  * The error of a host name's syntax refusal of `range`: the reason and index handed, and the
- * detail and IDNA2008 violation the judgement of the range gives, which hold nothing of it.
+ * detail and IDNA2008 violation the judgement of the range gives, under `refuseIdn` where it is
+ * set, which hold nothing of it.
  */
 export function hostNameSyntaxError(
   range: string,
   reason: HostSyntaxReason,
   index: number | undefined,
   from = 0,
+  refuseIdn = false,
 ): HostSyntaxError {
-  const judged = judgeHostName(range);
+  const judged = judgeHostName(range, refuseIdn);
   const fault = isRefusal(judged) && judged.reason === reason ? judged : undefined;
   return new HostSyntaxError(
     'a host name',
@@ -102,47 +95,38 @@ export function hostNameSyntaxError(
 
 /**
  * The refusal a format reads with where it is given none: a {@link HostSyntaxError}, its detail
- * and IDNA2008 violation found again from the range it is handed, or a
- * {@link HostNameConstraintError}, holding nothing of the text. The detail names a label by its
- * index in the text, as the error's index is.
+ * and IDNA2008 violation found again from the range it is handed under the format's `refuseIdn`,
+ * holding nothing of the text. The detail names a label by its index in the text, as the error's
+ * index is.
  */
 export const HOST_NAME_READ_REFUSAL: HostNameReadRefusal = Object.freeze({
   syntax: (
     text: string,
     from: number,
     to: number,
-    _format: HostNameFormat,
+    format: HostNameFormat,
     reason: HostSyntaxReason,
     index: number | undefined,
-  ) => hostNameSyntaxError(sliced(text, from, to), reason, index, from),
-  constraint: (
-    _text: string,
-    _from: number,
-    _to: number,
-    _format: HostNameFormat,
-    constraint: HostNameConstraint,
-  ) => new HostNameConstraintError(constraint),
+  ) => hostNameSyntaxError(sliced(text, from, to), reason, index, from, format.options.refuseIdn),
 });
 
 /** The refusal a format writes with where it is given none, holding nothing of the value. */
 export const HOST_NAME_WRITE_REFUSAL: HostNameWriteRefusal = Object.freeze({
   syntax: (
     text: string,
-    _format: HostNameFormat,
+    format: HostNameFormat,
     reason: HostSyntaxReason,
     index: number | undefined,
-  ) => hostNameSyntaxError(text, reason, index),
-  constraint: (_text: string, _format: HostNameFormat, constraint: HostNameConstraint) =>
-    new HostNameConstraintError(constraint),
+  ) => hostNameSyntaxError(text, reason, index, 0, format.options.refuseIdn),
 });
 
 /** The options of a format of host names, each at its default where it is left out. */
 export interface HostNameFormatOptions {
   /**
-   * Whether a name may hold an internationalized label, written as a U-label or an A-label
-   * alike; true, the default, admits one.
+   * Whether a name with an internationalized label, written as a U-label or an A-label alike, is
+   * refused, as `INTERNATIONALIZED_LABEL` at the label's start; false, the default, reads one.
    */
-  readonly allowIdn?: boolean;
+  readonly refuseIdn?: boolean;
   /** What a read throws in place of a text it refuses. Default {@link HOST_NAME_READ_REFUSAL}. */
   readonly readRefusal?: HostNameReadRefusal;
   /** What a write throws in place of what it refuses. Default {@link HOST_NAME_WRITE_REFUSAL}. */
@@ -151,7 +135,7 @@ export interface HostNameFormatOptions {
 
 /** The options a format holds, frozen: each in force. */
 export interface ResolvedHostNameFormatOptions {
-  readonly allowIdn: boolean;
+  readonly refuseIdn: boolean;
 }
 
 /**
@@ -170,8 +154,7 @@ export interface HostNameFormat {
   /**
    * The host name the text over `[from, to)` spells, if the options admit it.
    *
-   * @throws what the format's read refusal answers, by default a `HostSyntaxError` or a
-   *   `HostNameConstraintError`
+   * @throws what the format's read refusal answers, by default a `HostSyntaxError`
    * @throws TypeError if `text` is not a string
    * @throws RangeError if `[from, to)` is not a range of it
    * @throws Error if a label is beyond ASCII and the runtime's Unicode data is too old to judge it
@@ -197,7 +180,7 @@ export interface HostNameFormat {
   /**
    * The name's canonical text, which it is, where the options admit it.
    *
-   * @throws what the write refusal's `constraint` answers
+   * @throws what the write refusal's `syntax` answers, of the canonical text
    * @throws TypeError if `name` is not a `HostName`: a string that is no name's canonical text
    */
   readonly write: (name: HostName) => string;
@@ -212,7 +195,7 @@ export interface HostNameFormat {
   readonly isWritableString: (text: string) => boolean;
 }
 
-const METHODS = ['syntax', 'constraint'] as const;
+const METHODS = ['syntax'] as const;
 
 /** Whether `name` is a host name's canonical text, as a `HostName` is. */
 export function isHostNameValue(name: unknown): name is HostName {
@@ -225,12 +208,12 @@ export function isHostNameValue(name: unknown): name is HostName {
  * A format of host names that may refuse an internationalized one. With no option it reads every
  * host name, as {@link STANDARD_HOST_NAME_FORMAT} does. No combination of options is incoherent.
  *
- * @throws TypeError if `options` is not an object, `allowIdn` is not a boolean, or a refusal is not
- *   an object whose every method is a function
+ * @throws TypeError if `options` is not an object, `refuseIdn` is not a boolean, a refusal is not
+ *   an object whose every method is a function, or `allowIdn`, an option no more, is given
  */
 export function hostNameFormat(options: HostNameFormatOptions = {}): HostNameFormat {
-  options = optionsOf(options, ['allowIdn', 'readRefusal', 'writeRefusal']);
-  const allowIdn = flagOption(options.allowIdn, 'allowIdn', true);
+  options = optionsOf(options, ['refuseIdn', 'readRefusal', 'writeRefusal'], ['allowIdn']);
+  const refuseIdn = flagOption(options.refuseIdn, 'refuseIdn', false);
   const readRefusal = refusalOption(
     'readRefusal',
     options.readRefusal,
@@ -251,18 +234,12 @@ export function hostNameFormat(options: HostNameFormatOptions = {}): HostNameFor
     to: number,
     mode: Mode,
   ): { readonly unicode: string; readonly idn: boolean } | typeof REFUSED {
-    const name = judgeHostName(sliced(text, from, to));
-    if (isRefusal(name)) {
-      if (mode === 'quiet') return REFUSED;
-      throw mode === 'read'
-        ? readRefusal.syntax(text, from, to, format, name.reason, moved(name.index, from))
-        : writeRefusal.syntax(text, format, name.reason, name.index);
-    }
-    if (allowIdn || !name.idn) return name;
+    const name = judgeHostName(sliced(text, from, to), refuseIdn);
+    if (!isRefusal(name)) return name;
     if (mode === 'quiet') return REFUSED;
     throw mode === 'read'
-      ? readRefusal.constraint(text, from, to, format, 'ALLOW_IDN')
-      : writeRefusal.constraint(text, format, 'ALLOW_IDN');
+      ? readRefusal.syntax(text, from, to, format, name.reason, moved(name.index, from))
+      : writeRefusal.syntax(text, format, name.reason, name.index);
   }
 
   function checkedName(name: HostName): HostName {
@@ -279,16 +256,15 @@ export function hostNameFormat(options: HostNameFormatOptions = {}): HostNameFor
   );
 
   const format: HostNameFormat = Object.freeze({
-    options: Object.freeze({ allowIdn }),
+    options: Object.freeze({ refuseIdn }),
     ...(reads as Pick<
       HostNameFormat,
       'read' | 'tryRead' | 'readValue' | 'tryReadValue' | 'readString' | 'tryReadString' | 'isValid'
     >),
     write(name: HostName): string {
       checkedName(name);
-      if (!allowIdn && !isAsciiText(name)) {
-        throw writeRefusal.constraint(name, format, 'ALLOW_IDN');
-      }
+      // A canonical name's labels beyond ASCII are its U-labels, which the read of it refuses.
+      if (refuseIdn && !isAsciiText(name)) judged(name, 0, name.length, 'write');
       return name;
     },
     writeString(text: string): string {
@@ -297,7 +273,7 @@ export function hostNameFormat(options: HostNameFormatOptions = {}): HostNameFor
       return string;
     },
     isWritable(name: HostName): boolean {
-      return isHostNameValue(name) && (allowIdn || isAsciiText(name));
+      return isHostNameValue(name) && (!refuseIdn || isAsciiText(name));
     },
     isWritableString(text: string): boolean {
       return typeof text === 'string' && judged(text, 0, text.length, 'quiet') !== REFUSED;

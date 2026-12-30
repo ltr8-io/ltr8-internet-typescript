@@ -36,7 +36,6 @@ const expected = [
   'HOST_PORT_WRITE_REFUSAL',
   'HOST_READ_REFUSAL',
   'HOST_WRITE_REFUSAL',
-  'HostNameConstraintError',
   'HostPortConstraintError',
   'HostPortSyntaxError',
   'HostSyntaxError',

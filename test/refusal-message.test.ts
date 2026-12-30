@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
   CidrConstraintError,
-  HostNameConstraintError,
   IriConstraintError,
   STANDARD_HOST_FORMAT,
   STANDARD_HOST_NAME_FORMAT,
@@ -145,13 +144,23 @@ describe('the message of a refusal', () => {
     ],
     [
       'a host name an option refuses',
-      () => hostNameFormat({ allowIdn: false }).read('Bücher.example'),
-      'the host name is internationalized, and only ASCII labels are admitted',
+      () => hostNameFormat({ refuseIdn: true }).read('Bücher.example'),
+      'not a host name: internationalized label at index 0',
+    ],
+    [
+      'a host and port an option refuses',
+      () => hostPortFormat({ refuseNoPort: true }).read('example.com'),
+      'not a host and port: expected a port at index 11',
     ],
     [
       'a reference an option refuses, which may hold a separator or a format character',
-      () => iriFormat({ allowRelative: false }).read('a\u2028b\u202Ec'),
-      'the reference is relative, and a scheme is required',
+      () => iriFormat({ refuseRelative: true }).read('a\u2028b\u202Ec'),
+      'not an IRI reference: missing scheme at index 0',
+    ],
+    [
+      'a reference with a fragment an option refuses',
+      () => uriFormat({ refuseFragment: true }).read('s:a#\u0000'),
+      'not a URI reference: fragment at index 3',
     ],
     [
       'a reference longer than is read, which may hold anything',
@@ -170,8 +179,8 @@ describe('the message of a refusal', () => {
     ],
     [
       'a reference an option refuses',
-      () => uriFormat({ allowRelative: false }).read("a/'b'"),
-      'the reference is relative, and a scheme is required',
+      () => uriFormat({ schemes: ['https'] }).read("a/'b'"),
+      'the reference has no scheme, and one of a list is required',
     ],
   ];
 
@@ -180,11 +189,8 @@ describe('the message of a refusal', () => {
   });
 
   it('is made of the arguments a caller gives the error, and of no text', () => {
-    expect(new IriConstraintError('ALLOW_FRAGMENT').message).toBe(
-      'the reference has a fragment, which is refused',
-    );
-    expect(new HostNameConstraintError('ALLOW_IDN').message).toBe(
-      'the host name is internationalized, and only ASCII labels are admitted',
+    expect(new IriConstraintError('SCHEMES').message).toBe(
+      'the reference has a scheme outside the list admitted',
     );
     expect(new CidrConstraintError('WITHIN').message).toBe(
       'the network is a subnet of none of the networks it must lie within',
@@ -223,8 +229,10 @@ describe('the message of a refusal', () => {
     ['STANDARD_HOST_PORT_FORMAT.read', STANDARD_HOST_PORT_FORMAT.read],
     ['parsePunycode', parsePunycode],
     ['STANDARD_URI_TEMPLATE_FORMAT.read', STANDARD_URI_TEMPLATE_FORMAT.read],
-    ['a host name parser', hostNameFormat({ allowIdn: false }).read],
-    ['a reference parser', uriFormat({ schemes: ['https'], allowFragment: false }).read],
+    ['a host name parser', hostNameFormat({ refuseIdn: true }).read],
+    ['a host and port parser', hostPortFormat({ refuseIdn: true, refuseNoPort: true }).read],
+    ['a reference parser', uriFormat({ schemes: ['https'], refuseFragment: true }).read],
+    ['an absolute IRI parser', iriFormat({ refuseRelative: true, refuseFragment: true }).read],
   ];
 
   it.each(parsers)('of %s is log-safe and short, whatever the text', (_name, parse) => {

@@ -290,8 +290,12 @@ function isOverlong(label: string, ascii: boolean): boolean {
   return isLongerThanCodePoints(label, MAX_LABEL_OCTETS - ACE_PREFIX.length);
 }
 
-/** The name `text` spells, or the refusal of it: the one judgement every form shares. */
-export function judgeHostName(text: string): JudgedName | HostFault {
+/**
+ * The name `text` spells, or the refusal of it: the one judgement every form shares. Under
+ * `refuseIdn` an internationalized label is refused before IDNA's rules judge it, so that a name
+ * of ASCII alone is all that is read.
+ */
+export function judgeHostName(text: string, refuseIdn = false): JudgedName | HostFault {
   if (text.length === 0) {
     return {
       reason: 'EMPTY',
@@ -337,6 +341,13 @@ export function judgeHostName(text: string): JudgedName | HostFault {
       return tooLong(start, ascii ? written.length : undefined);
     }
     const label = asciiLowercase(written);
+    if (refuseIdn && (!ascii || label.startsWith(ACE_PREFIX))) {
+      return {
+        reason: 'INTERNATIONALIZED_LABEL',
+        index: start,
+        detail: `${labelAt(start)} is internationalized, and only labels of ASCII are read`,
+      };
+    }
     let asciiLabel: string;
     if (ascii) {
       if (label.startsWith(ACE_PREFIX)) {

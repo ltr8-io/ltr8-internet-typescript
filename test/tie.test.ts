@@ -153,12 +153,10 @@ describe('a caller that binds a field to a format', () => {
         new Diagnostic(
           `not a host and port: ${reason}${index === undefined ? '' : ` at ${String(index - from)}`}`,
         ),
-      constraint: (_text, _from, _to, _format, constraint) =>
-        new Diagnostic(`refused by ${constraint}`),
       bound: (_text, _from, _to, _format, constraint, port, bound) =>
         new Diagnostic(`port ${String(port)} is past ${constraint} ${String(bound)}`),
     };
-    const format = hostPortFormat({ minPort: 1024, readRefusal: diagnose });
+    const format = hostPortFormat({ minPort: 1024, refuseNoPort: true, readRefusal: diagnose });
     holds(
       { read: format.read, ranged: format.read, write: format.write },
       'example.com:8080',
@@ -170,10 +168,13 @@ describe('a caller that binds a field to a format', () => {
     expect(() => format.read('<a..b:8080>', 1, 10)).toThrow(
       new Diagnostic('not a host and port: HOST at 2'),
     );
+    expect(() => format.read('<example.com>', 1, 12)).toThrow(
+      new Diagnostic('not a host and port: MISSING_PORT at 11'),
+    );
   });
 
   it('binds a host name, a mailbox, a reference and a template to their text', () => {
-    const names = hostNameFormat({ allowIdn: false });
+    const names = hostNameFormat({ refuseIdn: true });
     holds(
       { read: names.read, ranged: names.read, write: names.write },
       'Example.COM',
@@ -208,7 +209,7 @@ describe('a caller that binds a field to a format', () => {
       grammar: 'URI',
       maxLength: 64,
       schemes: ['https'],
-      allowRelative: false,
+      refuseRelative: true,
       readRefusal: refuse,
     });
     holds(
@@ -220,6 +221,7 @@ describe('a caller that binds a field to a format', () => {
       new Diagnostic('80 past MAX_LENGTH 64'),
     );
     expect(() => references.read('http://example.com/')).toThrow(new Diagnostic('SCHEMES'));
+    expect(() => references.read('/a')).toThrow(new Diagnostic('MISSING_SCHEME'));
     const templates = uriTemplateFormat({ maxLevel: 3 });
     holds(
       { read: templates.read, ranged: templates.read, write: templates.write },

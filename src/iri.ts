@@ -291,8 +291,16 @@ function authority(text: string, from: number, to: number): IriAuthority | IriFa
   });
 }
 
-/** The components the text holds under a grammar, or the refusal. */
-export function readReference(text: string, iri: boolean): IriComponents | IriFault {
+/**
+ * The components the text holds under a grammar, or the refusal, where `refuseRelative` refuses a
+ * reference with no scheme and `refuseFragment` one with a fragment.
+ */
+export function readReference(
+  text: string,
+  iri: boolean,
+  refuseRelative = false,
+  refuseFragment = false,
+): IriComponents | IriFault {
   if (!iri) {
     // RFC 3986 section 2: a URI is US-ASCII throughout, so one character beyond it is said
     // first, wherever it is.
@@ -307,6 +315,8 @@ export function readReference(text: string, iri: boolean): IriComponents | IriFa
   if (queryAt > afterQuery) queryAt = -1;
   const hierEnd = queryAt >= 0 ? queryAt : afterQuery;
   const schemeAt = schemeEnd(text, hierEnd);
+  // An absence has no place of its own, so it is refused at the start, before any component.
+  if (refuseRelative && schemeAt < 0) return { reason: 'MISSING_SCHEME', index: 0 };
   const scheme = schemeAt < 0 ? undefined : text.slice(0, schemeAt);
   let at = schemeAt < 0 ? 0 : schemeAt + 1;
   let auth: IriAuthority | undefined;
@@ -339,6 +349,7 @@ export function readReference(text: string, iri: boolean): IriComponents | IriFa
   }
   let fragment: string | undefined;
   if (fragmentAt >= 0) {
+    if (refuseFragment) return { reason: 'FRAGMENT', index: fragmentAt };
     const refused = characters(text, fragmentAt + 1, end, ':@/?', false, 'the fragment');
     if (refused !== undefined) return refused;
     fragment = text.slice(fragmentAt + 1);
@@ -384,6 +395,10 @@ export function iriDetail(iri: boolean, refused: IriFault): string {
         `has a colon ${at} in its first segment, which a relative reference may not hold ` +
         '(RFC 3986 §4.2) and a scheme may not precede'
       );
+    case 'MISSING_SCHEME':
+      return 'has no scheme, and the format reads only a reference with one';
+    case 'FRAGMENT':
+      return `has a number sign ${at}, and the format reads no reference with a fragment`;
   }
 }
 

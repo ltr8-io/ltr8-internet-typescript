@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest';
 import {
   CidrConstraintError,
   CidrSyntaxError,
-  HostNameConstraintError,
   HostPortConstraintError,
   HostPortSyntaxError,
   HostSyntaxError,
@@ -65,7 +64,6 @@ const HEX = 'c0ffee5';
 const LIBRARY = [
   CidrConstraintError,
   CidrSyntaxError,
-  HostNameConstraintError,
   HostPortConstraintError,
   HostPortSyntaxError,
   HostSyntaxError,
@@ -244,6 +242,14 @@ const HOST_NAME_REASONS = [
   'LAST_LABEL_DIGIT',
   'BIDI_RULE',
   'NAME_TOO_LONG',
+];
+/** The reasons of IDNA's rules, which a label `refuseIdn` refuses is not judged by. */
+const IDNA_REASONS = [
+  'NOT_AN_A_LABEL',
+  'NOT_NFC',
+  'LEADING_COMBINING_MARK',
+  'CHARACTER_NOT_PERMITTED',
+  'BIDI_RULE',
 ];
 const REFERENCE_TEXTS = [
   `http://${S}^${S}/`,
@@ -437,10 +443,14 @@ const READS: Readonly<Record<string, Read>> = {
     refusedFor: HOST_NAME_REASONS,
     texts: HOST_NAME_TEXTS,
   },
-  'hostNameFormat, allowIdn false': {
-    ...of(hostNameFormat({ allowIdn: false })),
+  // A label beyond ASCII, or an A-label, is refused before IDNA's rules would judge it.
+  'hostNameFormat, refuseIdn': {
+    ...of(hostNameFormat({ refuseIdn: true })),
     also: HOST_DATA,
-    refusedFor: [...HOST_NAME_REASONS, 'ALLOW_IDN'],
+    refusedFor: [
+      ...HOST_NAME_REASONS.filter((reason) => !IDNA_REASONS.includes(reason)),
+      'INTERNATIONALIZED_LABEL',
+    ],
     texts: [...HOST_NAME_TEXTS, `${S}.b\u00FCcher.example`],
   },
   parseHost: {
@@ -456,9 +466,9 @@ const READS: Readonly<Record<string, Read>> = {
     texts: HOST_PORT_TEXTS,
   },
   'hostPortFormat, every option': {
-    ...of(hostPortFormat({ allowIdn: false, allowNoPort: false, minPort: 10, maxPort: 100 })),
+    ...of(hostPortFormat({ refuseIdn: true, refuseNoPort: true, minPort: 10, maxPort: 100 })),
     also: ['cause'],
-    refusedFor: [...HOST_PORT_REASONS, 'ALLOW_IDN', 'ALLOW_NO_PORT', 'MIN_PORT', 'MAX_PORT'],
+    refusedFor: [...HOST_PORT_REASONS, 'MISSING_PORT', 'MIN_PORT', 'MAX_PORT'],
     texts: [
       ...HOST_PORT_TEXTS,
       `${S}.b\u00FCcher.example:80`,
@@ -500,13 +510,13 @@ const READS: Readonly<Record<string, Read>> = {
     texts: URI_TEXTS,
   },
   'uriFormat, schemes, no fragment and lengths': {
-    ...of(uriFormat({ schemes: ['https'], allowFragment: false, minLength: 12, maxLength: 60 })),
+    ...of(uriFormat({ schemes: ['https'], refuseFragment: true, minLength: 12, maxLength: 60 })),
     also: ['detail'],
     refusedFor: [
       ...REFERENCE_REASONS,
       'NON_ASCII',
       'SCHEMES',
-      'ALLOW_FRAGMENT',
+      'FRAGMENT',
       'MIN_LENGTH',
       'MAX_LENGTH',
     ],
@@ -524,10 +534,16 @@ const READS: Readonly<Record<string, Read>> = {
     refusedFor: [...REFERENCE_REASONS, 'PRIVATE_USE', 'NOT_UCSCHAR'],
     texts: IRI_TEXTS,
   },
+  // A reference with no scheme is refused before any of it is judged, as a first segment is.
   'iriFormat, no relative reference': {
-    ...of(iriFormat({ allowRelative: false })),
+    ...of(iriFormat({ refuseRelative: true })),
     also: ['detail'],
-    refusedFor: [...REFERENCE_REASONS, 'PRIVATE_USE', 'NOT_UCSCHAR', 'ALLOW_RELATIVE'],
+    refusedFor: [
+      ...REFERENCE_REASONS.filter((reason) => reason !== 'COLON_IN_FIRST_SEGMENT'),
+      'PRIVATE_USE',
+      'NOT_UCSCHAR',
+      'MISSING_SCHEME',
+    ],
     texts: [...IRI_TEXTS, `${S}/${S}`],
   },
   parseUriTemplate: {

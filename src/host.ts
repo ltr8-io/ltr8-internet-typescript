@@ -47,8 +47,11 @@ function ipv6Refused(text: string, bracketed: boolean): number {
   return close < 0 ? text.length : close + 1;
 }
 
-/** The host `text` names, or the refusal of it, as `hostPort.ts` reads a host too. */
-export function judgeHost(text: string): Host | HostFault {
+/**
+ * The host `text` names, or the refusal of it, as `hostPort.ts` reads a host too, where
+ * `refuseIdn` refuses a name with an internationalized label.
+ */
+export function judgeHost(text: string, refuseIdn = false): Host | HostFault {
   const bracketed = text.startsWith('[');
   if (bracketed || text.includes(':')) {
     const percent = text.indexOf('%');
@@ -87,7 +90,7 @@ export function judgeHost(text: string): Host | HostFault {
       detail: "is not an IPv4 address, and a host name's last label begins with a letter",
     };
   }
-  const name = judgeHostName(text);
+  const name = judgeHostName(text, refuseIdn);
   return isRefusal(name) ? name : (name.unicode as HostName);
 }
 
