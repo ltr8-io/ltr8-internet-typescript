@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   HostSyntaxError,
   InternetAddressConstraintError,
+  InternetTextError,
   InternetAddressSyntaxError,
   IriConstraintError,
   PunycodeLimitError,
@@ -11,7 +12,6 @@ import {
   type PunycodeLimit,
 } from '../../src/index.js';
 import * as PACKAGE from '../../src/index.js';
-import { punycodeWriteRefusal } from '../../src/punycode.js';
 import {
   CallerRefusal,
   COUNTS,
@@ -464,15 +464,24 @@ describe.skipIf(HUB === undefined)('the reader of ltr8-internet, given a wrong a
     expect(planted(written, 'encodePunycode', answering(undefined))).not.toEqual([]);
     expect(planted(written, 'encodePunycode', answering('a-'))).not.toEqual([]);
     expect(planted(long, 'encodePunycode', answering('a-'))).not.toEqual([]);
-    const reason = (name: string) => answering(Object.freeze({ reason: name }));
-    expect(planted(written, 'punycodeWriteRefusal', reason('TOO_LONG'))).not.toEqual([]);
-    expect(planted(long, 'punycodeWriteRefusal', reason('TOO_LONG'))).toEqual([]);
-    expect(planted(long, 'punycodeWriteRefusal', reason('CODE_POINT'))).not.toEqual([]);
-    expect(planted(surrogate, 'punycodeWriteRefusal', reason('TOO_LONG'))).not.toEqual([]);
-    expect(planted(long, 'punycodeWriteRefusal', answering(undefined))).not.toEqual([]);
-    expect(planted(long, 'punycodeWriteRefusal', answering({ reason: 'TOO_LONG' }))).not.toEqual(
-      [],
-    );
+    const tooLong = (bound: number, index?: number) => () =>
+      new PunycodeLimitError('TOO_LONG', bound, index);
+    const codePoint = () => new InternetTextError('CODE_POINT');
+    expect(planted(written, 'writePunycode', answering('a-'))).not.toEqual([]);
+    expect(planted(long, 'writePunycode', refusing(tooLong(256)))).toEqual([]);
+    expect(planted(long, 'writePunycode', refusing(codePoint))).not.toEqual([]);
+    expect(planted(surrogate, 'writePunycode', refusing(codePoint))).toEqual([]);
+    expect(planted(surrogate, 'writePunycode', refusing(tooLong(256)))).not.toEqual([]);
+    // A write's limit with an index is a read's, and a syntax error no write's refusal.
+    expect(planted(long, 'writePunycode', refusing(tooLong(256, 0)))).not.toEqual([]);
+    expect(
+      planted(
+        long,
+        'writePunycode',
+        refusing(() => new PunycodeSyntaxError('CODE_POINT', 0)),
+      ),
+    ).not.toEqual([]);
+    expect(planted(long, 'writePunycode', answering('a-'))).not.toEqual([]);
     // The adapter of another Punycode is the one asked.
     if (HUB === undefined) return;
     const wrong = internetAdapter({ ...PUNYCODE_FUNCTIONS, encodePunycode: () => undefined });
@@ -494,10 +503,10 @@ describe.skipIf(HUB === undefined)("the README's list of limits", () => {
 });
 
 describe("the adapter's Punycode", () => {
-  // The reader holds every other plain function to the package's export it names (exported);
-  // this one the package does not export.
-  it("writes its refusal by the library's function", () => {
-    expect(PUNYCODE_FUNCTIONS.punycodeWriteRefusal).toBe(punycodeWriteRefusal);
+  // The reader holds every plain function to the package's export it names (exported).
+  it("writes by the package's functions", () => {
+    expect(PUNYCODE_FUNCTIONS.writePunycode).toBe(PACKAGE.writePunycode);
+    expect(PUNYCODE_FUNCTIONS.encodePunycode).toBe(PACKAGE.encodePunycode);
   });
 });
 

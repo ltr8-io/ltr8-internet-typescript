@@ -104,6 +104,22 @@ gives each removed name its replacement.
   points first, then a lone surrogate, before any of it is encoded, then the Punycode's length, the
   hub's order; it gives no reason for any of them. No read of a host name reaches it with one: a
   label holding a surrogate is refused before it is encoded.
+- `writePunycode`, new: Punycode written, refused where `encodePunycode` answers `undefined`, in
+  the same order (ltr8-io/ltr8-internet#79). Past 256 code points of the text or of its Punycode it
+  throws a `PunycodeLimitError` of `TOO_LONG` and the `bound` 256 with no `index`, since a write
+  names no place; for a text holding a lone surrogate an `InternetTextError` of `CODE_POINT`.
+  Neither holds anything of the text. `parsePunycode`, `decodePunycode`, `punycodeRefusal` and
+  `encodePunycode` answer as they did.
+- `InternetTextReason` gains `CODE_POINT`, which `writePunycode` alone gives: no format's write,
+  and no `unwritable` of a caller's refusal, which is handed an `InternetTextReason`, is given it,
+  so a caller's arm for it there is never taken. This breaks every caller that matches the type
+  exhaustively, such as a `switch` whose `default` assigns the reason to `never`: it adds a case
+  for `CODE_POINT`, or keeps a default that takes any reason.
+- `PunycodeLimitError`'s `index` is declared `index?: number`, where it was `index: number`, and
+  the constructor takes `undefined` for it: of a text written the property is absent, as on every
+  other error of the library with no index, and of a text read it is 0, as it was. This breaks
+  every caller that types it as a `number`, such as `const at: number = error.index`: it writes
+  `error.index ?? 0` of a read's, or checks `'index' in error`.
 - The four options that narrowed a read and were on where unset are renamed, their sense
   inverted, and refuse as syntax (ltr8-io/ltr8-internet#80). This breaks every caller that set one
   of them, gave a format a refusal of its own with a `constraint` method for a host name or a host

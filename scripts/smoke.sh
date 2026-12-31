@@ -147,6 +147,7 @@ const expected = [
   'tryParseIpv6Network',
   'uriTemplateFormat',
   'uriTemplateOptionViolations',
+  'writePunycode',
 ]
   .sort()
   .join();

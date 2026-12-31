@@ -23,7 +23,6 @@ import {
   punycodeRefusal,
 } from '../src/index.js';
 import * as index from '../src/index.js';
-import { punycodeWriteRefusal } from '../src/punycode.js';
 import { refusalOf } from './support.js';
 import { isBefore, judgesAt, unassignedHere } from '../src/hostUnicode.js';
 
@@ -197,7 +196,7 @@ describe('Punycode (RFC 3492)', () => {
     expect(encodePunycode(`\uD800${steps.slice(0, 10).join('')}`)).toBeUndefined();
   });
 
-  it('says why it writes no text, in its order, by a function the package does not export', () => {
+  it('says why it writes no text, in its order, by writePunycode', () => {
     const steps = Array.from({ length: 100 }, (_, i) => String.fromCodePoint(0x4e00 + 37 * i));
     const cases: readonly (readonly [string, string | undefined])[] = [
       ['bücher', undefined],
@@ -213,12 +212,22 @@ describe('Punycode (RFC 3492)', () => {
       ['\u{10ffff}'.repeat(500_000), 'TOO_LONG'],
     ];
     for (const [text, reason] of cases) {
-      const refusal = punycodeWriteRefusal(text);
-      expect(refusal?.reason).toBe(reason);
+      let thrown: unknown;
+      try {
+        expect(index.writePunycode(text)).toBe(encodePunycode(text));
+      } catch (error) {
+        thrown = error;
+      }
+      const why =
+        thrown instanceof PunycodeLimitError
+          ? thrown.limit
+          : thrown instanceof index.InternetTextError
+            ? thrown.reason
+            : undefined;
+      expect(why).toBe(reason);
       expect(encodePunycode(text) === undefined).toBe(reason !== undefined);
-      if (refusal !== undefined) expect(Object.isFrozen(refusal)).toBe(true);
     }
-    expect(() => punycodeWriteRefusal(1 as never)).toThrow(TypeError);
+    expect(() => index.writePunycode(1 as never)).toThrow(TypeError);
     expect('punycodeWriteRefusal' in index).toBe(false);
   });
 

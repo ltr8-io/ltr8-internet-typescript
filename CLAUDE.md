@@ -289,11 +289,13 @@ Each is easy to break silently; the test that holds it is named.
   was held to as its `bound`, and the text's length in code points as its `count`, the figures a
   caller's refusal is handed; no other constraint has either. Punycode is held to 256 code points,
   read and written, a limit no option moves: a read past it throws a `PunycodeLimitError` of
-  `limit` `TOO_LONG`, `bound` 256 and `index` 0, and `encodePunycode` answers `undefined`
-  (`length.test.ts`, `idna.test.ts`, `kinds.test.ts`). It answers `undefined` too for a text
-  holding a lone surrogate, whose Punycode every read refuses: judged after the count of code
-  points and before any of the text is encoded, then the Punycode's length, the hub's order
-  (`idna.test.ts`).
+  `limit` `TOO_LONG`, `bound` 256 and `index` 0, a write by `writePunycode` the same error with no
+  `index`, and `encodePunycode` answers `undefined` (`length.test.ts`, `idna.test.ts`,
+  `kinds.test.ts`, `punycode-write.test.ts`). A text holding a lone surrogate, whose Punycode every
+  read refuses, `writePunycode` refuses with an `InternetTextError` of `CODE_POINT`, and
+  `encodePunycode` answers `undefined`: judged after the count of code points and before any of the
+  text is encoded, then the Punycode's length, the hub's order. The quiet forms answer `undefined`
+  exactly where the raising ones throw (`idna.test.ts`, `punycode-write.test.ts`).
 - **A refusal is of three kinds, by what its receiver must do**: a syntax error, the text must
   change; a constraint, an option moves it; a limit, nothing moves it. Each family that shares a
   syntax error is one union, `...ParserError`, whose guard, `is...ParserError`, is true of each of
@@ -337,7 +339,8 @@ Each is easy to break silently; the test that holds it is named.
   figure of the pinned commit. Punycode, the plain reads of a network and the expansion of a
   template have no format, and are asked as the adapter's objects of the library's functions, which
   take no caller refusal, each entry naming the export it calls; why a Punycode write refuses is
-  asked of `punycodeWriteRefusal`, which `src/punycode.ts` gives and the package does not export.
+  asked of `writePunycode`, whose `PunycodeLimitError` of no index the adapter gives as the refusal
+  for a value the form cannot write, as the README's writer's reasons have it.
   The package's functions the adapter calls itself, to make a case's value or to state one read, go
   through the shared reader's `recorded`, each with its figure, and the reader holds every export
   asked or set aside by name with why (`EXPORTS` in `test/hub/internet.ts`). A reason the README's
