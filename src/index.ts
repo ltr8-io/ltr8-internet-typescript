@@ -32,9 +32,9 @@
  * reference and a URI Template outside the format's `minLength` and `maxLength`, by default more
  * than 8,192 code points, are refused so too, before the text is read, as is a mailbox with
  * `allowDotAtomDomain`, and the error carries the `bound` and the `count`, in code points. A value
- * no text spells is refused by an `InternetTextError`. Punycode of more than 256 code points
- * passes a limit no option moves, and is refused by a `PunycodeLimitError` carrying the `limit`
- * and its `bound`. The kinds of a family are one union, `...ParserError`, with a guard,
+ * no text spells is refused by an `InternetTextError`. Punycode of more than 256 code points,
+ * read or written, passes a limit no option moves, and is refused by a `PunycodeLimitError`
+ * carrying the `limit` and its `bound`, and the `index` 0 of a text read. The kinds of a family are one union, `...ParserError`, with a guard,
  * `is...ParserError`. An option that is a list is the set it holds: an empty list that admits
  * (`within`, `schemes`) makes no format, and an empty `excluding` excludes nothing. A factory reads
  * each option once, and a refusal's methods once, where the format is made. A refusal holds
@@ -280,7 +280,13 @@ export {
 } from './idna.js';
 export type { IdnaProperty } from './derivedProperty.js';
 export { idnaBidiViolation, idnaHasRightToLeft } from './bidi.js';
-export { decodePunycode, encodePunycode, parsePunycode, punycodeRefusal } from './punycode.js';
+export {
+  decodePunycode,
+  encodePunycode,
+  parsePunycode,
+  punycodeRefusal,
+  writePunycode,
+} from './punycode.js';
 export { idnaUnicodeVersion } from './hostUnicode.js';
 
 // Why and where a text was refused, which option refused a value, which limit a text passed, and

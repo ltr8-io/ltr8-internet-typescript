@@ -114,6 +114,7 @@ describe('the surface of the library', () => {
         'decodePunycode',
         'punycodeRefusal',
         'encodePunycode',
+        'writePunycode',
         // Refusals.
         'InternetAddressSyntaxError',
         'InternetAddressConstraintError',

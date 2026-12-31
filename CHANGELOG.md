@@ -104,6 +104,15 @@ gives each removed name its replacement.
   points first, then a lone surrogate, before any of it is encoded, then the Punycode's length, the
   hub's order; it gives no reason for any of them. No read of a host name reaches it with one: a
   label holding a surrogate is refused before it is encoded.
+- `writePunycode`, new: Punycode written, refused where `encodePunycode` answers `undefined`, in
+  the same order (ltr8-io/ltr8-internet#79). Past 256 code points of the text or of its Punycode it
+  throws a `PunycodeLimitError` of `TOO_LONG` and the `bound` 256 with no `index`, since a write
+  names no place; for a text holding a lone surrogate an `InternetTextError` of `CODE_POINT`, a
+  reason new to `InternetTextReason`. Neither holds anything of the text. `parsePunycode`,
+  `decodePunycode`, `punycodeRefusal` and `encodePunycode` answer as they did.
+- `PunycodeLimitError`'s `index` is `number | undefined`, where it was `number`, and the
+  constructor takes `undefined` for it: absent of a write's refusal, where the error has no such
+  property, as every other error of the library with no index. A read's is 0, as it was.
 - The four options that narrowed a read and were on where unset are renamed, their sense
   inverted, and refuse as syntax (ltr8-io/ltr8-internet#80). This breaks every caller that set one
   of them, gave a format a refusal of its own with a `constraint` method for a host name or a host

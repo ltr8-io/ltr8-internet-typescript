@@ -10,16 +10,17 @@
  * a longer one.
  *
  * A text that is no Punycode is refused with a reason and an index, as every format of the
- * library is, and a longer one as a limit, `TOO_LONG`, with its bound. The encoder answers
- * `undefined` for a longer text, for one holding a lone surrogate, and for one whose Punycode would
- * be longer. The
- * arithmetic (section 6.4) is held to 2^31 - 1, the integer a port with a signed 32-bit `int`
+ * library is, and a longer one as a limit, `TOO_LONG`, with its bound. The write refuses a longer
+ * text, or one whose Punycode would be longer, as that limit, with no index, and a text holding a
+ * lone surrogate as an `InternetTextError` of `CODE_POINT`; the quiet encoder answers `undefined`
+ * for each. The arithmetic (section 6.4) is held to 2^31 - 1, the integer a port with a signed 32-bit `int`
  * computes in, so that the same texts overflow in every port, and a code point decoded past
  * U+10FFFF, or a surrogate, is refused, no text holding one.
  */
 
 import { isLongerThanCodePoints } from '@ltr8/unicode-units';
 import {
+  InternetTextError,
   PunycodeLimitError,
   PunycodeSyntaxError,
   type PunycodeParserError,
@@ -85,35 +86,38 @@ function threshold(k: number, bias: number): number {
  */
 export function encodePunycode(text: string): string | undefined {
   const encoded = encode(text);
-  return typeof encoded === 'string' ? encoded : undefined;
+  return encoded === WRITE_TOO_LONG || encoded === WRITE_CODE_POINT ? undefined : encoded;
 }
 
 /**
- * Why a text has no Punycode written, as data: `TOO_LONG` where the text or its Punycode would pass
- * 256 code points, and `CODE_POINT` where it holds a lone surrogate. Internal: no part of the
- * package, and what the hub's reader holds a refused write's reason to.
- */
-export interface PunycodeWriteRefusal {
-  readonly reason: 'TOO_LONG' | 'CODE_POINT';
-}
-
-const WRITE_TOO_LONG: PunycodeWriteRefusal = Object.freeze({ reason: 'TOO_LONG' });
-const WRITE_CODE_POINT: PunycodeWriteRefusal = Object.freeze({ reason: 'CODE_POINT' });
-
-/**
- * Why {@link encodePunycode} answers `undefined` for `text`, as frozen data, or `undefined` where
- * it writes the text's Punycode: the same judgement, in the same order. Internal: the package does
- * not export it, and the hub's reader asks it for the reason a write gives.
+ * Writes `text` as Punycode, as {@link encodePunycode} does, and refuses where it answers
+ * `undefined`, judged in the same order: `text`'s count of code points, then a lone surrogate,
+ * before any of it is encoded, then the Punycode's length. Neither refusal holds anything of the
+ * text.
  *
+ * @returns the text's Punycode, the part of an A-label after its `xn--` prefix
+ * @throws PunycodeLimitError of `TOO_LONG`, bound 256 and no index, if `text` has more than 256
+ *   code points or its Punycode would have
+ * @throws InternetTextError of `CODE_POINT` if `text` holds a lone surrogate
  * @throws TypeError if `text` is not a string
  */
-export function punycodeWriteRefusal(text: string): PunycodeWriteRefusal | undefined {
+export function writePunycode(text: string): string {
   const encoded = encode(text);
-  return typeof encoded === 'string' ? undefined : encoded;
+  if (encoded === WRITE_TOO_LONG) {
+    throw new PunycodeLimitError('TOO_LONG', MAX_CODE_POINTS, undefined);
+  }
+  if (encoded === WRITE_CODE_POINT) {
+    throw new InternetTextError('CODE_POINT');
+  }
+  return encoded;
 }
 
-/** `text`'s Punycode, or why it has none written, in the order {@link encodePunycode} judges. */
-function encode(text: string): string | PunycodeWriteRefusal {
+/** Why a text has no Punycode written: no string Punycode is, since each is a symbol. */
+const WRITE_TOO_LONG: unique symbol = Symbol('TOO_LONG');
+const WRITE_CODE_POINT: unique symbol = Symbol('CODE_POINT');
+
+/** `text`'s Punycode, or why it has none written, in the order {@link writePunycode} judges. */
+function encode(text: string): string | typeof WRITE_TOO_LONG | typeof WRITE_CODE_POINT {
   requireString(text);
   // A code point is at most two units, so a longer text has more than 256 code points.
   if (text.length > 2 * MAX_CODE_POINTS) return WRITE_TOO_LONG;

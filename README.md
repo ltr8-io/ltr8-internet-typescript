@@ -75,18 +75,18 @@ the value or refuses the text: it never rewrites the text into something it woul
 is its canonical text, a string under a type of its own, so two are the same exactly when they are
 `===`. An EUI is its octets, a `Uint8Array`, and a URI Template is frozen plain data.
 
-| Form                         | Format                                    | Standard                                                            |
-| ---------------------------- | ----------------------------------------- | ------------------------------------------------------------------- |
-| URI reference, IRI reference | `iriFormat`, its `grammar` `URI` or `IRI` | RFC 3986 Appendix A, RFC 3987 §2.2                                  |
-| IPv4, IPv6 address           | `ipv4AddressFormat`, `ipv6AddressFormat`  | RFC 3986's `IPv4address`; RFC 4291 §2.2, written in RFC 5952's form |
-| CIDR network                 | `ipv4NetworkFormat`, `ipv6NetworkFormat`  | RFC 4632, RFC 4291 §2.3                                             |
-| EUI-48, EUI-64 address       | `euiFormat`, its `width`                  | RFC 9542, with `-` or `:` throughout                                |
-| Host name                    | `hostNameFormat`                          | RFC 1123 §2.1, IDNA2008                                             |
-| Host                         | `hostFormat`                              | a host name, an IPv4 address or an IPv6 address                     |
-| Host and port                | `hostPortFormat`                          | RFC 3986 §3.2.2 and §3.2.3, the host one as above                   |
-| Mailbox                      | `mailboxFormat`                           | RFC 5321 §4.1.2's `Mailbox` with a `Dot-string` local part          |
-| URI Template                 | `uriTemplateFormat`                       | RFC 6570, all four levels                                           |
-| Punycode                     | `parsePunycode`, no format                | RFC 3492                                                            |
+| Form                         | Format                                      | Standard                                                            |
+| ---------------------------- | ------------------------------------------- | ------------------------------------------------------------------- |
+| URI reference, IRI reference | `iriFormat`, its `grammar` `URI` or `IRI`   | RFC 3986 Appendix A, RFC 3987 §2.2                                  |
+| IPv4, IPv6 address           | `ipv4AddressFormat`, `ipv6AddressFormat`    | RFC 3986's `IPv4address`; RFC 4291 §2.2, written in RFC 5952's form |
+| CIDR network                 | `ipv4NetworkFormat`, `ipv6NetworkFormat`    | RFC 4632, RFC 4291 §2.3                                             |
+| EUI-48, EUI-64 address       | `euiFormat`, its `width`                    | RFC 9542, with `-` or `:` throughout                                |
+| Host name                    | `hostNameFormat`                            | RFC 1123 §2.1, IDNA2008                                             |
+| Host                         | `hostFormat`                                | a host name, an IPv4 address or an IPv6 address                     |
+| Host and port                | `hostPortFormat`                            | RFC 3986 §3.2.2 and §3.2.3, the host one as above                   |
+| Mailbox                      | `mailboxFormat`                             | RFC 5321 §4.1.2's `Mailbox` with a `Dot-string` local part          |
+| URI Template                 | `uriTemplateFormat`                         | RFC 6570, all four levels                                           |
+| Punycode                     | `parsePunycode`, `writePunycode`, no format | RFC 3492                                                            |
 
 Every format has the same methods, each of a whole text or of a range `[from, to)` of a larger one:
 
@@ -307,10 +307,18 @@ bound.
 
 No option moves Punycode's bound, so a longer text passes a limit, and is refused by a
 `PunycodeLimitError`, a `RangeError`, with the `limit` `TOO_LONG`, the `bound` 256 and the `index`
-0: `{ limit: 'TOO_LONG', bound: 256, index: 0 }` as data. `encodePunycode` answers `undefined` for
-a text of more than 256 code points, then for a text holding a lone surrogate, whose Punycode every
-read refuses, before any of it is encoded, then for a text whose Punycode would be longer. It gives
-no reason for any of the three.
+0: `{ limit: 'TOO_LONG', bound: 256, index: 0 }` as data. `writePunycode` refuses a text of more
+than 256 code points, then a text holding a lone surrogate, whose Punycode every read refuses,
+before any of it is encoded, then a text whose Punycode would be longer. Past the limit it throws a
+`PunycodeLimitError` of `TOO_LONG` and the `bound` 256 that has no `index`, since a write names no
+place, and for a lone surrogate an `InternetTextError` of `CODE_POINT`. `encodePunycode` answers
+`undefined` for each, and gives no reason.
+
+```ts
+writePunycode('bücher'); // 'bcher-kva'
+writePunycode('a'.repeat(257)); // throws PunycodeLimitError, TOO_LONG, bound 256, no index
+writePunycode('a\uD800'); // throws InternetTextError, CODE_POINT
+```
 
 Every other format has the length its standard gives it and no option: a host name 63 octets a label
 and 253 in all, a mailbox without `allowDotAtomDomain` 64 octets before the `@` and a host name
@@ -390,12 +398,12 @@ A refusal is of one of three kinds, by what its receiver must do:
   refuse is one too, and has the `bound` it was held to.
 - **A limit**, no option moves it, and the text is stored another way or read by another reader.
   Punycode past 256 code points is a `PunycodeLimitError`, a `RangeError`, with the `limit`, its
-  `bound` and the `index`.
+  `bound` and, of a text read, the `index`.
 
 A value a write is given that no text of the form spells is an `InternetTextError`, a `RangeError`,
 with a `reason`: `EUI_WIDTH` for octets or a number of another width than the format's,
-`PREFIX_LENGTH` for a network's prefix length outside its family's, and `PORT` for a port outside 0
-to 65535. A value of the wrong type, `null` among them, is a `TypeError` from a write, and a check,
+`PREFIX_LENGTH` for a network's prefix length outside its family's, `PORT` for a port outside 0
+to 65535, and `CODE_POINT` for a text `writePunycode` is given that holds a lone surrogate. A value of the wrong type, `null` among them, is a `TypeError` from a write, and a check,
 `isWritable` and the rest, answers `false` of it. A check never throws for the value it is given,
 but what the caller's own code throws: a getter of the value, or a revoked proxy of a template (of
 octets, a revoked proxy is no `Uint8Array`, below). A check and a write read each field of the

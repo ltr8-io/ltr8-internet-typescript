@@ -55,6 +55,7 @@ import {
   parseIpv6Network,
   parsePunycode,
   punycodeRefusal,
+  writePunycode,
   PunycodeLimitError,
   PunycodeSyntaxError,
   STANDARD_EUI_FORMAT,
@@ -111,7 +112,6 @@ import {
   type UriTemplateWriteRefusal,
 } from '../../src/index.js';
 import * as PACKAGE from '../../src/index.js';
-import { punycodeWriteRefusal, type PunycodeWriteRefusal } from '../../src/punycode.js';
 import {
   type Adapter,
   base16,
@@ -141,9 +141,8 @@ import {
  * Fourteen formats are this port's formats, each made by its factory. Three are functions of the
  * library with no format: the plain reads of a network, `cidr4` and `cidr6`, which keep host bits
  * and whose write is the value itself, made by `ipv4Network` and `ipv6Network`; Punycode, whose
- * write `encodePunycode` answers `undefined` where it refuses, and `punycodeWriteRefusal` of
- * `src/punycode.ts`, which the package does not export, why; and the expansion of a template,
- * `expandUriTemplate`. Each is asked as an object of those functions, by their names, and takes no
+ * write `encodePunycode` answers `undefined` where it refuses and `writePunycode` throws why; and
+ * the expansion of a template, `expandUriTemplate`. Each is asked as an object of those functions, by their names, and takes no
  * caller refusal.
  *
  * Every read takes a string and none takes octets, so the port declares `octets` lacking.
@@ -1628,20 +1627,49 @@ function punycodeAnswer(answer: object): PortRefusal | undefined {
 }
 
 /**
- * Punycode, which has no format: its three reads, which take no range, its write, which answers
- * `undefined` where it refuses, and why it refuses, from `src/` and not the package.
+ * Punycode, which has no format: its three reads, which take no range, and its two writes, which
+ * answer `undefined` where they refuse and throw why.
  */
 export const PUNYCODE_FUNCTIONS = {
   parsePunycode,
   decodePunycode,
   punycodeRefusal,
   encodePunycode,
-  punycodeWriteRefusal,
+  writePunycode,
 } as const;
+
+/** The bound of Punycode's limit `TOO_LONG`, as the README's list of limits states it. */
+const PUNYCODE_BOUND = 256;
+
+const PUNYCODE_ERRORS = refusalOf({
+  syntax: PunycodeSyntaxError,
+  limit: PunycodeLimitError,
+  unwritable: InternetTextError,
+});
+
+/**
+ * A Punycode refusal thrown. The README gives a writer's reason, `TOO_LONG` of a write among them,
+ * with the port's refusal for a value it cannot write, which the hub's `docs/surface.md` names for
+ * Punycode: a `PunycodeLimitError` of a text written, which has no index, as a read's has 0. So a
+ * limit error with no index is that refusal, and one with an index the limit refusal of a read.
+ * The reader compares no figure of a refusal for a value the form cannot write, so the bound of a
+ * write's is held here to the one {@link PUNYCODE_BOUND} states: of another, it is a limit refusal
+ * of a write, which fails the case.
+ */
+function punycodeErrorOf(thrown: unknown): PortRefusal | undefined {
+  if (
+    thrown instanceof PunycodeLimitError &&
+    !('index' in thrown) &&
+    thrown.bound === PUNYCODE_BOUND
+  ) {
+    return { kind: 'unwritable', name: thrown.limit, ...refusalFigures(thrown) };
+  }
+  return PUNYCODE_ERRORS(thrown);
+}
 
 /** The adapter of Punycode, whose functions are `functions`: the library's, or a test's planted. */
 export function punycode(functions: object = PUNYCODE_FUNCTIONS): FormatAdapter {
-  const made = plainFunctions(functions, [punycodeWriteRefusal.name]);
+  const made = plainFunctions(functions);
   const one = (fields: Json): readonly unknown[] => {
     if (typeof fields !== 'string') throw new TypeError('the value is no text');
     return [fields];
@@ -1673,17 +1701,9 @@ export function punycode(functions: object = PUNYCODE_FUNCTIONS): FormatAdapter 
     ],
     writes: [
       { name: 'encodePunycode', kind: 'quiet', args: one, exported: 'encodePunycode' },
-      {
-        name: 'punycodeWriteRefusal',
-        kind: 'refusal',
-        args: one,
-        refusal: (answer) => ({
-          kind: 'unwritable',
-          name: (answer as PunycodeWriteRefusal).reason,
-        }),
-      },
+      { name: 'writePunycode', kind: 'raising', args: one, exported: 'writePunycode' },
     ],
-    refusal: refusalOf({ syntax: PunycodeSyntaxError, limit: PunycodeLimitError }),
+    refusal: punycodeErrorOf,
     around: AROUND,
     readsOctets: false,
   };
@@ -1904,7 +1924,6 @@ const ASKED: Readonly<Record<string, number>> = {
   'parsePunycode(string)': 162,
   punycodeRefusal: 162,
   'punycodeRefusal(string)': 162,
-  punycodeWriteRefusal: 146,
   'read again': 289,
   'read again, nothing read': 18,
   'read back': 2656,
@@ -1934,6 +1953,7 @@ const ASKED: Readonly<Record<string, number>> = {
   'writeIpv6 again': 6,
   writeParts: 1817,
   'writeParts again': 318,
+  writePunycode: 146,
   writeString: 16743,
 };
 
@@ -2173,6 +2193,7 @@ function internetFormats(punycodeFunctions: object): Adapter {
     untabled: UNTABLED,
     uncased: UNCASED,
     // Punycode of more than 256 code points, read: the one limit, and its bound.
-    limitBounds: (format, limit) => (format === 'punycode' && limit === 'TOO_LONG' ? [256] : []),
+    limitBounds: (format, limit) =>
+      format === 'punycode' && limit === 'TOO_LONG' ? [PUNYCODE_BOUND] : [],
   };
 }

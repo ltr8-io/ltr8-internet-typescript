@@ -415,8 +415,9 @@ export class PunycodeSyntaxError extends SyntaxError {
  * The limit a text of Punycode passed, which no option moves:
  *
  * - `TOO_LONG`: Punycode read, or written, has at most 256 code points, the library's own bound,
- *   where RFC 3492 sets none. A text past it is refused before any of it is read, and
- *   `encodePunycode` answers `undefined` for a text whose Punycode would pass it.
+ *   where RFC 3492 sets none. A text past it is refused before any of it is read, and a text of
+ *   more than 256 code points, or whose Punycode would pass it, is not written: `writePunycode`
+ *   refuses it, and `encodePunycode` answers `undefined`.
  *
  * A minor version may add a limit; a caller that matches every limit keeps a default case.
  */
@@ -439,8 +440,8 @@ export interface PunycodeLimitRefusal {
 }
 
 /**
- * Thrown when a text read as Punycode passes a limit of the library's own, which no option moves:
- * it is stored another way, or read by another reader.
+ * Thrown when a text read as Punycode, or a text written as Punycode, passes a limit of the
+ * library's own, which no option moves: it is stored another way, or read by another reader.
  */
 export class PunycodeLimitError extends RangeError {
   override readonly name = 'PunycodeLimitError';
@@ -453,15 +454,18 @@ export class PunycodeLimitError extends RangeError {
 
   /**
    * The index, in UTF-16 units from 0, where the read passes the limit: 0, since a text past it
-   * is refused before any of it is read.
+   * is refused before any of it is read. A write's refusal names no place, and has no index:
+   * where it is absent the error has no such property, so `'index' in error` is false.
    */
-  readonly index: number;
+  declare readonly index?: number;
 
-  constructor(limit: PunycodeLimit, bound: number, index: number) {
+  constructor(limit: PunycodeLimit, bound: number, index: number | undefined) {
     super(`Punycode past its limit: more than ${String(bound)} code points${at(index)}`);
     this.limit = limit;
     this.bound = bound;
-    this.index = index;
+    if (index !== undefined) {
+      this.index = index;
+    }
   }
 }
 
@@ -1278,20 +1282,23 @@ export class UriTemplateExpansionError extends RangeError {
  * - `PREFIX_LENGTH`: a prefix length that is not an integer of 0 to the family's width, 32 for
  *   IPv4 and 128 for IPv6.
  * - `PORT`: a port that is not an integer of 0 to 65535, nor `undefined`, which is no port.
+ * - `CODE_POINT`: a text written as Punycode, by `writePunycode`, that holds a lone surrogate:
+ *   it has Punycode, which every read refuses for the code point it decodes to.
  *
  * A minor version may add a reason; a caller that matches every reason keeps a default case.
  */
-export type InternetTextReason = 'EUI_WIDTH' | 'PREFIX_LENGTH' | 'PORT';
+export type InternetTextReason = 'EUI_WIDTH' | 'PREFIX_LENGTH' | 'PORT' | 'CODE_POINT';
 
 const INTERNET_TEXT_MESSAGES: Readonly<Record<InternetTextReason, string>> = Object.freeze({
   EUI_WIDTH: "it is an EUI of another width than the format's",
   PREFIX_LENGTH: "its prefix length is outside 0 to the width of its family's address",
   PORT: 'its port is outside 0 to 65535',
+  CODE_POINT: 'it holds a lone surrogate, whose Punycode every read refuses',
 });
 
 /**
- * Thrown by a write, through its write refusal's `unwritable` by default, when the form has no
- * text for the parts it is handed: they hold what the form cannot spell, and are refused rather
+ * Thrown by a write, through its write refusal's `unwritable` by default, or by `writePunycode`,
+ * when the form has no text for the parts it is handed: they hold what the form cannot spell, and are refused rather
  * than written as text a read would refuse or read to another value. It holds the reason alone,
  * no index and nothing of the value.
  */
