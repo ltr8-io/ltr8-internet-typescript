@@ -91,7 +91,7 @@ gives each removed name its replacement.
     makes one: `new HostPortConstraintError(constraint, bound)` takes the bound,
     `new CidrConstraintError('MIN_PREFIX', bound)` takes it for the two bounds and no other, and
     `new UriTemplateConstraintError('MAX_LEVEL', bound)` takes the bound alone, where it took the
-    level and the bound. The hooks are handed what they were.
+    level and the bound.
 - `PunycodeLimitError`'s `index` is declared `index?: number`, where it was `index: number`, and
   the constructor takes `undefined` for it: of a text written the property is absent, as on every
   other error of the library with no index, and of a text read it is 0, as it was. This breaks
@@ -102,10 +102,10 @@ gives each removed name its replacement.
   points first, then a lone surrogate, before any of it is encoded, then the Punycode's length, the
   hub's order; it gives no reason for any of them. No read of a host name reaches it with one: a
   label holding a surrogate is refused before it is encoded.
-- A `HostSyntaxError`'s `idnaViolation` is frozen wherever the error is made, as its doc said:
-  a host name's and a host's read and write left it open, where a host and port's and a mailbox's
-  domain froze it. A caller that wrote to it now throws in strict code. The error freezes a copy,
-  so that an object a caller gives its constructor is left as it is.
+- A `HostSyntaxError`'s constructor freezes a copy of the `idnaViolation` it is given, as its doc
+  said, and leaves the caller's object as it is, where 1.0.1's held the caller's object itself,
+  unfrozen. A caller that wrote to the `idnaViolation` of an error it made now throws in strict
+  code. Every error the library makes holds it frozen, as 1.0.1's did.
 - Octets are read through the runtime's own typed-array accessors, by `ipv4AddressFromBytes`,
   `ipv6AddressFromBytes` and an EUI's write and check: a subclass's `length`, iterator,
   `subarray` or species is not called, a `Uint8Array` of another realm is taken, and a view over a
@@ -161,16 +161,16 @@ gives each removed name its replacement.
   a `HostSyntaxReason` or `undefined` (ltr8-io/ltr8-io-standards#114): the reason of the host's own
   refusal under the format's options, `refuseIdn` among them, for `HOST` and `HOST_TOO_LONG`, and
   `undefined` for every other reason. A caller's refusal words why the host was refused from it,
-  without reading the text again. A refusal written with one parameter fewer keeps working, and is
-  handed the argument, which it may leave unread. A call of `HOST_PORT_READ_REFUSAL.syntax` or
-  `HOST_PORT_WRITE_REFUSAL.syntax`, as a refusal that delegates to the library's own makes, passes
-  the argument, `undefined` where there is none: one that passes the old six, or four, no longer
-  type-checks. The library's own refusal throws what it threw, and reads the text again only for
-  `HOST` and `HOST_TOO_LONG`, to make the cause.
+  without reading the text again, and may leave the argument unread. A call of
+  `HOST_PORT_READ_REFUSAL.syntax` or `HOST_PORT_WRITE_REFUSAL.syntax`, as a refusal that delegates
+  to the library's own makes, passes the argument, `undefined` where there is none. The library's
+  own refusal reads the text again only for `HOST` and `HOST_TOO_LONG`, to make the cause.
 - `InternetTextError`, a `RangeError`, new: a value a write is given that no text of the form
-  spells, with a `reason` of `InternetTextReason`: `EUI_WIDTH`, `PREFIX_LENGTH` or `PORT`. Octets of
-  the wrong width given to an EUI's write are refused so, where 1.0's `eui48Text` and `eui64Text`
-  threw a `RangeError` with no reason.
+  spells, with a `reason` of `InternetTextReason`: `EUI_WIDTH`, `PREFIX_LENGTH`, `PORT` or
+  `CODE_POINT`. Octets of the wrong width given to an EUI's write are refused so, where 1.0's
+  `eui48Text` and `eui64Text` threw a `RangeError` with no reason. `CODE_POINT`, a text holding a
+  lone surrogate, is given by `writePunycode` alone: no format's write, and no `unwritable` of a
+  caller's refusal, which is handed an `InternetTextReason`, is given it.
 - `format.options` states each option in force: `minLength` 0 where it is not given, and a
   mailbox's `minLength` 0 and `maxLength` 1,024 without `allowDotAtomDomain` too. An empty
   `excluding` is unset, and absent, as is an unset `within` or `schemes`. The message of options
@@ -184,13 +184,8 @@ gives each removed name its replacement.
   the same order (ltr8-io/ltr8-internet#79). Past 256 code points of the text or of its Punycode it
   throws a `PunycodeLimitError` of `TOO_LONG` and the `bound` 256 with no `index`, since a write
   names no place; for a text holding a lone surrogate an `InternetTextError` of `CODE_POINT`.
-  Neither holds anything of the text. `parsePunycode`, `decodePunycode`, `punycodeRefusal` and
-  `encodePunycode` answer as they did.
-- `InternetTextReason` gains `CODE_POINT`, which `writePunycode` alone gives: no format's write,
-  and no `unwritable` of a caller's refusal, which is handed an `InternetTextReason`, is given it,
-  so a caller's arm for it there is never taken. This breaks every caller that matches the type
-  exhaustively, such as a `switch` whose `default` assigns the reason to `never`: it adds a case
-  for `CODE_POINT`, or keeps a default that takes any reason.
+  Neither holds anything of the text. `parsePunycode`, `decodePunycode` and `punycodeRefusal`
+  answer as 1.0.1's did.
 
 ## 1.0.1 - 2026-12-17
 
