@@ -178,7 +178,9 @@ export const HOST_PORT_READ_REFUSAL: HostPortReadRefusal = Object.freeze({
     _to: number,
     _format: HostPortFormat,
     constraint: HostPortBoundConstraint,
-  ) => new HostPortConstraintError(constraint),
+    _port: number,
+    bound: number,
+  ) => new HostPortConstraintError(constraint, bound),
 });
 
 /**
@@ -192,8 +194,13 @@ export const HOST_PORT_WRITE_REFUSAL: HostPortWriteRefusal = Object.freeze({
     reason: HostPortSyntaxReason,
     index: number | undefined,
   ) => hostPortSyntaxError(text, format, reason, index),
-  bound: (_text: string, _format: HostPortFormat, constraint: HostPortBoundConstraint) =>
-    new HostPortConstraintError(constraint),
+  bound: (
+    _text: string,
+    _format: HostPortFormat,
+    constraint: HostPortBoundConstraint,
+    _port: number,
+    bound: number,
+  ) => new HostPortConstraintError(constraint, bound),
   unwritable: (_format: HostPortFormat, reason: InternetTextReason) =>
     new InternetTextError(reason),
 });

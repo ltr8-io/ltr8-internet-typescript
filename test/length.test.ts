@@ -282,7 +282,7 @@ describe('a length beside the other options', () => {
       bound: 4,
       count: 5,
     });
-    expect(refusalOf(templates, '{+a}')).toStrictEqual({ constraint: 'MAX_LEVEL' });
+    expect(refusalOf(templates, '{+a}')).toStrictEqual({ constraint: 'MAX_LEVEL', bound: 1 });
     expect(templates.isWritable(STANDARD_URI_TEMPLATE_FORMAT.read('/{abcdef}'))).toBe(false);
     expect(templates.isWritable(STANDARD_URI_TEMPLATE_FORMAT.read('/{a}'))).toBe(true);
   });

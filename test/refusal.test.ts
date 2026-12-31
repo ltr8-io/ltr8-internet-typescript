@@ -69,11 +69,10 @@ function asData(e: unknown): object {
       ...(e.cause === undefined ? {} : { cause: asData(e.cause) }),
     };
   }
-  if (
-    e instanceof InternetAddressConstraintError ||
-    e instanceof CidrConstraintError ||
-    e instanceof IriConstraintError
-  ) {
+  if (e instanceof CidrConstraintError) {
+    return { constraint: e.constraint, ...(e.bound === undefined ? {} : { bound: e.bound }) };
+  }
+  if (e instanceof InternetAddressConstraintError || e instanceof IriConstraintError) {
     return { constraint: e.constraint };
   }
   throw e;

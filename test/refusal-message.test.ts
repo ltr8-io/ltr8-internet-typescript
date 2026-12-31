@@ -130,7 +130,7 @@ describe('the message of a refusal', () => {
     [
       'a URI Template an option refuses',
       () => uriTemplateFormat({ maxLevel: 1 }).read(`/${'a'.repeat(40)}{+b}`),
-      'the template is of level 2, above the maximum, level 1',
+      'the template is of a level above the maximum, level 1',
     ],
     [
       'an address an option refuses',

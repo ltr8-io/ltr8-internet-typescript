@@ -313,7 +313,9 @@ function readRefusalOf(family: AddressFamily): NetworkReadRefusal<unknown> {
       _to: number,
       _format: unknown,
       constraint: CidrBoundConstraint,
-    ) => new CidrConstraintError(constraint),
+      _prefixLength: number,
+      bound: number,
+    ) => new CidrConstraintError(constraint, bound),
   });
 }
 
@@ -324,8 +326,13 @@ function writeRefusalOf(family: AddressFamily): NetworkWriteRefusal<unknown> {
     constraint: (_text: string, _format: unknown, constraint: CidrListConstraint) =>
       new CidrConstraintError(constraint),
     hostBits: () => new CidrConstraintError('ZERO_HOST_BITS'),
-    bound: (_text: string, _format: unknown, constraint: CidrBoundConstraint) =>
-      new CidrConstraintError(constraint),
+    bound: (
+      _text: string,
+      _format: unknown,
+      constraint: CidrBoundConstraint,
+      _prefixLength: number,
+      bound: number,
+    ) => new CidrConstraintError(constraint, bound),
     unwritable: (_format: unknown, reason: InternetTextReason) => new InternetTextError(reason),
   });
 }

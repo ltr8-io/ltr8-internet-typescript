@@ -280,9 +280,23 @@ export class CidrConstraintError extends RangeError {
   /** What refused the network. */
   readonly constraint: CidrConstraint;
 
-  constructor(constraint: CidrConstraint) {
+  /**
+   * The prefix length the network was held to, for `MIN_PREFIX` and `MAX_PREFIX`: the format's
+   * `minPrefix` or `maxPrefix`, never the prefix length read. Absent for every other constraint,
+   * each of which has no such figure, and then the error has no such property, so
+   * `'bound' in error` is false.
+   */
+  declare readonly bound?: number;
+
+  /** @param bound the prefix length the network was held to */
+  constructor(constraint: 'MIN_PREFIX' | 'MAX_PREFIX', bound: number);
+  constructor(constraint: Exclude<CidrConstraint, 'MIN_PREFIX' | 'MAX_PREFIX'>);
+  constructor(constraint: CidrConstraint, bound?: number) {
     super(CIDR_CONSTRAINT_MESSAGES[constraint]);
     this.constraint = constraint;
+    if (bound !== undefined) {
+      this.bound = bound;
+    }
   }
 }
 
@@ -1087,9 +1101,18 @@ export class HostPortConstraintError extends RangeError {
   /** The option that refused the value. */
   readonly constraint: HostPortConstraint;
 
-  constructor(constraint: HostPortConstraint) {
+  /**
+   * The port the value was held to, for `MIN_PORT` and `MAX_PORT`: the format's `minPort` or
+   * `maxPort`, never the port read. Absent for any other constraint a minor version adds, and then
+   * the error has no such property, so `'bound' in error` is false.
+   */
+  declare readonly bound?: number;
+
+  /** @param bound the port the value was held to */
+  constructor(constraint: HostPortConstraint, bound: number) {
     super(HOST_PORT_CONSTRAINT_MESSAGES[constraint]);
     this.constraint = constraint;
+    this.bound = bound;
   }
 }
 
@@ -1179,9 +1202,10 @@ export class UriTemplateConstraintError extends RangeError {
   readonly constraint: UriTemplateConstraint;
 
   /**
-   * The figure the text's length was held to, in code points, for `MIN_LENGTH` and `MAX_LENGTH`:
-   * the format's `minLength` or `maxLength`. Absent for every other constraint, `MAX_LEVEL`
-   * included, and then the error has no such property, so `'bound' in error` is false.
+   * The figure the option held the text to: for `MIN_LENGTH` and `MAX_LENGTH` the format's
+   * `minLength` or `maxLength`, in code points; for `MAX_LEVEL` the format's `maxLevel`, never the
+   * template's level. Absent for any other constraint a minor version adds, and then the error has
+   * no such property, so `'bound' in error` is false.
    */
   declare readonly bound?: number;
 
@@ -1193,29 +1217,23 @@ export class UriTemplateConstraintError extends RangeError {
    */
   declare readonly count?: number;
 
-  /**
-   * @param level the template's level
-   * @param maxLevel the option's value
-   */
-  constructor(constraint: 'MAX_LEVEL', level: UriTemplateLevel, maxLevel: UriTemplateLevel);
+  /** @param bound the format's `maxLevel` */
+  constructor(constraint: 'MAX_LEVEL', bound: UriTemplateLevel);
   /**
    * @param bound the figure the length was held to
    * @param count the text's length in code points
    */
   constructor(constraint: LengthConstraint, bound: number, count?: number);
-  constructor(constraint: UriTemplateConstraint, levelOrBound: number, other?: number) {
+  constructor(constraint: UriTemplateConstraint, bound: number, count?: number) {
     super(
       constraint === 'MAX_LEVEL'
-        ? `the template is of level ${String(levelOrBound)}, above the maximum, level ` +
-            String(other)
-        : `the text ${brokenLengthText(constraint, levelOrBound)}`,
+        ? `the template is of a level above the maximum, level ${String(bound)}`
+        : `the text ${brokenLengthText(constraint, bound)}`,
     );
     this.constraint = constraint;
-    if (constraint !== 'MAX_LEVEL') {
-      this.bound = levelOrBound;
-      if (other !== undefined) {
-        this.count = other;
-      }
+    this.bound = bound;
+    if (count !== undefined) {
+      this.count = count;
     }
   }
 }

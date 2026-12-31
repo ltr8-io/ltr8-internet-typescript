@@ -142,14 +142,21 @@ function expectErrorHoldsNothing(error: Error, text: string): void {
   }
 }
 
+/** The constraints other than a length whose option is a whole number, which a bound states. */
+const FIGURED = ['MIN_PORT', 'MAX_PORT', 'MIN_PREFIX', 'MAX_PREFIX', 'MAX_LEVEL'];
+
 /**
  * The keys a refusal as data has: its reason, its index where it names one, and what else it holds;
- * a constraint and, of a length alone, its bound; or a limit, its bound and its index.
+ * a constraint, its bound where the option's figure is a whole number, and of a length its count;
+ * or a limit, its bound and its index.
  */
 function expectedKeys(refusal: object, also: readonly string[]): string[] {
   if ('constraint' in refusal) {
-    const length = refusal.constraint === 'MIN_LENGTH' || refusal.constraint === 'MAX_LENGTH';
-    return length ? ['bound', 'constraint', 'count'] : ['constraint'];
+    const constraint = String(refusal.constraint);
+    if (constraint === 'MIN_LENGTH' || constraint === 'MAX_LENGTH') {
+      return ['bound', 'constraint', 'count'];
+    }
+    return FIGURED.includes(constraint) ? ['bound', 'constraint'] : ['constraint'];
   }
   if ('limit' in refusal) return ['bound', 'index', 'limit'];
   return [

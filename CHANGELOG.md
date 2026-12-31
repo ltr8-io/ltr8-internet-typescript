@@ -155,6 +155,24 @@ gives each removed name its replacement.
     `HostPortReadRefusal` and `HostPortWriteRefusal`: a refusal of a caller's own drops it, and is
     handed the four's refusals by `syntax`. An `IriReadRefusal`'s `constraint` is handed `SCHEMES`
     alone.
+- A constraint error's `bound` is the figure of the option that was broken, wherever that figure is
+  a whole number (ltr8-io/ltr8-io-standards#118), as a caller's refusal is handed it, and never a
+  figure read from the text:
+  - `HostPortConstraintError` gains `bound`, the `minPort` or `maxPort` the port was held to, for
+    `MIN_PORT` and `MAX_PORT`, where it had the `constraint` alone.
+  - `CidrConstraintError` gains `bound`, the `minPrefix` or `maxPrefix` the prefix length was held
+    to, for `MIN_PREFIX` and `MAX_PREFIX`. It is absent for `ZERO_HOST_BITS`, `WITHIN` and
+    `EXCLUDING`, which have no such figure, as an `IriConstraintError`'s is for `SCHEMES` and an
+    `InternetAddressConstraintError` has none.
+  - `UriTemplateConstraintError` of `MAX_LEVEL` has the `bound`, the format's `maxLevel`, where it
+    had none. Its message states the bound alone, where it stated the template's level too, a
+    figure read from the text: `the template is of a level above the maximum, level 1`.
+  - A caller that told a length's refusal from another by `'bound' in error` tells them by its
+    `constraint`, or by `'count' in error`. The constructors change, a break for a caller that
+    makes one: `new HostPortConstraintError(constraint, bound)` takes the bound,
+    `new CidrConstraintError('MIN_PREFIX', bound)` takes it for the two bounds and no other, and
+    `new UriTemplateConstraintError('MAX_LEVEL', bound)` takes the bound alone, where it took the
+    level and the bound. The hooks are handed what they were.
 - With none of the four options set, no answer of a read changes: every text is read or refused as
   1.0 read or refused it, for the same reason, index and constraint. The conformance suite is the
   hub's at `fca64b7`, of version 3 of its case format.

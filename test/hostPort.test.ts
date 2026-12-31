@@ -223,7 +223,7 @@ describe('a host and port parser', () => {
     const parser = hostPortFormat({ refuseIdn: true, refuseNoPort: true, minPort: 10 });
     expect(refusalOf(parser, 'bücher.example')).toMatchObject({ reason: 'HOST', index: 0 });
     expect(refusalOf(parser, 'example.com')).toStrictEqual({ reason: 'MISSING_PORT', index: 11 });
-    expect(refusalOf(parser, 'example.com:1')).toStrictEqual({ constraint: 'MIN_PORT' });
+    expect(refusalOf(parser, 'example.com:1')).toStrictEqual({ constraint: 'MIN_PORT', bound: 10 });
   });
 
   it('writes a value as its text is read: HOST, then MISSING_PORT, then the bounds', () => {
@@ -240,6 +240,7 @@ describe('a host and port parser', () => {
     });
     expect(thrownOf(() => parser.write(value('example.com:11')))).toStrictEqual({
       constraint: 'MAX_PORT',
+      bound: 10,
     });
     expect(thrownOf(() => parser.writeIpv4(0xc0000201, undefined))).toStrictEqual({
       reason: 'MISSING_PORT',
