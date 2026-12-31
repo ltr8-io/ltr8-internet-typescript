@@ -301,9 +301,8 @@ a `MailboxConstraintError`, whose `bound` is the `maxLength` it was held to, as 
 states, and whose `count` is the text's length in code points: of the range a read was given, or
 of the text a write would have written. A refusal of a caller's own is handed the same two figures,
 by its `length`. `minLength` is 0 unless it is set, and refuses a shorter text as `MIN_LENGTH`, its
-`bound` the `minLength`. No other constraint has a `bound` or a `count`. A write judges the length
-of the text it writes, so a value read by one format is refused by the write of another of a lesser
-bound.
+`bound` the `minLength`. No other constraint has a `count`. A write judges the length of the text
+it writes, so a value read by one format is refused by the write of another of a lesser bound.
 
 No option moves Punycode's bound, so a longer text passes a limit, and is refused by a
 `PunycodeLimitError`, a `RangeError`, with the `limit` `TOO_LONG`, the `bound` 256 and the `index`
@@ -394,8 +393,12 @@ A refusal is of one of three kinds, by what its receiver must do:
   `UriTemplateSyntaxError` or `PunycodeSyntaxError`. It has a `reason` and, where the reason names a
   position, an `index` in UTF-16 units, as `String.prototype.at` takes it.
 - **A constraint**, an option moves it. A value that a format's options refuse is a `RangeError` of
-  the library's, `IriConstraintError` and its like, with the `constraint`; a text of a length they
-  refuse is one too, and has the `bound` it was held to.
+  the library's, `IriConstraintError` and its like, with the `constraint`, and the `bound` the
+  option held it to where that is a whole number: a length's `minLength` or `maxLength`, with the
+  text's `count` beside it, a host and port's `minPort` or `maxPort`, a network's `minPrefix` or
+  `maxPrefix`, and a template's `maxLevel`. A set, `schemes`, `within` and `excluding`, and a
+  network's host bits have no `bound`. The bound is the option's, never the port, the prefix
+  length or the level read.
 - **A limit**, no option moves it, and the text is stored another way or read by another reader.
   Punycode past 256 code points is a `PunycodeLimitError`, a `RangeError`, with the `limit`, its
   `bound` and, of a text read, the `index`.
@@ -443,7 +446,7 @@ whatever text they are given, but a range that is none, a `RangeError` of every 
 A refusal holds nothing of the text, so it is safe to log whatever the text holds, a URI's userinfo
 and its password among it. Its message states the reason, the index and a bound; no message, field
 or cause holds a character of the text, quoted, named `U+XXXX` or otherwise, nor the value read
-from it, and a constraint refusal holds the constraint alone, and the bound of a length. The
+from it, and a constraint refusal holds the constraint, the option's bound and a length's count. The
 `detail` of a `HostSyntaxError` and of an `IriSyntaxError` and the `message` of an IDNA violation
 name a place by its index. A caller that shows the text quotes it itself, with
 `@ltr8/unicode-units`' `quote`, and masks what it must, as a password:

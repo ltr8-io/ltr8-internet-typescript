@@ -328,13 +328,14 @@ describe('a URI Template parser', () => {
   it('refuses a template above its maxLevel', () => {
     const parser = uriTemplateFormat({ maxLevel: 2 });
     expect(parser.read('{+a}').level).toBe(2);
-    expect(refusalOf(parser, '{a,b}')).toStrictEqual({ constraint: 'MAX_LEVEL' });
+    expect(refusalOf(parser, '{a,b}')).toStrictEqual({ constraint: 'MAX_LEVEL', bound: 2 });
     expect(() => parser.read('{a*}')).toThrow(UriTemplateConstraintError);
     expect(parser.isValid('{a:1}')).toBe(false);
     expect(parser.tryRead('{a:1}')).toBeUndefined();
     expect(parser.isWritable(STANDARD_URI_TEMPLATE_FORMAT.read('{a*}'))).toBe(false);
     expect(thrownOf(() => parser.write(STANDARD_URI_TEMPLATE_FORMAT.read('{a*}')))).toMatchObject({
       constraint: 'MAX_LEVEL',
+      bound: 2,
     });
     expect(refusalOf(parser, '{')).toEqual({ reason: 'UNCLOSED_EXPRESSION', index: 0 });
     expect(parser.options).toEqual({ minLength: 0, maxLength: 8192, maxLevel: 2 });

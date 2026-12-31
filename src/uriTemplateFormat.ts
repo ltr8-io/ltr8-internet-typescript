@@ -118,8 +118,8 @@ export interface UriTemplateWriteRefusal {
 
 /**
  * The refusal a format reads with where it is given none: a {@link UriTemplateSyntaxError}, or a
- * {@link UriTemplateConstraintError} with the level and the maximum, or a length's bound and
- * count, holding nothing of the text.
+ * {@link UriTemplateConstraintError} with the format's `maxLevel` as its bound, or a length's bound
+ * and count, holding nothing of the text.
  */
 export const URI_TEMPLATE_READ_REFUSAL: UriTemplateReadRefusal = Object.freeze({
   syntax: (
@@ -145,9 +145,9 @@ export const URI_TEMPLATE_READ_REFUSAL: UriTemplateReadRefusal = Object.freeze({
     _to: number,
     _format: UriTemplateFormat,
     constraint: 'MAX_LEVEL',
-    level: UriTemplateLevel,
+    _level: UriTemplateLevel,
     bound: UriTemplateLevel,
-  ) => new UriTemplateConstraintError(constraint, level, bound),
+  ) => new UriTemplateConstraintError(constraint, bound),
 });
 
 /** The refusal a format writes with where it is given none, holding nothing of the value. */
@@ -168,9 +168,9 @@ export const URI_TEMPLATE_WRITE_REFUSAL: UriTemplateWriteRefusal = Object.freeze
     _text: string,
     _format: UriTemplateFormat,
     constraint: 'MAX_LEVEL',
-    level: UriTemplateLevel,
+    _level: UriTemplateLevel,
     bound: UriTemplateLevel,
-  ) => new UriTemplateConstraintError(constraint, level, bound),
+  ) => new UriTemplateConstraintError(constraint, bound),
 });
 
 /** The options of a format of templates, each at its default where it is left out. */

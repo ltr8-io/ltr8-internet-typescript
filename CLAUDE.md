@@ -287,7 +287,7 @@ Each is easy to break silently; the test that holds it is named.
   counts code points, a lone surrogate one, so that every port refuses the same texts, and by
   default is at most 8,192, and 1,024 of a mailbox. The constraint carries the figure the length
   was held to as its `bound`, and the text's length in code points as its `count`, the figures a
-  caller's refusal is handed; no other constraint has either. Punycode is held to 256 code points,
+  caller's refusal is handed; no other constraint has a count. Punycode is held to 256 code points,
   read and written, a limit no option moves: a read past it throws a `PunycodeLimitError` of
   `limit` `TOO_LONG`, `bound` 256 and `index` 0, a write by `writePunycode` the same error with no
   `index`, and `encodePunycode` answers `undefined` (`length.test.ts`, `idna.test.ts`,
@@ -296,6 +296,12 @@ Each is easy to break silently; the test that holds it is named.
   `encodePunycode` answers `undefined`: judged after the count of code points and before any of the
   text is encoded, then the Punycode's length, the hub's order. The quiet forms answer `undefined`
   exactly where the raising ones throw (`idna.test.ts`, `punycode-write.test.ts`).
+- **A constraint's `bound` is the figure of the option that was broken**, wherever it is a whole
+  number: a length's `minLength` or `maxLength`, a host and port's `minPort` or `maxPort`, a
+  network's `minPrefix` or `maxPrefix`, a template's `maxLevel`, the figure a caller's refusal is
+  handed for it. A set (`schemes`, `within`, `excluding`) and a network's host bits have none, and
+  the error has no such property. No error holds the port, the prefix length or the level read, in
+  a field or in its message (`kinds.test.ts`, `no-input.test.ts`).
 - **A refusal is of three kinds, by what its receiver must do**: a syntax error, the text must
   change; a constraint, an option moves it; a limit, nothing moves it. Each family that shares a
   syntax error is one union, `...ParserError`, whose guard, `is...ParserError`, is true of each of

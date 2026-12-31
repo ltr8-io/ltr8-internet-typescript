@@ -202,7 +202,55 @@ describe("a constraint's bound", () => {
     });
   });
 
-  it('is absent for every constraint that is no length, as data and as an error', () => {
+  it("is the option's figure, never the figure read, of a port, a prefix and a level", () => {
+    const ports = hostPortFormat({ minPort: 10, maxPort: 100 });
+    const networks = ipv4NetworkFormat({ minPrefix: 16, maxPrefix: 24 });
+    const templates = uriTemplateFormat({ maxLevel: 1 });
+    const read: readonly (readonly [() => unknown, string, string, number])[] = [
+      [() => ports.read('a:5'), 'HostPortConstraintError', 'MIN_PORT', 10],
+      [() => ports.read('a:500'), 'HostPortConstraintError', 'MAX_PORT', 100],
+      [
+        () => ports.write(STANDARD_HOST_PORT_FORMAT.read('a:5')),
+        'HostPortConstraintError',
+        'MIN_PORT',
+        10,
+      ],
+      [() => ports.writeString('a:500'), 'HostPortConstraintError', 'MAX_PORT', 100],
+      [() => networks.read('10.0.0.0/8'), 'CidrConstraintError', 'MIN_PREFIX', 16],
+      [() => networks.read('10.0.0.0/32'), 'CidrConstraintError', 'MAX_PREFIX', 24],
+      [
+        () => networks.write(parseIpv4Network('10.0.0.0/8')),
+        'CidrConstraintError',
+        'MIN_PREFIX',
+        16,
+      ],
+      [() => networks.writeParts(0x0a000000, 30), 'CidrConstraintError', 'MAX_PREFIX', 24],
+      [() => templates.read('{+a}'), 'UriTemplateConstraintError', 'MAX_LEVEL', 1],
+      [() => templates.read('{a*}'), 'UriTemplateConstraintError', 'MAX_LEVEL', 1],
+      [
+        () => templates.write(STANDARD_URI_TEMPLATE_FORMAT.read('{a*}')),
+        'UriTemplateConstraintError',
+        'MAX_LEVEL',
+        1,
+      ],
+    ];
+    for (const [run, name, constraint, bound] of read) {
+      const error = thrownBy(run);
+      expect(error, String(error)).toMatchObject({ name, constraint, bound });
+      expect('count' in (error as object), String(error)).toBe(false);
+    }
+    expect(refusalOf(ports, 'a:5')).toStrictEqual({ constraint: 'MIN_PORT', bound: 10 });
+    expect(refusalOf(networks, '10.0.0.0/32')).toStrictEqual({
+      constraint: 'MAX_PREFIX',
+      bound: 24,
+    });
+    expect(refusalOf(templates, '{+a}')).toStrictEqual({ constraint: 'MAX_LEVEL', bound: 1 });
+    expect((thrownBy(() => templates.read('{a*}')) as Error).message).toBe(
+      'the template is of a level above the maximum, level 1',
+    );
+  });
+
+  it('is absent for a set and for host bits, as data and as an error', () => {
     const references = uriFormat({ schemes: ['http'] });
     for (const [text, constraint] of [
       ['a', 'SCHEMES'],
@@ -213,13 +261,19 @@ describe("a constraint's bound", () => {
       expect(error).toMatchObject({ constraint });
       expect('bound' in (error as object)).toBe(false);
     }
-    const templates = uriTemplateFormat({ maxLevel: 1 });
-    expect(refusalOf(templates, '{+a}')).toStrictEqual({ constraint: 'MAX_LEVEL' });
-    expect('bound' in (thrownBy(() => templates.read('{+a}')) as object)).toBe(false);
-    expect(refusalOf(hostPortFormat({ maxPort: 1 }), 'a:2')).toStrictEqual({
-      constraint: 'MAX_PORT',
+    const networks = ipv4NetworkFormat({
+      within: [parseIpv4Network('10.0.0.0/8')],
+      excluding: [parseIpv4Network('10.1.0.0/16')],
     });
-    for (const errors of [THROWN.address, THROWN.network, THROWN.host, THROWN.hostPort]) {
+    for (const [text, constraint] of [
+      ['10.0.0.1/8', 'ZERO_HOST_BITS'],
+      ['192.0.2.0/24', 'WITHIN'],
+      ['10.1.2.0/24', 'EXCLUDING'],
+    ] as const) {
+      expect(refusalOf(networks, text)).toStrictEqual({ constraint });
+      expect('bound' in (thrownBy(() => networks.read(text)) as object)).toBe(false);
+    }
+    for (const errors of [THROWN.address, THROWN.network, THROWN.host]) {
       for (const error of errors) {
         expect('bound' in (error as object), String(error)).toBe(false);
       }
