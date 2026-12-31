@@ -142,8 +142,8 @@ import {
  * library with no format: the plain reads of a network, `cidr4` and `cidr6`, which keep host bits
  * and whose write is the value itself, made by `ipv4Network` and `ipv6Network`; Punycode, whose
  * write `encodePunycode` answers `undefined` where it refuses and `writePunycode` throws why; and
- * the expansion of a template, `expandUriTemplate`. Each is asked as an object of those functions, by their names, and takes no
- * caller refusal.
+ * the expansion of a template, `expandUriTemplate`. Each is asked as an object of those functions,
+ * by their names, and takes no caller refusal.
  *
  * Every read takes a string and none takes octets, so the port declares `octets` lacking.
  */

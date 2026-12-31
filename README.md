@@ -402,12 +402,13 @@ A refusal is of one of three kinds, by what its receiver must do:
 
 A value a write is given that no text of the form spells is an `InternetTextError`, a `RangeError`,
 with a `reason`: `EUI_WIDTH` for octets or a number of another width than the format's,
-`PREFIX_LENGTH` for a network's prefix length outside its family's, `PORT` for a port outside 0
-to 65535, and `CODE_POINT` for a text `writePunycode` is given that holds a lone surrogate. A value of the wrong type, `null` among them, is a `TypeError` from a write, and a check,
-`isWritable` and the rest, answers `false` of it. A check never throws for the value it is given,
-but what the caller's own code throws: a getter of the value, or a revoked proxy of a template (of
-octets, a revoked proxy is no `Uint8Array`, below). A check and a write read each field of the
-value once, an array by index, and judge and spell what they read.
+`PREFIX_LENGTH` for a network's prefix length outside its family's, `PORT` for a port outside 0 to
+65535, and `CODE_POINT` for a text `writePunycode` is given that holds a lone surrogate. A value of
+the wrong type, `null` among them, is a `TypeError` from a write, and a check, `isWritable` and the
+rest, answers `false` of it. A check never throws for the value it is given, but what the caller's
+own code throws: a getter of the value, or a revoked proxy of a template (of octets, a revoked proxy
+is no `Uint8Array`, below). A check and a write read each field of the value once, an array by
+index, and judge and spell what they read.
 
 Octets are a `Uint8Array` by the runtime's own brand, the `%TypedArray%.prototype` getter of
 `Symbol.toStringTag`, and by nothing else: a `Buffer`, a subclass and a `Uint8Array` of another

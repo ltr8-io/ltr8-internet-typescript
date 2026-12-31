@@ -23,23 +23,23 @@
  *
  * A format refuses through the refusals it is made with, `readRefusal` and `writeRefusal`: a read's
  * is handed the text, the range and the format, and a write's the text it would write and the
- * format, each with what refused it. By default they are `IPV4_ADDRESS_READ_REFUSAL` and the
- * rest, which answer the library's errors. Text that is not of the form is refused by a
- * `...SyntaxError` carrying a `reason` and an `index`, as is text an option narrows the read of,
- * each such option named `refuse...` and false by default (`refuseIdn`, `refuseNoPort`,
- * `refuseRelative`, `refuseFragment`); a value the format's options refuse by a
- * `...ConstraintError` naming the option, or the rule every network format holds a network to. A
- * reference and a URI Template outside the format's `minLength` and `maxLength`, by default more
- * than 8,192 code points, are refused so too, before the text is read, as is a mailbox with
- * `allowDotAtomDomain`, and the error carries the `bound` and the `count`, in code points. A value
- * no text spells is refused by an `InternetTextError`. Punycode of more than 256 code points,
- * read or written, passes a limit no option moves, and is refused by a `PunycodeLimitError`
- * carrying the `limit` and its `bound`, and the `index` 0 of a text read. The kinds of a family are one union, `...ParserError`, with a guard,
- * `is...ParserError`. An option that is a list is the set it holds: an empty list that admits
- * (`within`, `schemes`) makes no format, and an empty `excluding` excludes nothing. A factory reads
- * each option once, and a refusal's methods once, where the format is made. A refusal holds
- * nothing of the text, so that it is safe to log: no message, field or cause holds a character of
- * it or a value read from it.
+ * format, each with what refused it. By default they are `IPV4_ADDRESS_READ_REFUSAL` and the rest,
+ * which answer the library's errors. Text that is not of the form is refused by a `...SyntaxError`
+ * carrying a `reason` and an `index`, as is text an option narrows the read of, each such option
+ * named `refuse...` and false by default (`refuseIdn`, `refuseNoPort`, `refuseRelative`,
+ * `refuseFragment`); a value the format's options refuse by a `...ConstraintError` naming the
+ * option, or the rule every network format holds a network to. A reference and a URI Template
+ * outside the format's `minLength` and `maxLength`, by default more than 8,192 code points, are
+ * refused so too, before the text is read, as is a mailbox with `allowDotAtomDomain`, and the error
+ * carries the `bound` and the `count`, in code points. A value no text spells is refused by an
+ * `InternetTextError`. Punycode of more than 256 code points, read or written, passes a limit no
+ * option moves, and is refused by a `PunycodeLimitError` carrying the `limit` and its `bound`, and
+ * the `index` 0 of a text read. The kinds of a family are one union, `...ParserError`, with a
+ * guard, `is...ParserError`. An option that is a list is the set it holds: an empty list that
+ * admits (`within`, `schemes`) makes no format, and an empty `excluding` excludes nothing. A
+ * factory reads each option once, and a refusal's methods once, where the format is made. A refusal
+ * holds nothing of the text, so that it is safe to log: no message, field or cause holds a
+ * character of it or a value read from it.
  *
  * A host name is judged by IDNA2008 at the runtime's Unicode version, {@link idnaUnicodeVersion},
  * so a name with a character new in a version is refused by a runtime of the version before. The

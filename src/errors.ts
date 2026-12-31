@@ -1283,7 +1283,9 @@ export class UriTemplateExpansionError extends RangeError {
  *   IPv4 and 128 for IPv6.
  * - `PORT`: a port that is not an integer of 0 to 65535, nor `undefined`, which is no port.
  * - `CODE_POINT`: a text written as Punycode, by `writePunycode`, that holds a lone surrogate:
- *   it has Punycode, which every read refuses for the code point it decodes to.
+ *   it has Punycode, which every read refuses for the code point it decodes to. `writePunycode`
+ *   alone gives it: no format's write does, so the `unwritable` of a caller's refusal, which is
+ *   handed this type, is never handed it.
  *
  * A minor version may add a reason; a caller that matches every reason keeps a default case.
  */
@@ -1298,9 +1300,9 @@ const INTERNET_TEXT_MESSAGES: Readonly<Record<InternetTextReason, string>> = Obj
 
 /**
  * Thrown by a write, through its write refusal's `unwritable` by default, or by `writePunycode`,
- * when the form has no text for the parts it is handed: they hold what the form cannot spell, and are refused rather
- * than written as text a read would refuse or read to another value. It holds the reason alone,
- * no index and nothing of the value.
+ * when the form has no text for the parts it is handed: they hold what the form cannot spell, and
+ * are refused rather than written as text a read would refuse or read to another value. It holds
+ * the reason alone, no index and nothing of the value.
  */
 export class InternetTextError extends RangeError {
   override readonly name = 'InternetTextError';
