@@ -18,6 +18,22 @@ gives each removed name its replacement.
   `parseIpv6Network` with their `tryParse` and `isValid`, are kept. An EUI-64 is read by a
   `euiFormat` of the `width` `EUI_64`, and a URI by an `iriFormat` of the `grammar` `URI`,
   which replaces `uriParser` and `uriOptionViolations`.
+- The types of a parser's options are gone with the parsers: `InternetAddressParserOptions`,
+  `CidrNetworkParserOptions`, `HostNameParserOptions`, `HostPortParserOptions`,
+  `MailboxParserOptions`, `IriParserOptions`, `UriTemplateParserOptions`,
+  `ResolvedInternetAddressParserOptions`, `ResolvedCidrNetworkParserOptions`,
+  `ResolvedHostNameParserOptions`, `ResolvedHostPortParserOptions`,
+  `ResolvedMailboxParserOptions`, `ResolvedIriParserOptions` and
+  `ResolvedUriTemplateParserOptions`. A caller writes a format's options type in their place:
+  `Ipv4AddressFormatOptions` for `InternetAddressParserOptions<Ipv4Network>` and
+  `Ipv6AddressFormatOptions` for `InternetAddressParserOptions<Ipv6Network>`,
+  `Ipv4NetworkFormatOptions` and `Ipv6NetworkFormatOptions` for `CidrNetworkParserOptions` of
+  each, `HostNameFormatOptions`, `HostPortFormatOptions`, `MailboxFormatOptions`,
+  `IriFormatOptions` and `UriTemplateFormatOptions` for the rest, and the `Resolved...` of each
+  for its `Resolved...ParserOptions`. `ipv4AddressOptionViolations`,
+  `ipv6AddressOptionViolations`, `ipv4NetworkOptionViolations`, `ipv6NetworkOptionViolations`,
+  `hostPortOptionViolations`, `iriOptionViolations` and `uriTemplateOptionViolations` take those
+  `...FormatOptions`, where they took the `...ParserOptions`.
 - The EUI format is named after the hub's name for what it reads, an EUI, as in every port:
   `euiFormat`, `EuiFormat`, `EuiFormatOptions`, `EuiWidth`, `EuiValue`, `EuiReadRefusal`,
   `EuiWriteRefusal`, `EUI_READ_REFUSAL`, `EUI_WRITE_REFUSAL` and `STANDARD_EUI_FORMAT`, of an
